@@ -1,78 +1,91 @@
 # AO Liana
 
-## Лут-сплитер
+**by hit0ky**
 
-Введите общую стоимость лута, число участников, процент бонуса, процент казны и номера бонусных участников через пробел. Казна считается от всей суммы. Оставшееся серебро делится с весом 1 для обычного игрока и 1 плюс бонус для бонусного игрока. Целые единицы распределяются по наибольшим дробным остаткам, поэтому сумма выплат и казны совпадает с исходной суммой.
+Настольный помощник для игроков **Albion Online** на Windows. Объединяет карту Дорог Авалона, статистику игроков, калькулятор крафта и ручной лут-сплитер в одном тёмном интерфейсе — без десятка открытых вкладок в браузере.
 
-Расчёт обновляется при вводе. Результат можно скопировать, а параметры сохранить под именем и открыть позднее.
+[English version below](#english)
 
-Локальный помощник для Albion Online с русским интерфейсом.
+---
 
-## Обновление данных
+## Возможности
 
-При запуске и каждые 10 минут приложение проверяет базы зон, рецептов, названий и городских бонусов, а также доступность игровых и рыночных сервисов для трёх регионов. Изменённые базы сохраняются в локальный кэш и подхватываются без перезапуска. При отсутствии сети используются последние проверенные данные.
+- **Карта Дорог Авалона** — поиск зон, отображение сундуков с цветовой подсветкой (золотые, синие, зелёные), ручное добавление и редактирование связей порталов, таймеры закрытия, поиск маршрута, локальное сохранение и импорт/экспорт в JSON.
+- **Статистика игроков** — поиск по никнейму и региону, профиль и слава, история убийств и смертей из публичных API, сводка по оружию и винрейту, сравнение двух игроков рядом.
+- **Калькулятор крафта** — поиск на русском и английском, иконки предметов, раздельный выбор тира и зачарования (например, `T6` и `.2`), автоматический расчёт возврата ресурсов (город, фокус, дневной бонус, убежище и качество зоны), учёт города закупки материалов, средневзвешенная цена продажи по качеству (без шедевров), подсветка самого выгодного места производства, налоги (премиум, мгновенная продажа / ордер) и локальное сохранение расчётов.
+- **Лут-сплитер** — ручной расчёт дележа серебра с учётом казны и повышенного бонуса для выбранных участников, точное округление, копирование результата и сохранение расчётов.
+- **Интерфейс** — тёмная тема с фиолетовыми акцентами, русский и английский языки.
 
-Открытые профили, сравнение и цены калькулятора обновляются при очередной проверке. Индикатор в верхней панели показывает результат. Нажатие запускает проверку вручную.
+## Чего в программе нет
 
-Связи порталов и параметры конкретного убежища вводятся вручную. Публичные сервисы не сообщают состояние порталов игрока. Дневной бонус выбирается по данным игры.
+- Нет автоматического лут-логера и DPS-метра.
+- Нет чтения памяти, сетевого трафика или чата игры.
+- Нет автоматизации игровых действий.
+- Программа не определяет состояние порталов внутри игры автоматически — связи на карте Авалона вводятся вручную.
 
-## Запуск
+## Установка и запуск (Windows)
 
-Для запуска как приложения Windows дважды нажмите ярлык **AO Liana** на рабочем столе или файл `dist/AO Liana 1.2.3/AO Liana.exe`. Сохраняйте папку `AO Liana 1.2.3` целиком. Встроенный Node.js запускается автоматически, отдельная установка не нужна. Требуется Microsoft Edge WebView2 Runtime, обычно уже установленный в Windows 10/11.
+1. Перейдите в раздел **Releases** на GitHub и скачайте `AO-Liana-1.2.3-Windows-x64.zip`.
+2. Распакуйте архив в удобную папку.
+3. Запустите **`AO Liana.exe`**.
 
-Данные карты и настройки языка в настольном приложении хранятся отдельно от обычного браузера. Для переноса карты используйте экспорт и импорт JSON.
+> **Примечание о Windows SmartScreen:** поскольку сборка не подписана платным сертификатом, Windows может показать предупреждение при первом запуске. Если вы скачали архив из официального репозитория, нажмите **«Подробнее» → «Выполнить в любом случае»**. Перед запуском также можно сверить контрольную сумму SHA-256 со страницы релиза.
 
-### Запуск из исходников
+## Источники данных и ограничения
 
-Установите Node.js 20 или новее. Дважды нажмите `Start.bat`. Приложение откроется по адресу [http://127.0.0.1:4173](http://127.0.0.1:4173). Окно запуска должно оставаться открытым.
+- **Albion Online Public API** — статистика игроков и события. История событий может быть неполной, а выбранные способности могут отсутствовать в данных.
+- **Albion Online Data Project** — рыночные цены (данные могут быть устаревшими или отсутствовать; любую цену можно изменить вручную).
+- **Albion Online Render** — изображения предметов.
+- **Ava Mapper**, **Albion Online Calculator**, **ao-bin-dumps** — данные зон, рецептов и локализованных названий.
 
-Можно также выполнить `node server.js` в папке проекта и открыть указанный адрес. Установка npm-пакетов не требуется. Для другого порта задайте переменную `PORT` перед запуском.
+Программа обновляет доступные данные при запуске и каждые 10 минут. При отсутствии сети используются последние сохранённые локальные данные.
 
-## Карта дорог
+## Статус и отказ от ответственности
 
-- Добавляйте связи между зонами, указывайте размер и оставшееся время.
-- Просматривайте связи списком, выбирайте зоны для просмотра сведений о сундуках и ищите маршрут по активным связям.
-- Редактируйте связи, удаляйте зоны, импортируйте и экспортируйте карту в JSON.
-- Карта хранится в локальном хранилище браузера. Начальная карта помечена как пример и заменяется при добавлении первой собственной связи.
-- Связи вводятся вручную. Программа не считывает игровой клиент и не определяет состояние портала в игре автоматически.
+**AO Liana** — независимый некоммерческий фанатский проект и официально не связан с Sandbox Interactive. Вопрос о соответствии правил использования стороннего ПО находится на рассмотрении у поддержки Albion Online.
 
-## Статистика
+---
 
-Выберите регион, введите никнейм и откройте профиль из результатов. Доступны слава, последние убийства и смерти, а также сводка по оружию из полученных событий.
+<a id="english"></a>
 
-Используется публичный игровой API Albion. Он возвращает ограниченную историю последних событий. Прямая интеграция с Murder Ledger отсутствует, поэтому значения и периоды могут отличаться от сайта.
+## AO Liana (English)
 
-## Крафт
+**by hit0ky**
 
-Калькулятор поддерживает город и убежище. Для убежища задаются тип, уровень силы, качество зоны и специализация. Для Дорог Авалона качество зоны фиксировано на Q1, бонус ресурса выбирается отдельно. Специализацию и уровень силы нужно сверять с картой и убежищем в игре.
+A standalone Windows desktop companion for **Albion Online**. Combines a manual Roads of Avalon portal map, player statistics, a crafting profitability calculator, and a manual loot split calculator in a single dark-themed interface.
 
-По умолчанию включён премиум и выбран ордер. Налог составляет 4% с премиумом и 8% без него. Для ордера добавляется комиссия выставления 2,5%. При мгновенной продаже комиссия выставления не применяется. Качество предмета выбирает рыночную цену соответствующего качества.
+### Features
 
-Формулы возврата и рыночных комиссий сверены с [таблицами убежищ](https://www.albiononlinebuilds.com/tools/city-bonus/hideout) и [описанием рыночных комиссий](https://albionfreemarket.com/articles/view/how-to-sell-items-in-albion-online).
+- **Roads of Avalon Map** — zone search, color-coded chests (gold, blue, green), manual portal link editing, closing timers, route finding between active links, local save, and JSON import/export.
+- **Player Statistics** — player search by nickname and region, fame overview, kills/deaths from public APIs, weapon winrate summary with detail view, and side-by-side comparison of two players.
+- **Crafting Calculator** — RU/EN search regardless of UI language, item icons, separate tier and enchantment selectors, automatic resource return rate (city, focus, daily bonus, hideout power and zone quality), separate material buying city lookup, expected average sale price by quality (excluding masterpiece), highlight for the most profitable crafting location, taxes/fees, and local saved crafts.
+- **Loot Splitter** — manual silver distribution with guild tax and bonus weight for selected participants, exact integer rounding, one-click copy, and saved splits.
+- **UI** — dark theme with purple accents, Russian and English localization.
 
-В каталоге доступны капюшон, куртка и сапоги драконоборца T4–T8. В калькуляторе можно сохранить расчёт под своим названием, открыть его позже, изменить и обновить или сохранить копию. Сохранения хранятся локально в профиле приложения.
+### What AO Liana Does NOT Do
 
-В статистике отображается сводка по броне из доступных последних событий игрока, включая предметы драконоборца.
+- No automatic loot logger or DPS meter.
+- No interaction with the game client, memory, network traffic, or chat.
+- No gameplay automation.
+- Portal links are maintained manually by the player.
 
-Выберите предмет из списка и город, настройте количество, налог и плату за станок. Кнопка загрузки цен получает минимальные цены продажи из Albion Online Data Project. Цены можно редактировать вручную. Для части предметов доступны варианты рецепта и зачарование.
+### Installation & Launch (Windows)
 
-Язык интерфейса переключается в верхней панели. Поиск предметов поддерживает русские и английские названия. Названия материалов отображаются на выбранном языке вместе с игровыми иконками.
+1. Download `AO-Liana-1.2.3-Windows-x64.zip` from the **Releases** page.
+2. Extract the archive to a folder of your choice.
+3. Run **`AO Liana.exe`**.
 
-Возврат рассчитывается автоматически по городу, категории предмета и выбранному фокусу. Дневной бонус можно выбрать по текущему бонусу в игре. Формула возврата равна суммарному бонусу производства, делённому на 100 плюс этот бонус. Для неизвестных категорий учитывается базовый городской бонус и показывается предупреждение. Расчёт показывает ожидаемую прибыль с учётом возврата материалов, платы за производство и налога. Рыночные данные могут быть устаревшими или отсутствовать.
+> **Windows SmartScreen note:** because the build is unsigned, Windows may display a warning on first launch. If downloaded from this repository, click **More info → Run anyway** (you can verify the file using the SHA-256 checksum on the release page).
 
-Для поиска игроков и загрузки цен нужен интернет. Карта и ручной расчёт работают локально.
+### Data Sources & Disclaimers
 
-## Источники данных
+- **Albion Online Public API** (player statistics and events; event history may be incomplete).
+- **Albion Online Data Project** (market prices; may be outdated or missing, manual override supported).
+- **Albion Online Render** (item icons).
+- **Ava Mapper**, **Albion Online Calculator**, **ao-bin-dumps** (zone data, recipes, localized names).
 
-- База зон — [Ava Mapper](https://github.com/anuchit-dev/ava-mapper), лицензия MIT в `MAP-DATA-LICENSE.txt`.
-- Рецепты и названия — [Albion Online Calculator](https://github.com/Vader773/Albion-Online-Calculator).
-- Цены — [Albion Online Data Project](https://www.albion-online-data.com/).
-- Профили — игровой API Albion Online. Иконки — [Albion Online Render](https://render.albiononline.com/).
-- Формула и специализации городов — [Resource return rate](https://wiki.albiononline.com/wiki/Resource_return_rate) и [Albion Online City Bonuses](https://albionfreemarket.com/articles/view/albion-online-crafting-and-refining-city-bonuses).
-- Локализованные названия — [ao-bin-dumps](https://github.com/ao-data/ao-bin-dumps), файл `formatted/items.json`. Для обновления скачайте этот файл и выполните `node build-item-names.mjs путь-к-items.json`.
+**AO Liana** is an independent fan-made tool and is not officially affiliated with Sandbox Interactive. A policy review request has been submitted to Albion Online Support and is currently pending response.
 
-Проект не связан с Sandbox Interactive.
+## License & Attribution
 
-## Проверка
-
-`node --test` запускает локальные тесты сервера.
+All game assets, item names, and icons belong to their respective owners (Sandbox Interactive). Third-party data sources retain their respective licenses and attribution notices.
