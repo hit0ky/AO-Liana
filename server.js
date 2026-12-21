@@ -1,0 +1,110 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createDataSync } from './data-sync.js';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
+const regions = {
+  eu: { game: 'https://gameinfo-ams.albiononline.com/api/gameinfo', market: 'https://europe.albion-online-data.com/api/v2' },
+  west: { game: 'https://gameinfo.albiononline.com/api/gameinfo', market: 'https://west.albion-online-data.com/api/v2' },
+  east: { game: 'https://gameinfo-sgp.albiononline.com/api/gameinfo', market: 'https://east.albion-online-data.com/api/v2' }
+};
+const files = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/production.js', ['production.js', 'text/javascript; charset=utf-8']],
+  ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
+  ['/item-search.js', ['item-search.js', 'text/javascript; charset=utf-8']],
+  ['/craft-saves.js', ['craft-saves.js', 'text/javascript; charset=utf-8']],
+  ['/player-stats.js', ['player-stats.js', 'text/javascript; charset=utf-8']],
+  ['/valuation.js', ['valuation.js', 'text/javascript; charset=utf-8']],
+  ['/loot-split.js', ['loot-split.js', 'text/javascript; charset=utf-8']],
+  ['/split-view.js', ['split-view.js', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/data/zones.json', ['zones.json', 'application/json']],
+  ['/data/recipes.json', ['recipes-source.json', 'application/json']],
+  ['/data/names.json', ['names-source.json', 'application/json']],
+  ['/data/item-names.json', ['item-names.json', 'application/json']],
+  ['/data/dragon.json', ['dragon-data.json', 'application/json']]
+  ,['/data/city-bonuses.json', ['city-bonuses.json', 'application/json']]
+]);
+const send = (res, code, body) => {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+async function upstream(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Внешний сервис вернул ${response.status}`);
+  return response.json();
+}
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (req.method !== 'GET') return send(res, 405, { error: 'Метод не поддерживается' });
+    if (url.pathname.startsWith('/api/')) {
+      const region = regions[url.searchParams.get('region') || 'eu'];
+      if (!region) return send(res, 400, { error: 'Неизвестный регион' });
+      if(url.pathname==='/api/sync')return send(res,200,sync.status());
+      if(url.pathname==='/api/sync/refresh'){
+        void sync.run();return send(res,200,sync.status());
+      }
+      if (url.pathname === '/api/search') {
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 40);
+        if (q.length < 2) return send(res, 400, { error: 'Введите минимум два символа' });
+        const data = await upstream(`${region.game}/search?q=${encodeURIComponent(q)}`);
+        return send(res, 200, data.players || []);
+      }
+      const player = url.pathname.match(/^\/api\/player\/([\w-]{8,64})$/);
+      if (player) {
+        const id = player[1];
+        const [profile, kills, deaths, topKills] = await Promise.all([
+          upstream(`${region.game}/players/${id}`),
+          upstream(`${region.game}/players/${id}/kills`),
+          upstream(`${region.game}/players/${id}/deaths`),
+          upstream(`${region.game}/players/${id}/topkills`).catch(()=>null)
+        ]);
+        return send(res, 200, { profile, kills, deaths, topKills });
+      }
+      if (url.pathname === '/api/prices') {
+        const ids = (url.searchParams.get('ids') || '').split(',');
+        const city = url.searchParams.get('city') || 'Caerleon';
+        const cities = ['Caerleon', 'Bridgewatch', 'Fort Sterling', 'Lymhurst', 'Martlock', 'Thetford', 'Brecilien'];
+        if (!ids.length || ids.length > 30 || ids.some(id => !/^[A-Z0-9_@.-]{2,100}$/.test(id)) || !cities.includes(city)) return send(res, 400, { error: 'Некорректные параметры рынка' });
+        const data = await upstream(`${region.market}/stats/prices/${ids.join(',')}.json?locations=${encodeURIComponent(url.searchParams.get('all')==='1'?cities.join(','):city)}`);
+        return send(res, 200, data);
+      }
+      return send(res, 404, { error: 'Маршрут не найден' });
+    }
+    const imageId = url.pathname.match(/^\/item-image\/([A-Z0-9_@.-]{2,100})$/);
+    if (imageId) {
+      const response = await fetch('https://render.albiononline.com/v1/item/' + encodeURIComponent(imageId[1]) + '.png?quality=1', { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
+      const body = Buffer.from(await response.arrayBuffer());
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(body);
+    }
+    const asset = url.pathname.match(/^\/assets\/([A-Z0-9_]+)\.png$/);
+    if (asset) {
+      try {
+        const body = await readFile(path.join(root, 'assets', asset[1] + '.png'));
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+        return res.end(body);
+      } catch { return send(res, 404, { error: 'Иконка не найдена' }); }
+    }
+    const file = files.get(url.pathname);
+    if (!file) return send(res, 404, { error: 'Страница не найдена' });
+    const body = (url.pathname.startsWith('/data/')?await sync.cached(file[0]):null) || await readFile(path.join(root, file[0]));
+    res.writeHead(200, { 'Content-Type': file[1], 'Cache-Control':'no-store' });
+    res.end(body);
+  } catch (error) {
+    send(res, 502, { error: `Не удалось получить данные. ${error.message}` });
+  }
+});
+const port = Number(process.env.PORT || 4173);
+server.listen(port, '127.0.0.1', () => {
+  sync.start();
+  console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
+});
+server.on('close',()=>sync.stop());

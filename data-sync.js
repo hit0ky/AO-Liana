@@ -1,0 +1,144 @@
+import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { buildCatalog } from './catalog-build.js';
+
+export const SYNC_INTERVAL=10*60*1000;
+const raw='https://raw.githubusercontent.com/';
+const sources={
+  zones:raw+'anuchit-dev/ava-mapper/main/mapData.js',
+  recipes:raw+'Vader773/Albion-Online-Calculator/main/data/recipes.json',
+  names:raw+'Vader773/Albion-Online-Calculator/main/data/item_names.json',
+  bonuses:raw+'Vader773/Albion-Online-Calculator/main/data/city_bonuses.json',
+  formatted:raw+'ao-data/ao-bin-dumps/master/formatted/items.json',
+  items:raw+'ao-data/ao-bin-dumps/master/items.json'
+};
+const outputs={zones:['zones.json'],recipes:['recipes-source.json'],names:['names-source.json'],bonuses:['city-bonuses.json'],
+  catalog:['item-names.json','dragon-data.json']};
+const allowed=new Set(Object.values(outputs).flat());
+export function validSnapshot(name,data){
+  if(name==='zones.json')return !!data&&Object.keys(data).length>=100&&Object.values(data).every(z=>z&&Number.isFinite(z.tier)&&z.chests);
+  if(name==='recipes-source.json')return Array.isArray(data)&&data.length>=100&&data.every(r=>typeof r?.uniquename==='string');
+  if(name==='names-source.json'||name==='item-names.json')return !!data&&!Array.isArray(data)&&Object.keys(data).length>=100;
+  if(name==='dragon-data.json')return Array.isArray(data?.recipes)&&data.recipes.length>=15&&!!data.names;
+  if(name==='city-bonuses.json'){
+    const b=data?.bonusComponents,f=data?.marketFees;
+    return !!data?.craftingBonusCity&&!!data?.refiningBonusCity&&!!b&&!!f&&
+      [b.baseCityBonus,b.citySpecialtyCrafting,b.citySpecialtyRefining,b.focusBonus,b.dailyBonusSilver,b.dailyBonusGold,
+        f.salesTaxPremium,f.salesTaxNonPremium,f.orderSetupFee].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1);
+  }
+  return false;
+}
+export function parseZoneData(text){
+  const start=text.indexOf('{'),end=text.lastIndexOf('}');
+  if(start<0||end<=start||!/^\s*const\s+mapData\s*=/.test(text))throw Error('Invalid zone data');
+  const json=text.slice(start,end+1).replace(/^\s*\/\/.*$/gm,'')
+    .replace(/^(\s*)(type|tier|chests)\s*:/gm,'$1"$2":').replace(/,(\s*[}\]])/g,'$1');
+  const data=JSON.parse(json);
+  if(Object.keys(data).length<100||!Object.values(data).every(z=>z&&Number.isFinite(z.tier)&&z.chests))throw Error('Incomplete zone data');
+  return data;
+}
+export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
+  const dir=directory||path.join(process.env.LOCALAPPDATA||os.homedir(),'.avalon-atlas','data-cache');
+  const metaPath=path.join(dir,'state.json');
+  let meta={tags:{},revision:0},running=null,timer=null,ready=false;
+  let status={running:false,lastCheck:0,nextCheck:0,revision:0,sources:{}};
+  async function atomic(name,value){
+    const target=path.join(dir,name),temp=target+'.tmp';
+    await writeFile(temp,JSON.stringify(value),'utf8');await rename(temp,target);
+  }
+  async function exists(name){return !!(await cached(name));}
+  async function initialize(){
+    if(ready)return;
+    await mkdir(dir,{recursive:true});
+    try{const saved=JSON.parse(await readFile(metaPath,'utf8'));meta={tags:saved.tags||{},revision:Number(saved.revision)||0};}catch{}
+    status.revision=meta.revision;ready=true;
+  }
+  async function request(url,options={}){
+    const response=await fetcher(url,{...options,signal:AbortSignal.timeout(30000)});
+    if(!response.ok&&response.status!==304)throw Error('HTTP '+response.status);
+    return response;
+  }
+  async function body(response){
+    if(Number(response.headers.get('content-length'))>100000000)throw Error('Data too large');
+    const value=await response.text();
+    if(value.length>100000000)throw Error('Data too large');
+    return value;
+  }
+  async function updateOne(key,parse){
+    const have=await Promise.all(outputs[key].map(exists));
+    const tag=have.every(Boolean)?meta.tags[key]:null;
+    const response=await request(sources[key],tag?{headers:{'If-None-Match':tag}}:{});
+    if(response.status===304)return 'current';
+    const data=parse(await body(response));
+    await atomic(outputs[key][0],data);
+    meta.tags[key]=response.headers.get('etag')||null;
+    meta.revision=Date.now();return 'updated';
+  }
+  async function updateCatalog(){
+    const have=(await Promise.all(outputs.catalog.map(exists))).every(Boolean);
+    const heads=await Promise.all(['formatted','items'].map(k=>request(sources[k],{method:'HEAD'})));
+    const tags=heads.map(r=>r.headers.get('etag'));
+    if(have&&tags.every(Boolean)&&tags[0]===meta.tags.formatted&&tags[1]===meta.tags.items)return 'current';
+    const [formatted,items]=await Promise.all(['formatted','items'].map(async k=>JSON.parse(await body(await request(sources[k])))));
+    const catalog=buildCatalog(formatted,items);
+    await atomic('item-names.json',catalog.itemNames);await atomic('dragon-data.json',catalog.dragon);
+    meta.tags.formatted=tags[0];meta.tags.items=tags[1];meta.revision=Date.now();return 'updated';
+  }
+  async function run(){
+    if(disabled)return status;
+    if(running)return running;
+    running=(async()=>{
+      try{
+        await initialize();status={...status,running:true,sources:{}};
+        const tasks={
+          zones:()=>updateOne('zones',parseZoneData),
+          recipes:()=>updateOne('recipes',text=>{
+            const data=JSON.parse(text);
+            if(!Array.isArray(data)||data.length<100||!data.every(r=>typeof r.uniquename==='string'))throw Error('Invalid recipes');
+            return data;
+          }),
+          names:()=>updateOne('names',text=>{
+            const data=JSON.parse(text);
+            if(!data||Array.isArray(data)||Object.keys(data).length<100)throw Error('Invalid names');
+            return data;
+          }),
+          bonuses:()=>updateOne('bonuses',text=>{
+            const data=JSON.parse(text);if(!validSnapshot('city-bonuses.json',data))throw Error('Invalid bonuses');
+            return data;
+          }),
+          catalog:updateCatalog
+        };
+        await Promise.all(Object.entries(tasks).map(async ([key,task])=>{
+          try{status.sources[key]=await task();}catch{status.sources[key]='unavailable';}
+        }));
+        const regions={eu:['gameinfo-ams.albiononline.com','europe'],west:['gameinfo.albiononline.com','west'],east:['gameinfo-sgp.albiononline.com','east']};
+        await Promise.all(Object.entries(regions).map(async ([key,[game,market]])=>{
+          try{
+            await Promise.all([
+              request('https://'+game+'/api/gameinfo/events?limit=1').then(r=>r.json()),
+              request('https://'+market+'.albion-online-data.com/api/v2/stats/prices/T4_BAG.json?locations=Caerleon').then(r=>r.json())
+            ]);
+            status.sources[key]='current';
+          }catch{status.sources[key]='unavailable';}
+        }));
+        status={...status,running:false,lastCheck:Date.now(),nextCheck:Date.now()+SYNC_INTERVAL,revision:meta.revision};
+        await atomic('state.json',meta);
+      }catch{status={...status,running:false,lastCheck:Date.now(),nextCheck:Date.now()+SYNC_INTERVAL,sources:{local:'unavailable'}};}
+      return status;
+    })().finally(()=>{running=null;});
+    return running;
+  }
+  function start(){
+    if(disabled)return;
+    void run();timer=setInterval(()=>void run(),SYNC_INTERVAL);timer.unref?.();
+  }
+  async function cached(name){
+    if(!allowed.has(name))return null;
+    try{
+      const buffer=await readFile(path.join(dir,name));
+      return validSnapshot(name,JSON.parse(buffer.toString('utf8')))?buffer:null;
+    }catch{return null;}
+  }
+  return {start,run,cached,status:()=>({...status}),stop:()=>clearInterval(timer)};
+}

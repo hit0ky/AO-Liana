@@ -1,0 +1,105 @@
+// City production bonuses for ordinary crafting and refining.
+// Sources are listed in README.md.
+const craftingCities = {
+  Thetford: ['mace','naturestaff','firestaff','leather_armor','cloth_helmet'],
+  Lymhurst: ['sword','bow','arcanestaff','leather_helmet','leather_shoes'],
+  Bridgewatch: ['crossbow','dagger','cursestaff','plate_armor','cloth_shoes'],
+  Martlock: ['axe','quarterstaff','froststaff','plate_shoes','offhand'],
+  'Fort Sterling': ['hammer','spear','holystaff','plate_helmet','cloth_armor'],
+  Caerleon: ['knuckles','shapeshifterstaff','gatherergear','tools','food'],
+  Brecilien: ['cape','bag','potion']
+};
+const refiningCities = {
+  wood: 'Fort Sterling', rock: 'Bridgewatch', ore: 'Thetford',
+  hide: 'Martlock', fiber: 'Lymhurst'
+};
+const refinedPattern = /^T\d+_(PLANKS|STONEBLOCK|METALBAR|LEATHER|CLOTH)(?:_LEVEL\d+)?$/;
+const hideoutGeneral=[0,0,6,11,15,18,20,22,24,26];
+const hideoutSpecial=[0,1,3.75,7.5,11.25,15,18.75,22.5,26.25,30];
+const biomeCities={forest:'Lymhurst',highland:'Martlock',steppe:'Bridgewatch',mountain:'Fort Sterling',swamp:'Thetford'};
+let reference=null;
+export function setProductionReference(data){
+  const b=data?.bonusComponents,f=data?.marketFees;
+  const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1;
+  if(!b||!f||![b.baseCityBonus,b.citySpecialtyCrafting,b.citySpecialtyRefining,b.focusBonus,
+    b.dailyBonusSilver,b.dailyBonusGold,f.salesTaxPremium,f.salesTaxNonPremium,f.orderSetupFee].every(valid))return false;
+  if(!data.craftingBonusCity||!data.refiningBonusCity)return false;
+  for(const [category,city] of Object.entries(data.craftingBonusCity)){
+    if(!Object.hasOwn(craftingCities,city))continue;
+    for(const list of Object.values(craftingCities)){
+      const index=list.indexOf(category);if(index>=0)list.splice(index,1);
+    }
+    craftingCities[city].push(category);
+  }
+  for(const [category,city] of Object.entries(data.refiningBonusCity))
+    if(Object.hasOwn(craftingCities,city))refiningCities[category]=city;
+  reference={...b,...f};return true;
+}
+export function dailyRates(){return [100*(reference?.dailyBonusSilver??0.1),100*(reference?.dailyBonusGold??0.2)];}
+export function marketFees(premium=true,mode='order'){
+  const tax=100*(premium?(reference?.salesTaxPremium??0.04):(reference?.salesTaxNonPremium??0.08));
+  const setup=mode==='instant'?0:100*(reference?.orderSetupFee??0.025);
+  return {tax,setup,total:tax+setup};
+}
+export const qualityWeights=[68.9,25,5,1];
+export function averageQualityPrice(prices={},allowPartial=false){
+  const values=qualityWeights.map((_,i)=>Number(prices[i+1]));
+  const valid=values.map((v,i)=>Number.isFinite(v)&&v>0?i:-1).filter(i=>i>=0);
+  if(!valid.length||(!allowPartial&&valid.length!==qualityWeights.length))return null;
+  return valid.reduce((sum,i)=>sum+values[i]*qualityWeights[i],0)/valid.reduce((sum,i)=>sum+qualityWeights[i],0);
+}
+export function productionBonus(recipe, city, focus=false, daily=0, options={}) {
+  const knownCity = Object.hasOwn(craftingCities, city);
+  const refining = recipe?.shopcategory === 'resources' && refinedPattern.test(recipe.uniquename || '');
+  const category = recipe?.craftingcategory;
+  const specialty = knownCity && (refining
+    ? refiningCities[category] === city
+    : craftingCities[city].includes(category));
+  const recognized = refining ? Object.hasOwn(refiningCities, category)
+    : Object.values(craftingCities).some(list => list.includes(category));
+  let base = knownCity ? 100*(reference?.baseCityBonus??0.18) : 0;
+  let cityBonus = specialty ? 100*(refining ? (reference?.citySpecialtyRefining??0.4) : (reference?.citySpecialtyCrafting??0.15)) : 0;
+  let powerBonus=0, specialtyBonus=0;
+  if(options.location==='hideout'){
+    const roads=options.hideoutType==='roads';
+    const power=Math.min(9,Math.max(1,Math.floor(Number(options.power)||1)));
+    const quality=roads?1:Math.min(6,Math.max(1,Math.floor(Number(options.zoneQuality)||1)));
+    const biomeCity=biomeCities[options.biome];
+    base=0;cityBonus=0;
+    if(refining){
+      base=roads?10:15;
+      specialtyBonus=roads&&options.resource===category?10:0;
+    }else{
+      powerBonus=hideoutGeneral[power];
+      const matches=!!biomeCity&&craftingCities[biomeCity].includes(category);
+      if(matches)specialtyBonus=hideoutSpecial[power]+5*(quality-1);
+    }
+  }
+  const focusBonus = focus ? 100*(reference?.focusBonus??0.59) : 0;
+  const dailyBonus = Number(daily)===10?dailyRates()[0]:Number(daily)===20?dailyRates()[1]:0;
+  const total = base + cityBonus + powerBonus + specialtyBonus + focusBonus + dailyBonus;
+  return { base, cityBonus, powerBonus, specialtyBonus, focusBonus, dailyBonus, total, rate: total / (100 + total) * 100, recognized, refining };
+}
+export function isRefinedResource(recipe) {
+  return recipe?.shopcategory === 'resources' && refinedPattern.test(recipe.uniquename || '');
+}
+
+export function recommendedHideout(recipe, focus=false, daily=0, options={}) {
+  const refining=isRefinedResource(recipe);
+  const biome=Object.keys(biomeCities).find(b=>craftingCities[biomeCities[b]].includes(recipe?.craftingcategory))||'none';
+  const candidate={location:'hideout',hideoutType:options.hideoutType==='roads'?'roads':'outlands',
+    power:Math.min(9,Math.max(1,Number(options.power)||6)),
+    zoneQuality:Math.min(6,Math.max(1,Number(options.zoneQuality)||1)),
+    biome,resource:refining?recipe.craftingcategory:'none'};
+  const bonus=productionBonus(recipe,'',focus,daily,candidate);
+  const cityRate=Math.max(...Object.keys(craftingCities).map(city=>productionBonus(recipe,city,focus,daily).rate));
+  return bonus.rate>cityRate?{...candidate,rate:bonus.rate,cityRate}:null;
+}
+export function cheapestMarketRow(rows,id,cities) {
+  return rows.filter(r=>r.item_id===id&&r.quality===1&&cities.includes(r.city)&&Number(r.sell_price_min)>0)
+    .sort((a,b)=>a.sell_price_min-b.sell_price_min || (Date.parse(b.sell_price_min_date)||0)-(Date.parse(a.sell_price_min_date)||0))[0]||null;
+}
+export function bestCraftCity(recipe,focus=false,daily=0) {
+  return Object.keys(craftingCities).map(city=>({city,rate:productionBonus(recipe,city,focus,daily).rate}))
+    .sort((a,b)=>b.rate-a.rate)[0];
+}

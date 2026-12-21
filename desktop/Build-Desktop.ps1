@@ -1,0 +1,48 @@
+param([switch]$CreateShortcut)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$output = Join-Path $root 'dist/AO Liana 1.2.3'
+$app = Join-Path $output 'app'
+$runtime = Join-Path $output 'runtime'
+$vendor = Join-Path $PSScriptRoot 'vendor'
+$csc = 'C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+if (!(Test-Path $csc)) { throw 'Не найден компилятор .NET Framework.' }
+$node = (Get-Command node -ErrorAction Stop).Source
+& (Join-Path $PSScriptRoot 'MakeIcon.ps1')
+New-Item -ItemType Directory -Force -Path $output, $app, $runtime, (Join-Path $app 'assets'), (Join-Path $output 'licenses') | Out-Null
+$sources = @('index.html','app.js','style.css','server.js','data-sync.js','catalog-build.js','production.js','i18n.js','item-search.js','craft-saves.js','player-stats.js','valuation.js','loot-split.js','split-view.js','dragon-data.json',
+    'package.json','zones.json','recipes-source.json','names-source.json','item-names.json','city-bonuses.json')
+foreach ($file in $sources) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $app -Force }
+Get-ChildItem (Join-Path $root 'assets') -File | Copy-Item -Destination (Join-Path $app 'assets') -Force
+Copy-Item -LiteralPath $node -Destination (Join-Path $runtime 'node.exe') -Force
+foreach ($file in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
+    Copy-Item -LiteralPath (Join-Path $vendor $file) -Destination $output -Force
+}
+Copy-Item -LiteralPath (Join-Path $vendor 'LICENSE.txt') -Destination (Join-Path $output 'licenses/WEBVIEW2-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $vendor 'NOTICE.txt') -Destination (Join-Path $output 'licenses/WEBVIEW2-NOTICE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $vendor 'NODE-LICENSE.txt') -Destination (Join-Path $output 'licenses') -Force
+Copy-Item -LiteralPath (Join-Path $root 'MAP-DATA-LICENSE.txt') -Destination (Join-Path $output 'licenses') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.txt') -Destination $output -Force
+$exe = Join-Path $output 'AO Liana.exe'
+$compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',("/out:" + $exe),
+    ("/win32manifest:" + (Join-Path $PSScriptRoot 'AtlasHost.manifest')),
+    ("/win32icon:" + (Join-Path $PSScriptRoot 'atlas.ico')),
+    '/reference:System.dll','/reference:System.Core.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
+    ("/reference:" + (Join-Path $vendor 'Microsoft.Web.WebView2.Core.dll')),
+    ("/reference:" + (Join-Path $vendor 'Microsoft.Web.WebView2.WinForms.dll')), (Join-Path $PSScriptRoot 'AtlasHost.cs'))
+& $csc @compilerArgs
+if ($LASTEXITCODE -ne 0) { throw 'Ошибка компиляции Windows-приложения.' }
+if ($CreateShortcut) {
+    $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+    $shortcutPath = Join-Path $desktop 'AO Liana.lnk'
+    if (Test-Path $shortcutPath) { throw "Ярлык уже существует: $shortcutPath" }
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = $exe
+    $shortcut.WorkingDirectory = $output
+    $shortcut.IconLocation = "$exe,0"
+    $shortcut.Description = 'AO Liana for Albion Online'
+    $shortcut.Save()
+    Write-Output "Ярлык создан: $shortcutPath"
+}
+Write-Output "Приложение собрано: $exe"

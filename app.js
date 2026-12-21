@@ -1,0 +1,977 @@
+import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, setProductionReference, dailyRates } from './production.js';
+import { translate, localize, cityLabel } from './i18n.js';
+import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from './item-search.js';
+import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
+import { statisticGroups, eventEntries, comparisonRows } from './player-stats.js';
+import { estimateValue, valuationEvents, mergeHistory, averageMarketPrices } from './valuation.js';
+import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
+import { splitBody, splitResult } from './split-view.js';
+const $ = (s, root = document) => root.querySelector(s);
+const app = $('#app');
+const icons = {
+  map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/>',
+  chart:'<path d="M4 20h17 M7 16v-5 M12 16V6 M17 16V9"/>',
+  craft:'<path d="m4 20 9-9 M12 5l3-3 7 7-3 3z M10 7l4 4 M3 17l4 4"/>',
+  portal:'<path d="M12 2 21 7v10l-9 5-9-5V7z M12 6l5 3v6l-5 3-5-3V9z M12 9v6"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18 M12 3c-5 5-5 13 0 18 M12 3c5 5 5 13 0 18"/>',
+  plus:'<path d="M12 5v14 M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  link:'<path d="m10 14 4-4 M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(2 0) scale(.85 1)"/>',
+  chest:'<path d="M3 10V7l3-3h12l3 3v3 M3 10h18v10H3z M3 13h18 M10 11h4v5h-4z"/>',
+  diamond:'<path d="m12 2 8 10-8 10L4 12z M4 12h16 M12 2l-3 10 3 10 3-10z"/>',
+  chevron:'<path d="m9 6 6 6-6 6"/>', close:'<path d="m6 6 12 12 M18 6 6 18"/>',
+  target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3 M12 20v3 M1 12h3 M20 12h3"/>',
+  route:'<circle cx="5" cy="18" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 18h8a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h8"/>',
+  download:'<path d="M12 3v12 m-5-5 5 5 5-5 M4 17v4h16v-4"/>',
+  upload:'<path d="M12 16V4 m-5 5 5-5 5 5 M4 17v4h16v-4"/>',
+  edit:'<path d="m4 20 4-1L20 7l-4-4L4 15z M13 6l4 4"/>',
+  trash:'<path d="M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-8 8-8s8 3 8 8"/>',
+  layers:'<path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>'
+};
+const I = (name, cls='icon') => '<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>';
+function sigil(cls='') {
+  return '<svg class="'+cls+'" viewBox="0 0 100 100" fill="none" aria-hidden="true"><g stroke="currentColor"><circle cx="50" cy="50" r="40" stroke-width="1.2"/><circle cx="50" cy="50" r="34" stroke-width="2"/><path d="M50 4 91 27 91 73 50 96 9 73 9 27Z" stroke-width="1.5"/><path d="M50 13 82 32 82 68 50 87 18 68 18 32Z M50 22 70 50 50 78 30 50Z M50 22v56 M30 50h40" stroke-width="2"/><path d="m50 31 12 19-12 19-12-19z" fill="currentColor" fill-opacity=".16" stroke-width="1.5"/><path d="M50 2v10 M50 88v10 M2 50h10 M88 50h10" stroke-width="2"/></g></svg>';
+}
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let language='ru';
+try{if(localStorage.getItem('avalon-language')==='en')language='en';}catch{}
+document.documentElement.lang=language;
+const fmt = n => Number(n||0).toLocaleString(language==='ru'?'ru-RU':'en-US', {maximumFractionDigits:1});
+const uid = () => Math.random().toString(36).slice(2,10);
+const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
+  breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
+const typeName = t => String(t||'').split(',').map(p=>types[p.trim().toLowerCase()]||p.trim()).filter(Boolean).join(' · ')||'Другая зона';
+const chestNames = {'Big Gold Chest':'Большой золотой','Small Gold Chest':'Малый золотой','Blue Chest':'Синий','Green Chest':'Зелёный'};
+const localIcons=new Set(['T4_BAG','T4_CLOTH','T4_LEATHER','T4_METALBAR','T4_WOOD','T4_MAIN_SWORD','T4_MAIN_FIRESTAFF','T4_2H_BOW','T4_MAIN_HOLYSTAFF','T4_2H_INFERNOSTAFF','T4_2H_CLEAVER_HELL','T4_2H_CLAYMORE']);
+function itemImage(id){
+  id=marketId(id);
+  if(!/^[A-Z0-9_@.-]{2,100}$/.test(id||''))return '<span class="item-fallback">'+I('diamond')+'</span>';
+  const src=localIcons.has(id)?'/assets/'+id+'.png':'/item-image/'+id;
+  return '<span class="item-frame"><img src="'+esc(src)+'" alt="" loading="lazy"><span class="item-fallback">'+I('diamond')+'</span></span>';
+}
+let zones={}, recipes=[], names={}, localized={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', selected='', map, statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
+let craftSaves=[], activeCraftSave='';
+let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
+let lastAutoPriceKey='',priceRequest=0;
+let eventFilter='all';
+let valuationRequest=0;
+let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:false,error:''};
+let comparisonRequest=0;
+let splitState=readSplit(localStorage);
+let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
+try { craftSaves=readCraftSaves(localStorage); } catch {}
+const regions = {eu:'Европа',west:'Америка',east:'Азия'};
+const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
+function seed(){
+  const ns=['Cases-Ugumlos','Casitos-Alieam','Ceros-Aeaylum','Casos-Aiagsum','Ceres-Iooinum'];
+  const xy=[[440,200],[154,115],[720,100],[190,325],[700,320]];
+  return {demo:true,nodes:ns.map((name,i)=>({id:String(i),name,x:xy[i][0],y:xy[i][1]})),
+    links:[1,2,3,4].map((n,i)=>({id:'l'+n,a:'0',b:String(n),size:i===1?20:7,expires:Date.now()+[3,5,2,4][i]*3600000}))};
+}
+function save(){try{localStorage.setItem('avalon-atlas-map-v1',JSON.stringify(map));}catch{toast('Не удалось сохранить карту в браузере');}}
+function loadMap(){
+  try {const d=JSON.parse(localStorage.getItem('avalon-atlas-map-v1')); if(d && Array.isArray(d.nodes) && Array.isArray(d.links)) return d;}catch{}
+  return seed();
+}
+function toast(s){const el=$('#toast');el.textContent=translate(s,language);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
+async function json(url){const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');return d;}
+function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
+function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
+function shell(body){
+  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер']];
+  const navView=view==='compare'?'stats':view;
+  const current=nav.find(n=>n[0]===navView)[2];
+  const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
+    '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+
+    '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
+  app.innerHTML='<div class="shell"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
+    '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
+    '<div class="sidebar-bottom"><div class="side-foot">AO Liana · v1.2.3 <span class="side-author">by hit0ky</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
+  localize(app,language);
+  updateSyncIndicator();
+}
+function updateSyncIndicator(){
+  const el=$('#sync-status');if(!el)return;
+  const values=Object.values(syncState.sources||{}),failed=values.filter(v=>v==='unavailable').length;
+  const busy=syncState.running||!syncState.lastCheck;
+  const time=syncState.lastCheck?new Date(syncState.lastCheck).toLocaleTimeString(language==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit'}):'';
+  const label=busy?'Проверка данных…':failed===values.length&&failed?'Нет связи':failed?'Частично · '+time:'Проверено · '+time;
+  el.className='sync-status '+(busy?'busy':failed?'partial':'ok');
+  el.innerHTML='<i></i><span>'+esc(translate(label,language))+'</span>';
+  el.title=translate('Проверить данные сейчас',language);
+  el.setAttribute('aria-label',el.title);
+}
+function canRefreshView(){
+  return !$('#modal-root')?.children.length&&!document.activeElement?.matches('input,select,textarea');
+}
+function heading(k,title,sub,actions=''){return '<div class="page-head"><h1>'+title+'</h1>'+(actions?'<div class="panel-tools">'+actions+'</div>':'')+'</div>';}
+const live = l => l.expires>Date.now();
+function remaining(t){let m=Math.max(0,Math.ceil((t-Date.now())/60000));const h=language==='ru'?' ч ':' h ',min=language==='ru'?' мин':' min';return m>=60?Math.floor(m/60)+h+String(m%60).padStart(2,'0')+min:m+min;}
+function node(id){return map.nodes.find(n=>n.id===id);}
+function metric(icon,value,label){return '<div class="metric"><div class="metric-icon">'+I(icon)+'</div><div><div class="metric-value">'+esc(value)+'</div><div class="metric-label">'+label+'</div></div></div>';}
+function renderMap(){
+  if(!node(selected)) selected=map.nodes[0]?.id||'';
+  const active=map.links.filter(live);
+  const next=active.length?remaining(Math.min(...active.map(l=>l.expires))):'—';
+  const body=heading('Навигация / Авалон','Дороги Авалона','Отмечайте порталы, следите за связями и планируйте маршруты.',button('Добавить связь','plus','add-link','primary'))+
+    '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Поиск зоны Авалона</span></label>'+
+    '<input id="map-zone-query" type="search" placeholder="Введите название зоны, например Cases-Ugumlos" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="map-zone-results">'+
+    '<div id="map-zone-results" class="map-search-results hidden" role="listbox"></div></div><div id="map-previews" class="map-previews"></div>'+
+    '<div class="metrics">'+metric('link',active.length,'Активные связи')+metric('layers',map.nodes.length,'Зоны на карте')+metric('clock',next,'До ближайшего закрытия')+'</div>'+
+    '<div class="board-layout"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('link')+'Связи порталов</div><div class="panel-tools">'+button('Найти маршрут','route','route','small')+'</div></div>'+
+    (map.demo?'<div class="map-list-note">Пример карты</div>':'')+
+    '<div class="connection-list">'+(map.links.length?[...map.links].sort((a,b)=>Number(live(b))-Number(live(a))||a.expires-b.expires).map(l=>
+      '<article class="connection-card"><div class="connection-main"><div class="connection-route"><button data-select-zone="'+esc(l.a)+'">'+esc(node(l.a)?.name||'—')+'</button>'+I('chevron')+'<button data-select-zone="'+esc(l.b)+'">'+esc(node(l.b)?.name||'—')+'</button></div>'+
+      '<div class="connection-meta"><span class="status '+(live(l)?'':'expired')+'"><i class="connection-dot"></i><span data-exp="'+l.expires+'">'+(live(l)?remaining(l.expires):'Закрыт')+'</span></span><span>'+l.size+' чел.</span></div></div>'+
+      iconButton('edit','edit-'+l.id,'Редактировать связь')+'</article>').join(''):'<div class="empty">Добавьте первую связь порталов.</div>')+'</div></section>'+
+    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('portal')+'Выбранная зона</div></div><div id="inspector"></div></section></div>'+
+    '<section class="panel below"><div class="panel-head"><div class="panel-title">'+I('layers')+'Зоны на карте</div><div class="panel-tools">'+iconButton('upload','import','Импорт карты')+iconButton('download','export','Экспорт карты')+iconButton('trash','clear','Очистить карту')+'</div></div>'+
+    '<div class="zone-list">'+(map.nodes.length?map.nodes.map(n=>'<button class="zone-chip '+(n.id===selected?'active':'')+'" data-select-zone="'+esc(n.id)+'">'+esc(n.name)+'</button>').join(''):'<span class="muted">Зон пока нет.</span>')+'</div></section>';
+  shell(body); renderMapPreviews();renderInspector();
+}
+function chestRows(z){
+  return Object.entries(chestNames).map(([k,label])=>{
+    const color=k==='Blue Chest'?'blue':k==='Green Chest'?'green':'gold';
+    return '<div class="loot-row chest-'+color+'"><span>'+I('chest')+label+'</span><b>'+fmt(z?.chests?.[k]||0)+'</b></div>';
+  }).join('');
+}
+function renderInspector(){
+  const el=$('#inspector');if(!el)return;
+  const n=node(selected),z=n&&zones[n.name];
+  if(!n){el.innerHTML='<div class="empty">Выберите зону на карте.</div>';localize(el,language);return;}
+  el.innerHTML='<div class="inspector"><div class="zone-emblem">'+sigil()+'</div><h2 class="zone-name">'+esc(n.name)+'</h2><span class="pill">'+I('diamond','icon')+' T'+(z?.tier||'—')+' · '+esc(typeName(z?.type))+'</span>'+
+    '<div class="section-label">Сундуки зоны</div>'+chestRows(z)+
+    '<div class="section-label">Связей</div><div class="detail-row"><span>Активные</span><b>'+map.links.filter(l=>live(l)&&(l.a===n.id||l.b===n.id)).length+'</b></div>'+
+    '<div class="below stack">'+button('Информация о зоне','search','zone-info','small full')+button('Удалить зону','trash','remove-zone','small full danger')+'</div></div>';
+  localize(el,language);
+}
+function modal(title, body, form=''){
+  $('#modal-root').innerHTML='<div class="modal-back"><section class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+iconButton('close','close','Закрыть')+'</div>'+
+    (form?'<form class="pad" data-form="'+form+'">'+body+'</form>':'<div class="pad">'+body+'</div>')+'</section></div>';
+  localize($('#modal-root'),language);
+  setTimeout(()=>$('#modal-root input:not([type=hidden]), #modal-root select, #modal-root button[data-action="close"]')?.focus(),0);
+}
+function closeModal(){$('#modal-root').innerHTML='';}
+const actions = label => '<div class="modal-actions">'+button('Отмена',null,'close')+'<button class="btn primary" type="submit">'+esc(label)+'</button></div>';
+function zoneOptions(){return '<datalist id="zone-options">'+Object.keys(zones).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist>';}
+function zoneInput(name,label,value=''){return '<label class="field">'+label+'<input name="'+name+'" list="zone-options" value="'+esc(value)+'" maxlength="60" required placeholder="Название зоны"></label>';}
+function linkModal(id){
+  const l=map.links.find(x=>x.id===id);
+  modal(l?'Редактировать связь':'Новая связь',
+    (map.demo&&!l?'<p class="notice">При добавлении своей связи пример карты будет заменён.</p>':'')+
+    '<div class="form-grid">'+zoneInput('a','Откуда',l?node(l.a)?.name:'')+zoneInput('b','Куда',l?node(l.b)?.name:'')+
+    '<label class="field">Размер портала<select name="size">'+[2,7,20].map(size=>'<option value="'+size+'" '+(size===(l?.size||7)?'selected':'')+'>'+size+' чел.</option>').join('')+'</select></label>'+
+    '<label class="field">Осталось минут<input name="minutes" type="number" min="1" max="1440" value="'+(l?Math.max(1,Math.ceil((l.expires-Date.now())/60000)):180)+'" required></label></div>'+
+    zoneOptions()+(l?'<div class="below">'+button('Удалить связь','trash','delete-link-'+l.id,'danger small')+'</div><input type="hidden" name="id" value="'+esc(l.id)+'">':'')+actions('Сохранить'),'link');
+}
+function addNode(name){
+  let n=map.nodes.find(x=>x.name.toLowerCase()===name.toLowerCase());if(n)return n;
+  const index=map.nodes.length, angle=index*2.39996, radius=65+Math.min(index,12)*13;
+  n={id:uid(),name,x:Math.round(440+Math.cos(angle)*radius*1.65),y:Math.round(205+Math.sin(angle)*radius*.75)};
+  map.nodes.push(n);return n;
+}
+function zoneSearch(){
+  modal('Проверить зону','<label class="field">Название зоны<input id="zone-query" list="zone-options" placeholder="Например, Cases-Ugumlos" autocomplete="off"></label>'+zoneOptions()+'<div id="zone-results" class="below"><div class="muted">Введите название для поиска по базе зон.</div></div>');
+}
+function zoneResult(name){
+  const z=zones[name];if(!z)return '';
+  return '<div class="zone-emblem">'+sigil()+'</div><h3 class="zone-name">'+esc(name)+'</h3><span class="pill">T'+z.tier+' · '+esc(typeName(z.type))+'</span>'+
+    '<div class="section-label">Сундуки зоны</div>'+chestRows(z)+
+    '<div class="below">'+button('Показать на карте','target','locate-'+Object.keys(zones).indexOf(name),'full small')+'</div>';
+}
+function updateZoneSearch(value){
+  const out=$('#zone-results');if(!out)return;
+  const q=value.trim().toLowerCase();if(!q){out.innerHTML='<div class="muted">Введите название для поиска по базе зон.</div>';localize(out,language);return;}
+  const exact=Object.keys(zones).find(n=>n.toLowerCase()===q);
+  if(exact){out.innerHTML=zoneResult(exact);localize(out,language);return;}
+  const matches=Object.keys(zones).filter(n=>n.toLowerCase().includes(q)).slice(0,8);
+  out.innerHTML=matches.length?matches.map(n=>'<button class="result-btn" data-action="pick-zone-'+Object.keys(zones).indexOf(n)+'">'+esc(n)+I('chevron')+'</button>').join(''):'<div class="empty">Зона не найдена в базе. При добавлении связи можно указать своё название.</div>';
+  localize(out,language);
+}
+let mapSearchMatches=[],mapSearchActive=0;
+let mapPreviews=[];
+try{const saved=JSON.parse(localStorage.getItem('avalon-zone-previews')||'[]');if(Array.isArray(saved))mapPreviews=saved.filter(n=>typeof n==='string');}catch{}
+function saveMapPreviews(){try{localStorage.setItem('avalon-zone-previews',JSON.stringify(mapPreviews));}catch{}}
+function renderMapPreviews(){
+  const el=$('#map-previews');if(!el)return;
+  el.innerHTML=mapPreviews.filter(n=>zones[n]).map(name=>{
+    const z=zones[name],index=mapPreviews.indexOf(name);
+    return '<article class="zone-preview"><div class="zone-preview-head"><div><b>'+esc(name)+'</b><span class="pill">T'+esc(z.tier)+' · '+esc(typeName(z.type))+'</span></div>'+
+      '<button class="btn icon-btn" data-close-preview="'+index+'" title="Закрыть" aria-label="Закрыть">'+I('close')+'</button></div>'+
+      '<div class="zone-preview-chests">'+chestRows(z)+'</div>'+
+      '<div class="zone-preview-actions">'+button(node(selected)?.name===name?'Выбрано на карте':map.nodes.some(n=>n.name===name)?'Выбрать на карте':'На карту',
+        'target','locate-'+Object.keys(zones).indexOf(name),'small '+(node(selected)?.name===name?'map-selected':''))+'</div></article>';
+  }).join('');
+  localize(el,language);
+}
+function hideMapSearch(){
+  const box=$('#map-zone-results'),input=$('#map-zone-query');
+  if(box)box.classList.add('hidden');
+  if(input){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
+}
+function updateMapSearch(value){
+  const box=$('#map-zone-results'),input=$('#map-zone-query');if(!box||!input)return;
+  const q=value.trim().toLowerCase();if(!q){hideMapSearch();return;}
+  mapSearchMatches=Object.keys(zones).filter(n=>n.toLowerCase().includes(q))
+    .sort((a,b)=>Number(b.toLowerCase().startsWith(q))-Number(a.toLowerCase().startsWith(q))||a.localeCompare(b)).slice(0,10);
+  mapSearchActive=0;
+  box.innerHTML=mapSearchMatches.length?mapSearchMatches.map((n,i)=>'<button type="button" role="option" id="map-zone-option-'+i+'" aria-selected="'+(i===0)+'" class="map-search-option '+(i===0?'selected':'')+'" data-map-zone="'+Object.keys(zones).indexOf(n)+'"><b>'+esc(n)+'</b><span>T'+esc(zones[n].tier)+' · '+esc(typeName(zones[n].type))+'</span></button>').join(''):'<div class="empty">Зона не найдена в базе.</div>';
+  box.classList.remove('hidden');input.setAttribute('aria-expanded','true');
+  if(mapSearchMatches.length)input.setAttribute('aria-activedescendant','map-zone-option-0');
+  localize(box,language);
+}
+function openMapZone(name){
+  if(!name||!zones[name])return;
+  if(!mapPreviews.includes(name)){mapPreviews.unshift(name);saveMapPreviews();}
+  hideMapSearch();
+  const input=$('#map-zone-query');if(input){input.value='';input.focus();}
+  renderMapPreviews();
+}
+function moveMapSearch(delta){
+  if(!mapSearchMatches.length)return;
+  mapSearchActive=(mapSearchActive+delta+mapSearchMatches.length)%mapSearchMatches.length;
+  document.querySelectorAll('.map-search-option').forEach((el,i)=>{
+    el.classList.toggle('selected',i===mapSearchActive);el.setAttribute('aria-selected',String(i===mapSearchActive));
+  });
+  $('#map-zone-query')?.setAttribute('aria-activedescendant','map-zone-option-'+mapSearchActive);
+  $('#map-zone-option-'+mapSearchActive)?.scrollIntoView({block:'nearest'});
+}
+function routeModal(){
+  const opts=map.nodes.map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name)+'</option>').join('');
+  modal('Найти маршрут','<div class="form-grid"><label class="field">Откуда<select name="a" required>'+opts+'</select></label><label class="field">Куда<select name="b" required>'+opts+'</select></label></div>'+actions('Найти'),'route');
+  if(map.nodes.length>1) $('[name=b]',$('#modal-root')).selectedIndex=1;
+}
+function findRoute(a,b){
+  const queue=[[a]], seen=new Set([a]);
+  while(queue.length){const p=queue.shift(),last=p.at(-1);if(last===b)return p;
+    for(const l of map.links.filter(live)){const n=l.a===last?l.b:l.b===last?l.a:null;if(n&&!seen.has(n)){seen.add(n);queue.push([...p,n]);}}}
+  return null;
+}
+function exportMap(){
+  const blob=new Blob([JSON.stringify(map,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='avalon-atlas-map.json';a.click();URL.revokeObjectURL(url);
+}
+function validateMap(d){
+  if(!d||!Array.isArray(d.nodes)||!Array.isArray(d.links)||d.nodes.length>200||d.links.length>500)return false;
+  const ids=new Set();
+  for(const n of d.nodes){if(!n||typeof n.id!=='string'||!/^[\w-]{1,40}$/.test(n.id)||ids.has(n.id)||typeof n.name!=='string'||!n.name.trim()||n.name.length>60||!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.x<0||n.x>880||n.y<0||n.y>420)return false;ids.add(n.id);}
+  const linkIds=new Set();
+  return d.links.every(l=>{if(!l||typeof l.id!=='string'||!/^[\w-]{1,40}$/.test(l.id)||linkIds.has(l.id)||!ids.has(l.a)||!ids.has(l.b)||l.a===l.b||![2,7,20].includes(l.size)||!Number.isFinite(l.expires))return false;linkIds.add(l.id);return true;});
+}
+function renderStats(){
+  const s=statsState;
+  let result='';
+  if(s.loading)result='<div class="empty">Загрузка игровых данных…</div>';
+  else if(s.error)result='<div class="notice">'+esc(s.error)+'</div>';
+  else if(s.profile){
+    const p=s.profile, kills=s.kills||[],deaths=s.deaths||[];
+    const k=Number(p.KillFame||0),d=Number(p.DeathFame||0);
+    result='<section class="panel"><div class="panel-head"><div class="panel-title">'+I('user')+esc(p.Name)+'</div><span class="pill">'+esc(p.GuildName||'Без гильдии')+'</span></div><div class="pad stack">'+
+      (p.AllianceName?'<div class="muted">Альянс · '+esc(p.AllianceName)+'</div>':'')+
+      '<div class="stat-grid"><div class="stat-box"><b>'+fmt(k)+'</b><span>Слава за убийства</span></div><div class="stat-box"><b>'+fmt(d)+'</b><span>Слава за смерти</span></div><div class="stat-box"><b>'+(d?Number(p.FameRatio??k/d).toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—')+'</b><span>Соотношение славы</span></div></div></div></section>'+
+      valuationPanel(s)+lifetimePanel(p.LifetimeStatistics)+eventPanel(s);
+  } else if(s.results)result='<section class="panel pad"><div class="panel-title">'+I('search')+'Результаты поиска</div>'+
+    (s.results.length?s.results.slice(0,30).map(p=>'<button class="result-btn" data-action="player-'+esc(p.Id)+'"><span><b>'+esc(p.Name)+'</b><br><span class="muted">'+esc(p.GuildName||'Без гильдии')+'</span></span>'+I('chevron')+'</button>').join(''):'<div class="empty">Игроки не найдены.</div>')+'</section>';
+  else result='';
+  shell(heading('Профили / PvP','Статистика игроков','Поиск профиля и последних событий на выбранном сервере.')+
+    '<div class="stack"><section class="panel pad"><form class="search-row" data-form="stats"><input name="query" placeholder="Никнейм игрока" minlength="2" maxlength="40" value="'+esc(s.query||'')+'" required><button class="btn primary" type="submit">'+I('search')+'Найти</button></form></section>'+result+
+    '</div>');
+}
+function valuationPanel(s){
+  const v=s.valuation;
+  let content='<div class="muted">Загрузка цен…</div>';
+  if(v?.error)content='<div class="notice">Не удалось загрузить цены.</div>';
+  else if(v&&!v.loading){
+    const net=v.gained-v.lost;
+    content='<div class="stat-grid"><div class="stat-box"><b class="win">'+(v.killItems?fmt(v.gained):'—')+'</b><span>Стоимость жертв</span></div>'+
+      '<div class="stat-box"><b class="loss">'+(v.deathItems?fmt(v.lost):'—')+'</b><span>Общая сумма потерь</span></div>'+
+      '<div class="stat-box"><b class="'+(net<0?'loss':net>0?'win':'neutral')+'">'+(v.killItems||v.deathItems?fmt(net):'—')+'</b><span>Баланс</span></div></div>'+
+      '<div class="muted">Убийств · '+fmt(v.kills)+' · Смертей · '+fmt(v.deaths)+
+      (v.missing?' · <span class="warning">Без цены: '+fmt(v.missing)+'</span>':'')+'</div>';
+  }
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Финансы PvP</div></div><div class="pad stack">'+content+
+    '<small class="muted">Средние цены по городам · Оценка до дележа</small></div></section>';
+}
+function rememberHistory(s){
+  const key='avalon-kill-history:'+region+':'+s.profile.Id;
+  let previous={};
+  try{previous=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
+  const history=mergeHistory(previous,s.kills||[],s.deaths||[]);
+  try{localStorage.setItem(key,JSON.stringify(history));}catch{}
+  s.history=history;
+}
+async function loadValuation(s){
+  const request=++valuationRequest,server=region;
+  const events=valuationEvents(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[]);
+  s.valuation={loading:true};
+  const ids=[...new Set(events.flatMap(e=>e.items.map(i=>i.id)))],marketRows=[];
+  try{
+    for(let i=0;i<ids.length;i+=30){
+      const rows=await json('/api/prices?region='+server+'&all=1&ids='+encodeURIComponent(ids.slice(i,i+30).join(',')));
+      if(request!==valuationRequest||statsState!==s)return;
+      marketRows.push(...rows);
+    }
+    if(request!==valuationRequest||statsState!==s)return;
+    const prices=averageMarketPrices(marketRows,cities);
+    const totals={gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,events:{}};
+    for(const {event,kind,items} of events){
+      const result=estimateValue(items,prices);
+      totals.events[kind+':'+event.EventId]=result;
+      totals.missing+=result.missing;
+      if(kind==='kill'){totals.kills++;totals.gained+=result.value;totals.killItems+=items.length-result.missing;}
+      else{totals.deaths++;totals.lost+=result.value;totals.deathItems+=items.length-result.missing;}
+    }
+    s.valuation=totals;
+  }catch{if(request!==valuationRequest||statsState!==s)return;s.valuation={error:true};}
+  if(view==='stats'&&canRefreshView())renderStats();
+}
+function dateTime(value){
+  if(!value)return '—';
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?String(value):d.toLocaleString(language==='ru'?'ru-RU':'en-US',{dateStyle:'medium',timeStyle:'short'});
+}
+function lifetimePanel(lifetime){
+  const groups=statisticGroups(lifetime,language);
+  if(!groups.length)return '<div class="notice">Пожизненная статистика недоступна.</div>';
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Пожизненная статистика</div></div><div class="pad stack">'+
+    '<div class="stat-grid">'+groups.filter(g=>g.total!==undefined).map(g=>'<div class="stat-box"><b>'+fmt(g.total)+'</b><span>'+esc(g.label)+'</span></div>').join('')+'</div>'+
+    '<div class="stat-details">'+groups.filter(g=>g.rows.some(r=>r.path.length)).map(g=>'<details><summary>'+esc(g.label)+'</summary>'+
+      '<div class="stat-lines">'+g.rows.map(r=>'<div class="detail-row"><span>'+esc(r.path.join(' / ')||g.label)+'</span><b>'+esc(typeof r.value==='number'?fmt(r.value):r.value)+'</b></div>').join('')+'</div></details>').join('')+'</div>'+
+    (lifetime?.Timestamp?'<div class="muted">Обновлено · '+esc(dateTime(lifetime.Timestamp))+'</div>':'')+'</div></section>';
+}
+function eventPanel(s){
+  const entries=eventEntries(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[],s.topKills||[],eventFilter);
+  const filters=[['all','Все'],['kills','Убийства'],['deaths','Смерти'],['top','Лучшие убийства']];
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('clock')+'История событий</div></div><div class="event-filters">'+
+    filters.map(([id,label])=>'<button class="btn small '+(id===eventFilter?'primary':'')+'" data-event-filter="'+id+'">'+label+'</button>').join('')+'</div>'+
+    (eventFilter==='top'&&s.topKills===null?'<div class="empty">Список лучших убийств недоступен.</div>':
+      entries.length?'<div class="event-list">'+entries.map(({e,kind})=>{
+        const opponent=kind==='kill'?e.Victim:e.Killer;
+        const count=e.numberOfParticipants??e.NumberOfParticipants;
+        return '<details class="event-card"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
+          '<b>'+esc(opponent?.Name||'—')+'</b><span class="event-fame">'+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
+          '<div class="stat-lines">'+(opponent?.GuildName?'<div class="detail-row"><span>Гильдия</span><b>'+esc(opponent.GuildName)+'</b></div>':'')+
+          (opponent?.AllianceName?'<div class="detail-row"><span>Альянс</span><b>'+esc(opponent.AllianceName)+'</b></div>':'')+
+          '<div class="detail-row"><span>Слава за событие</span><b>'+fmt(e.TotalVictimKillFame)+'</b></div>'+
+          (s.valuation?.events?.[kind+':'+e.EventId]?'<div class="detail-row"><span>Оценка стоимости</span><b>'+
+            (s.valuation.events[kind+':'+e.EventId].value?fmt(s.valuation.events[kind+':'+e.EventId].value):'—')+'</b></div>':'')+
+          (count!=null?'<div class="detail-row"><span>Участники</span><b>'+fmt(count)+'</b></div>':'')+
+          (e.EventId!=null?'<div class="detail-row"><span>ID события</span><b>'+esc(e.EventId)+'</b></div>':'')+'</div></details>';
+      }).join('')+'</div>':'<div class="empty">Событий пока нет.</div>')+'</section>';
+}
+async function searchPlayers(q){
+  statsState={query:q,loading:true};renderStats();
+  try{const results=await json('/api/search?region='+region+'&q='+encodeURIComponent(q));statsState={query:q,results};}
+  catch(e){statsState={query:q,error:e.message};}
+  if(view==='stats')renderStats();
+}
+async function playerProfile(id){
+  const q=statsState.query;eventFilter='all';statsState={query:q,loading:true};renderStats();
+  try{const d=await json('/api/player/'+encodeURIComponent(id)+'?region='+region);statsState={query:q,...d};}
+  catch(e){statsState={query:q,error:e.message};}
+  if(view==='stats')renderStats();
+  if(statsState.profile){rememberHistory(statsState);loadValuation(statsState);}
+}
+function recipe(){return recipes.find(r=>r.uniquename===craft.id);}
+function variant(){return recipe()?.enchantments?.[craft.enchant]||recipe()?.variants?.[Number(craft.variant)||0]||recipe()?.variants?.[0];}
+function enchantedId(id,e){return craftOutputId(id,e,recipes.find(r=>r.uniquename===id));}
+function materials(){
+  const r=recipe();if(!r)return [];
+  return (variant()?.resources||[]).map(m=>{
+    const refining=enchantableRefinement(r);
+    const regular=refining?new RegExp('^T'+r.tier+'_(HIDE|ORE|WOOD|FIBER)$').test(m.item):/^T\d+_(METALBAR|WOOD|CLOTH|LEATHER|ROCK)$/.test(m.item);
+    const id=marketId(craft.enchant&&regular?m.item+'_LEVEL'+craft.enchant+'@'+craft.enchant:m.item);
+    return {id,count:m.count,returnable:!m.noReturn&&!/(ARTEFACT|ARTIFACT|TOKEN)/i.test(id)};
+  });
+}
+function canEnchant(){return enchantableRefinement(recipe())||(Number(recipe()?.tier)>=4&&/_(MAIN_|2H_|HEAD_|ARMOR_|SHOES_|OFF_|BAG|CAPE)/.test('_'+craft.id)&&materialsBaseRegular());}
+function materialsBaseRegular(){return (recipe()?.variants?.[Number(craft.variant)||0]?.resources||[]).some(m=>/^T\d+_(METALBAR|WOOD|CLOTH|LEATHER|ROCK)$/.test(m.item));}
+function itemLabel(id){const pair=itemNames(id,localized,names);return pair[language==='ru'?1:0];}
+function itemChoice(id){return itemLabel(enchantedId(id,craft.enchant));}
+function currentBonus(){return productionBonus(recipe(),craft.craftCity||craft.city,craft.focus,craft.daily,craft);}
+function hideoutRecommendationSelected(r){
+  return craft.location==='hideout'&&(craft.hideoutType||'outlands')===r.hideoutType&&
+    Number(craft.power||1)===r.power&&Number(craft.zoneQuality||1)===r.zoneQuality&&
+    (craft.biome||'none')===r.biome;
+}
+function hasQuality(){return Number(recipe()?.itempower)>0||['armor','accessories','gatherergear','tools'].includes(recipe()?.shopcategory);}
+function saleFees(){return marketFees(craft.premium!==false,craft.saleMode||'order');}
+function priceKey(){return JSON.stringify([region,craft.id,craft.enchant||0,craft.variant||0,craft.city,craft.saleMode||'order']);}
+function clearPriceTracking(){craft.manualPrices={};craft.priceTimes={};craft.priceCities={};lastAutoPriceKey='';priceRequest++;}
+function priceSource(key){
+  if(craft.manualPrices?.[key])return translate('Вручную',language);
+  const city=craft.priceCities?.[key];
+  return city?cityLabel(city,language):'';
+}
+function sourceLabel(key){return '<small class="price-source" data-price-source="'+esc(key)+'">'+esc(priceSource(key))+'</small>';}
+function syncPriceInputs(){
+  document.querySelectorAll('[data-price], [data-craft="sale"]').forEach(el=>{
+    const key=el.dataset.price||'sale';
+    const value=el.dataset.price?craft.prices?.[key]:craft.sale;
+    if(!craft.manualPrices?.[key])el.value=value||'';
+  });
+  document.querySelectorAll('[data-price-source]').forEach(el=>{el.textContent=priceSource(el.dataset.priceSource);});
+  updateTotals();
+}
+function scheduleAutoPrices(){
+  const key=priceKey();if(lastAutoPriceKey===key)return;
+  lastAutoPriceKey=key;
+  setTimeout(()=>{if(view==='craft'&&key===priceKey())loadPrices(true);},0);
+}
+function markManualPrice(key){
+  craft.manualPrices||={};craft.manualPrices[key]=true;
+  if(craft.priceTimes)delete craft.priceTimes[key];
+  if(craft.priceCities)delete craft.priceCities[key];
+  document.querySelectorAll('[data-price-source]').forEach(el=>{if(el.dataset.priceSource===key)el.textContent=priceSource(key);});
+}
+function craftTotals(){
+  const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Number(craft.qty)||1);
+  const cost=materials().reduce((s,m)=>s+(Number(craft.prices[m.id])||0)*m.count*qty*(craft.returns?.[m.id]===false||!m.returnable?1:1-currentBonus().rate/100),0);
+  const sale=hasQuality()?(Number(craft.sale)>0?Number(craft.sale):null):Number(craft.sale)||0;
+  const gross=(sale||0)*amount*qty, marketFee=gross*saleFees().total/100;
+  const revenue=gross-marketFee;
+  const fee=(Math.max(0,Number(craft.fee)||0)+Number(variant()?.silver||0))*qty;
+  return {cost,revenue,fee,marketFee,sale,profit:revenue-cost-fee,amount:amount*qty};
+}
+function updateTotals(){
+  const el=$('#craft-totals');if(!el)return;
+  const t=craftTotals();
+  const avg=$('#quality-average');if(avg)avg.textContent=t.sale===null?'—':fmt(t.sale);
+  el.innerHTML='<div class="section-label">Ожидаемая прибыль</div><div class="profit '+(t.profit<0?'negative':'')+'">'+(t.sale===null?'—':fmt(t.profit)+' серебра')+'</div>'+
+    '<div class="detail-row"><span>Материалы с возвратом</span><b>'+fmt(t.cost)+'</b></div><div class="detail-row"><span>Плата за производство</span><b>'+fmt(t.fee)+'</b></div>'+
+    '<div class="detail-row"><span>Комиссии рынка</span><b>'+fmt(t.marketFee)+'</b></div>'+
+    '<div class="detail-row"><span>Выручка после налога</span><b>'+fmt(t.revenue)+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>';
+  localize(el,language);
+}
+function savedCraftPanel(){
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('download')+'Сохранённые расчёты</div></div><div class="pad stack">'+
+    (craftSaves.length ? craftSaves.map(s=>'<div class="saved-craft"><div><b>'+esc(s.name)+'</b><small>'+esc(itemLabel(s.craft.id))+' · '+esc(s.craft.city)+'</small></div>'+
+      '<div class="panel-tools">'+button('Открыть',null,'load-craft-'+esc(s.id))+iconButton('trash','delete-craft-'+esc(s.id),'Удалить')+'</div></div>').join('') :
+      '<p class="muted">Пока нет сохранённых расчётов.</p>')+'</div></section>';
+}
+function saveCraftModal(copy=false){
+  const active=craftSaves.find(s=>s.id===activeCraftSave);
+  const update=!!active&&!copy;
+  modal(update?'Обновить расчёт':'Сохранить расчёт',
+    '<label class="field">Название расчёта<input name="name" maxlength="80" required value="'+esc(update?active.name:itemLabel(craft.id))+'"></label>'+
+    actions('Сохранить'),update?'update-craft':'save-craft');
+}
+function persistCraft(next){
+  try{writeCraftSaves(localStorage,next);craftSaves=next;return true;}
+  catch{toast('Не удалось сохранить расчёт');return false;}
+}
+function renderCraft(){
+  craftOpened=true;
+  if(!recipe())craft.id=recipes.find(isSelectableCraft)?.uniquename;
+  if(hasQuality()&&!craft.manualPrices?.sale&&!Number(craft.sale)){
+    const previous=averageQualityPrice(craft.qualityPrices,true);
+    if(previous!==null)craft.sale=Math.round(previous);
+  }
+  const mats=materials(),item=enchantedId(craft.id,craft.enchant);
+  const bonus=currentBonus();
+  const recommendation=recommendedHideout(recipe(),craft.focus,craft.daily,{
+    power:craft.power||6,zoneQuality:craft.zoneQuality||1,
+    hideoutType:craft.location==='hideout'?craft.hideoutType:'outlands'
+  });
+  const biomeNames={forest:'Лес',highland:'Нагорье',steppe:'Степь',mountain:'Горы',swamp:'Болото',none:''};
+  const recommendationHtml=recommendation?
+    '<button class="recommended-hideout" aria-pressed="'+hideoutRecommendationSelected(recommendation)+'" data-action="use-hideout"><span>'+I('layers')+'<b>Убежище</b></span><span>'+
+    esc((recommendation.hideoutType==='roads'?'Дороги Авалона':'Запределье')+' · '+(biomeNames[recommendation.biome]||'')+
+    ' · Q'+recommendation.zoneQuality+' · '+recommendation.power)+'</span><strong>'+
+    fmt(recommendation.rate)+'%</strong></button>':'';
+  const field=(label,key,value,min,max,step='1')=>'<label class="field">'+label+'<input type="number" data-craft="'+key+'" min="'+min+'" '+(max===null?'':'max="'+max+'"')+' step="'+step+'" value="'+esc(value)+'"></label>';
+  const choice=(label,key,options,value)=>'<label class="field">'+label+'<select data-craft="'+key+'">'+options.map(([id,text])=>'<option value="'+esc(id)+'" '+(String(id)===String(value)?'selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>';
+  const hideout=craft.location==='hideout';
+  const bestCity=bestCraftCity(recipe(),craft.focus,craft.daily);
+  const cityRecommendation='<button class="recommended-hideout" data-action="use-best-city" aria-pressed="'+
+    (!hideout&&(craft.craftCity||craft.city)===bestCity.city)+'"><span>'+I('map')+'<b>'+
+    esc(cityLabel(bestCity.city,language))+'</b></span><strong>'+fmt(bestCity.rate)+'%</strong></button>';
+  const hideoutFields=hideout?choice('Тип убежища','hideoutType',[['outlands','Запределье'],['roads','Дороги Авалона']],craft.hideoutType||'outlands')+
+    choice('Уровень силы убежища','power',Array.from({length:9},(_,i)=>[i+1,String(i+1)]),craft.power||1)+
+    (craft.hideoutType!=='roads'?choice('Качество зоны','zoneQuality',Array.from({length:6},(_,i)=>[i+1,'Q'+(i+1)]),craft.zoneQuality||1):'')+
+    choice('Специализация зоны','biome',[['none','Без специализации'],['forest','Лес'],['highland','Нагорье'],['steppe','Степь'],['mountain','Горы'],['swamp','Болото']],craft.biome||'none')+
+    (craft.hideoutType==='roads'?choice('Бонус ресурса зоны','resource',[['none','Без бонуса'],['wood','Древесина'],['rock','Камень'],['ore','Руда'],['hide','Шкуры'],['fiber','Волокно']],craft.resource||'none'):''):'';
+  const fees=saleFees();
+  shell(heading('Производство / Экономика','Калькулятор крафта','Рассчитайте стоимость материалов, возврат ресурсов и прибыль.',
+    button(activeCraftSave?'Обновить расчёт':'Сохранить расчёт','download','save-craft','primary')+
+    (activeCraftSave?button('Сохранить копию','plus','copy-craft'):'') )+
+    '<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('craft')+'Параметры крафта</div></div><div class="pad stack">'+
+    '<div class="item-search"><label class="field" for="craft-item">Предмет</label><input id="craft-item" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="craft-results" value="'+esc(itemChoice(craft.id))+'" placeholder="Поиск на русском или английском" autocomplete="off"><div id="craft-results" class="item-results hidden" role="listbox"></div></div>'+
+    (recipe()?.variants?.length>1?'<label class="field">Рецепт<select data-craft="variant">'+recipe().variants.map((v,i)=>'<option value="'+i+'" '+(i===(Number(craft.variant)||0)?'selected':'')+'>Вариант '+(i+1)+' · '+esc((v.resources||[]).map(m=>itemLabel(m.item)+' × '+m.count).join(' + '))+'</option>').join('')+'</select></label>':'')+
+    '<div class="form-grid"><label class="field">Тир<select id="craft-tier">'+tierChoices(craft.id,recipes).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===craft.id?'selected':'')+'>T'+t.tier+'</option>').join('')+'</select></label>'+
+    '<label class="field">Зачарование<select data-craft="enchant" '+(canEnchant()?'':'disabled')+'>'+(!canEnchant()?[0]:recipe()?.enchantments?[0,...Object.keys(recipe().enchantments).map(Number)]:[0,1,2,3]).map(e=>'<option value="'+e+'" '+(e===Number(craft.enchant||0)?'selected':'')+'>.'+e+'</option>').join('')+'</select></label>'+
+    choice('Место крафта','location',[['city','Город'],['hideout','Убежище']],craft.location||'city')+
+    (!hideout?'<label class="field">Город<select data-craft="craftCity" class="'+((craft.craftCity||craft.city)===bestCity.city?'best-city-selected':'')+'">'+
+      cities.map(c=>'<option class="'+(c===bestCity.city?'best-city-option':'')+'" value="'+c+'" '+(c===(craft.craftCity||craft.city)?'selected':'')+'>'+
+      (c===bestCity.city?'★ ':'')+cityLabel(c,language)+'</option>').join('')+'</select></label>':'')+
+    '<label class="field">Город продажи<select data-craft="city">'+cities.map(c=>'<option value="'+c+'" '+(c===craft.city?'selected':'')+'>'+cityLabel(c,language)+'</option>').join('')+'</select></label>'+hideoutFields+
+    field('Число крафтов','qty',craft.qty,1,10000)+
+    '<label class="field">Дневной бонус<select data-craft="daily"><option value="0" '+(Number(craft.daily)===0?'selected':'')+'>Без бонуса</option>'+
+    dailyRates().map((rate,i)=>'<option value="'+(i===0?10:20)+'" '+(Number(craft.daily)===(i===0?10:20)?'selected':'')+'>+'+fmt(rate)+' к производству</option>').join('')+'</select></label>'+
+    choice('Способ продажи','saleMode',[['order','Ордер на продажу'],['instant','Мгновенная продажа']],craft.saleMode||'order')+
+    field('Плата за станок / крафт','fee',craft.fee,0,null,'0.1')+'</div>'+cityRecommendation+recommendationHtml+
+    '<label class="focus-toggle"><input type="checkbox" id="craft-premium" '+(craft.premium!==false?'checked':'')+'> Премиум</label>'+
+    '<div class="muted">Налог продажи '+fmt(fees.tax)+'% · Комиссия выставления '+fmt(fees.setup)+'% · Всего '+fmt(fees.total)+'%</div>'+
+    '<label class="focus-toggle"><input type="checkbox" id="craft-focus" '+(craft.focus?'checked':'')+'> Использовать фокус</label>'+
+    '<div class="return-summary"><div><span class="eyebrow">Возврат ресурсов</span><strong>'+fmt(bonus.rate)+'%</strong></div>'+
+    '</div>'+
+    '</div></section><section class="panel"><div class="panel-head"><div class="panel-title">'+I('layers')+'Материалы и цены</div><div class="panel-tools">'+button('Обновить цены','download','prices','small')+button('Сбросить ручные цены',null,'reset-prices','small')+'</div></div>'+
+    '<div class="pad stack">'+mats.map(m=>'<div class="material-row"><div class="material-identity">'+itemImage(m.id)+'<div><b>'+esc(itemLabel(m.id))+'</b><div class="muted">'+esc(tierLabel(m.id))+' · '+fmt(m.count)+' шт. / крафт</div>'+
+      '<label class="return-check"><input type="checkbox" data-return="'+esc(m.id)+'" '+(m.returnable&&craft.returns?.[m.id]!==false?'checked':'')+' '+(m.returnable?'':'disabled')+'> Возвращается</label></div></div>'+
+      '<div class="price-field"><label class="field">Цена / шт.<input type="number" min="0" step="1" data-price="'+esc(m.id)+'" value="'+esc(craft.prices[m.id]||'')+'" placeholder="0"></label>'+sourceLabel(m.id)+'</div></div>').join('')+
+    '<div class="price-field"><label class="field">'+(hasQuality()?'Средняя цена продажи':'Цена продажи предмета')+'<input type="number" min="0" step="1" data-craft="sale" value="'+esc(craft.sale?Math.round(craft.sale):'')+'" placeholder="0"></label>'+sourceLabel('sale')+
+      '</div><span id="price-status" class="muted"></span></div></section></div>'+
+    '<div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Итог расчёта</div></div><div class="inspector"><div class="zone-emblem">'+itemImage(item)+'</div><h2 class="zone-name">'+esc(itemLabel(item))+'</h2><span class="pill">'+esc(tierLabel(item))+'</span><div id="craft-totals"></div></div></section>'+savedCraftPanel()+'</div></div>');
+  updateTotals();
+  scheduleAutoPrices();
+}
+function hideItemSearch(){
+  const box=$('#craft-results'),input=$('#craft-item');
+  if(box)box.classList.add('hidden');
+  if(input){input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
+}
+function showItemSearch(query){
+  const box=$('#craft-results'),input=$('#craft-item');if(!box||!input)return;
+  searchMatches=searchItems(query,searchIndex);searchActive=0;
+  if(!query.trim()){hideItemSearch();return;}
+  box.innerHTML=searchMatches.length?searchMatches.map((r,i)=>{
+    const pair=itemNames(r.id,localized,names),primary=pair[language==='ru'?1:0],secondary=pair[language==='ru'?0:1];
+    return '<button type="button" class="item-result '+(i===0?'selected':'')+'" id="item-option-'+i+'" role="option" aria-selected="'+(i===0)+'" data-pick-item="'+esc(r.id)+'">'+
+      itemImage(r.id)+'<span><b>'+esc(primary)+'</b><small>'+esc(secondary)+'</small></span><em>'+esc(tierLabel(r.id))+'</em></button>';
+  }).join(''):'<div class="empty">'+esc(translate('Ничего не найдено',language))+'</div>';
+  box.classList.remove('hidden');input.setAttribute('aria-expanded','true');
+  if(searchMatches.length)input.setAttribute('aria-activedescendant','item-option-0');
+}
+function selectCraftItem(id){
+  if(!recipes.some(r=>r.uniquename===id&&isSelectableCraft(r)))return;
+  craft.id=id;craft.enchant=0;craft.variant=0;craft.qualityPrices={};craft.sale=0;craft.prices={};craft.returns={};clearPriceTracking();
+  hideItemSearch();renderCraft();
+}
+function moveItemSearch(delta){
+  if(!searchMatches.length)return;
+  searchActive=(searchActive+delta+searchMatches.length)%searchMatches.length;
+  document.querySelectorAll('.item-result').forEach((el,i)=>{
+    el.classList.toggle('selected',i===searchActive);el.setAttribute('aria-selected',String(i===searchActive));
+  });
+  const input=$('#craft-item'),option=$('#item-option-'+searchActive);
+  input?.setAttribute('aria-activedescendant','item-option-'+searchActive);option?.scrollIntoView({block:'nearest'});
+}
+async function loadPrices(automatic=false){
+  const ids=[...new Set([...materials().map(m=>m.id),enchantedId(craft.id,craft.enchant)])];
+  if(ids.length>30){toast('Слишком много материалов');return;}
+  const key=priceKey(),request=++priceRequest,item=enchantedId(craft.id,craft.enchant),qualityItem=hasQuality(),mode=craft.saleMode||'order';
+  const status=text=>{const el=$('#price-status');if(el)el.textContent=text?translate(text,language):'';};
+  status('Загружаем цены…');
+  try{
+    const data=await json('/api/prices?region='+region+'&city='+encodeURIComponent(craft.city)+'&all=1&ids='+encodeURIComponent(ids.join(',')));
+    if(request!==priceRequest||key!==priceKey())return;
+    let found=0;
+    craft.priceTimes||={};craft.priceCities||={};craft.qualityPrices||={};craft.manualPrices||={};
+    function apply(key,price,date,set){
+      if(!(price>0)||craft.manualPrices[key])return;
+      set(price);
+      if(date&&Number.isFinite(Date.parse(date)))craft.priceTimes[key]=date;
+      else delete craft.priceTimes[key];
+      found++;
+    }
+    for(const id of ids){
+      if(id===item&&qualityItem){
+        if(craft.manualPrices.sale)continue;
+        craft.qualityPrices={};
+        const times=[];
+        for(let q=1;q<=4;q++){
+          const row=data.find(x=>x.item_id===id&&x.quality===q&&x.city===craft.city);
+          const instant=mode==='instant',price=instant?row?.buy_price_max:row?.sell_price_min;
+          const date=instant?row?.buy_price_max_date:row?.sell_price_min_date;
+          if(price>0){craft.qualityPrices[q]=price;found++;if(date&&Number.isFinite(Date.parse(date)))times.push(date);}
+        }
+        const average=averageQualityPrice(craft.qualityPrices,true);
+        craft.sale=average===null?0:Math.round(average);
+        if(times.length)craft.priceTimes.sale=times.sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
+        else delete craft.priceTimes.sale;
+        continue;
+      }
+      const row=id===item?data.find(x=>x.item_id===id&&x.quality===1&&x.city===craft.city):cheapestMarketRow(data,id,cities);
+      if(id===item){
+        const instant=mode==='instant';
+        apply('sale',instant?row?.buy_price_max:row?.sell_price_min,instant?row?.buy_price_max_date:row?.sell_price_min_date,v=>craft.sale=v);
+      }else if(row){
+        apply(id,row.sell_price_min,row.sell_price_min_date,v=>{craft.prices[id]=v;craft.priceCities[id]=row.city;});
+      }else if(!craft.manualPrices[id]){
+        delete craft.prices[id];delete craft.priceCities[id];delete craft.priceTimes[id];
+      }
+    }
+    if(view==='craft'){syncPriceInputs();status(found?'':'Нет рыночных цен.');}
+    if(!automatic&&!found)toast('Свежие цены не найдены');
+  }catch(e){if(request!==priceRequest||key!==priceKey())return;if(view==='craft')status('Не удалось загрузить цены.');if(!automatic)toast(e.message);}
+}
+function compareNumber(n){
+  return Number.isFinite(n)?n.toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—';
+}
+function renderCompare(){
+  const c=comparison;
+  let result='';
+  if(c.error)result='<div class="notice">'+esc(c.error)+'</div>';
+  if(c.loading)result='<div class="empty">Загрузка игровых данных…</div>';
+  if(c.matches&&!c.loading&&!c.profiles){
+    result='<section class="panel pad stack"><div class="panel-title">Выберите игроков</div><form data-form="compare-select" class="stack">'+
+      c.matches.map((list,i)=>'<label class="field">'+(i===0?'Первый игрок':'Второй игрок')+
+        '<select name="player'+i+'" data-compare-choice="'+i+'" required><option value="">Выберите игрока</option>'+
+        list.map(p=>'<option value="'+esc(p.Id)+'" '+(p.Id===c.ids[i]?'selected':'')+'>'+esc(p.Name)+' · '+esc(p.GuildName||'Без гильдии')+'</option>').join('')+'</select></label>').join('')+
+      '<button class="btn primary" type="submit">Сравнить</button></form></section>';
+  }
+  if(c.profiles){
+    const [a,b]=c.profiles;
+    const rows=comparisonRows(a.profile,b.profile,language);
+    rows.push({label:translate('Убийства в загруженных событиях',language),left:a.kills?.length,right:b.kills?.length},
+      {label:translate('Смерти в загруженных событиях',language),left:a.deaths?.length,right:b.deaths?.length});
+    result='<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Сравнение статистики</div></div>'+
+      '<div style="overflow:auto"><table class="table comparison-table"><thead><tr><th>Показатель</th><th>'+esc(a.profile.Name)+'</th><th>'+esc(b.profile.Name)+'</th><th>Разница</th></tr></thead><tbody>'+
+      rows.map(r=>{
+        const diff=Number.isFinite(r.left)&&Number.isFinite(r.right)?r.left-r.right:null;
+        return '<tr><td>'+esc(r.label)+'</td><td class="'+(diff>0?'win':'')+'">'+compareNumber(r.left)+'</td><td class="'+(diff<0?'win':'')+'">'+compareNumber(r.right)+'</td><td>'+
+          (diff===null?'—':(diff>0?'+':'')+compareNumber(diff))+'</td></tr>';
+      }).join('')+'</tbody></table></div></section>';
+  }
+  shell(heading('Профили / PvP','Сравнение игроков','Введите два никнейма на одном сервере.')+
+    '<div class="stack"><section class="panel pad"><form class="stack" data-form="compare-search"><div class="form-grid">'+
+      c.queries.map((q,i)=>'<label class="field">'+(i===0?'Первый игрок':'Второй игрок')+'<input name="query'+i+'" data-compare-query="'+i+'" value="'+esc(q)+'" minlength="2" maxlength="40" required></label>').join('')+
+      '</div><button class="btn primary" type="submit">'+I('search')+'Найти и сравнить</button></form></section>'+result+
+      '<div class="notice">Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.</div></div>');
+}
+async function findComparison(queries){
+  const request=++comparisonRequest, selectedRegion=region;
+  comparison={queries,matches:null,ids:['',''],profiles:null,loading:true,error:''};renderCompare();
+  try{
+    const matches=await Promise.all(queries.map(q=>json('/api/search?region='+selectedRegion+'&q='+encodeURIComponent(q))));
+    if(request!==comparisonRequest)return;
+    comparison.matches=matches;
+    comparison.ids=matches.map((list,i)=>{
+      const exact=list.filter(p=>p.Name?.toLowerCase()===queries[i].toLowerCase());
+      return exact.length===1?exact[0].Id:list.length===1?list[0].Id:'';
+    });
+    comparison.loading=false;
+    if(matches.some(list=>!list.length))comparison.error='Игроки не найдены.';
+    else if(comparison.ids.every(Boolean)){await loadComparison(comparison.ids,request);return;}
+  }catch(e){if(request!==comparisonRequest)return;comparison.loading=false;comparison.error=e.message;}
+  if(view==='compare')renderCompare();
+}
+async function loadComparison(ids,request=++comparisonRequest){
+  const selectedRegion=region;
+  comparison.loading=true;comparison.error='';comparison.ids=ids;comparison.profiles=null;
+  if(view==='compare')renderCompare();
+  try{
+    const profiles=await Promise.all(ids.map(id=>json('/api/player/'+encodeURIComponent(id)+'?region='+selectedRegion)));
+    if(request!==comparisonRequest)return;
+    comparison.profiles=profiles;
+  }catch(e){if(request!==comparisonRequest)return;comparison.error=e.message;}
+  comparison.loading=false;if(view==='compare')renderCompare();
+}
+function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I},splitSaves,splitLimit));}
+function updateSplit(){const el=$('#split-result');if(el)el.innerHTML=splitResult(splitState,language,splitLimit);}
+function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
+function persistSplitSaves(next){
+  try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
+}
+function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else renderCraft();}
+function go(action){
+  if(action==='close'){closeModal();return;}
+  if(action==='split-reset'){splitState=defaultSplit();splitLimit=200;persistSplit();renderSplit();return;}
+  if(action==='split-calculate'){
+    splitLimit=200;updateSplit();$('#split-panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});return;
+  }
+  if(action==='split-more'){splitLimit+=200;updateSplit();return;}
+  if(action==='split-save'){
+    if(validateSplit(splitState)){updateSplit();toast('Проверьте параметры дележа');return;}
+    if(splitSaves.length>=30){toast('Удалите один из 30 сохранённых расчётов');return;}
+    modal('Сохранить расчёт','<label class="field">Название<input name="name" maxlength="80" required value="'+esc(new Date().toLocaleDateString(language==='en'?'en-US':'ru-RU'))+'"></label>'+actions('Сохранить'),'split-save');return;
+  }
+  if(action.startsWith('split-load-')){
+    const saved=splitSaves.find(s=>s.id===action.slice(11));
+    if(saved){splitState={...saved.state};splitLimit=200;persistSplit();renderSplit();toast('Расчёт открыт');}return;
+  }
+  if(action.startsWith('split-delete-')){
+    const saved=splitSaves.find(s=>s.id===action.slice(13));
+    if(saved){pendingSplitDelete=saved.id;modal('Удалить расчёт','<p>'+esc(saved.name)+'</p>'+actions('Удалить'),'split-delete');}return;
+  }
+  if(action==='split-copy'){
+    const text=splitText(calculateSplit(splitState),language);
+    if(text&&navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('Результат скопирован')).catch(()=>toast('Не удалось скопировать результат'));
+    else toast('Не удалось скопировать результат');return;
+  }
+  if(action==='sync-now'){
+    void requestSync();return;
+  }
+  if(action==='use-best-city'){
+    craft.craftCity=bestCraftCity(recipe(),craft.focus,craft.daily).city;
+    craft.location='city';renderCraft();return;
+  }
+  if(action==='use-hideout'){
+    const r=recommendedHideout(recipe(),craft.focus,craft.daily,{power:craft.power||6,zoneQuality:craft.zoneQuality||1,hideoutType:craft.location==='hideout'?craft.hideoutType:'outlands'});
+    if(r){Object.assign(craft,{location:r.location,hideoutType:r.hideoutType,power:r.power,zoneQuality:r.zoneQuality,biome:r.biome,resource:r.resource});renderCraft();}
+    return;
+  }
+  if(action==='add-link'){if(map.links.length>=500||map.nodes.length>=198){toast('Достигнут предел размера карты');return;}linkModal();return;}
+  if(action==='zone-search'){$('#map-zone-query')?.focus();return;}
+  if(action==='zone-info'){const n=node(selected);if(n&&zones[n.name])modal('Информация о зоне',zoneResult(n.name));else toast('Для этой зоны нет данных');return;}
+  if(action==='remove-zone'){const n=node(selected);if(n)modal('Удалить зону','<p>Удалить '+esc(n.name)+' и все её связи?</p>'+actions('Удалить'),'remove-zone');return;}
+  if(action==='route'){if(map.nodes.length<2)toast('Сначала добавьте две зоны');else routeModal();return;}
+  if(action==='export'){exportMap();return;}
+  if(action==='import'){const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text());if(!validateMap(d))throw Error();modal('Импорт карты','<p>Заменить текущую карту импортированными данными?</p>'+actions('Импортировать'),'import');pendingImport=d;}catch{toast('Некорректный файл карты');}};f.click();return;}
+  if(action==='clear'){modal('Очистить карту','<p>Все зоны и связи текущей карты будут удалены из локального хранилища.</p>'+actions('Очистить'),'clear');return;}
+  if(action==='prices'){loadPrices();return;}
+  if(action==='reset-prices'){
+    craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();renderCraft();return;
+  }
+  if(action==='save-craft'||action==='copy-craft'){saveCraftModal(action==='copy-craft');return;}
+  if(action.startsWith('load-craft-')){
+    const saved=craftSaves.find(s=>s.id===action.slice(11));
+    if(!saved||!recipes.some(r=>r.uniquename===saved.craft.id&&isSelectableCraft(r))){toast('Предмет недоступен в текущем каталоге');return;}
+    craft=craftSnapshot(saved.craft);lastAutoPriceKey='';priceRequest++;activeCraftSave=saved.id;closeModal();renderCraft();toast('Расчёт открыт');return;
+  }
+  if(action.startsWith('delete-craft-')){
+    const id=action.slice(13),saved=craftSaves.find(s=>s.id===id);
+    if(saved){pendingCraftDelete=id;modal('Удалить расчёт','<p>'+esc(saved.name)+'</p>'+actions('Удалить'),'delete-craft');}
+    return;
+  }
+  if(action==='copy-route'){
+    const text=currentRoute.map(id=>node(id)?.name||'').join(' → ');
+    if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('Маршрут скопирован')).catch(()=>toast('Не удалось скопировать маршрут'));
+    else toast('Копирование недоступно в этом браузере');
+    return;
+  }
+  if(action.startsWith('edit-')){linkModal(action.slice(5));return;}
+  if(action.startsWith('delete-link-')){const id=action.slice(12);map.links=map.links.filter(l=>l.id!==id);save();closeModal();renderMap();toast('Связь удалена');return;}
+  if(action.startsWith('pick-zone-')){const name=Object.keys(zones)[Number(action.slice(10))];if(name){$('#zone-query').value=name;updateZoneSearch(name);}return;}
+  if(action.startsWith('locate-')){
+    const name=Object.keys(zones)[Number(action.slice(7))];if(!name)return;
+    const existing=map.nodes.find(n=>n.name.toLowerCase()===name.toLowerCase());
+    if(map.nodes.length>=200&&!existing){toast('Достигнут предел размера карты');return;}
+    selected=(existing||addNode(name)).id;save();view='map';closeModal();renderMap();
+    const inspector=$('#inspector');inspector?.scrollIntoView({block:'nearest',behavior:'smooth'});
+    inspector?.closest('.panel')?.classList.add('map-focus');
+    setTimeout(()=>inspector?.closest('.panel')?.classList.remove('map-focus'),1800);
+    toast('Зона выбрана на карте');return;
+  }
+  if(action.startsWith('player-')){playerProfile(action.slice(7));return;}
+}
+let pendingImport=null;
+let pendingCraftDelete='';
+document.addEventListener('click',e=>{
+  const closePreview=e.target.closest('[data-close-preview]');
+  if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
+  const filter=e.target.closest('[data-event-filter]');if(filter){eventFilter=filter.dataset.eventFilter;renderStats();return;}
+  const zone=e.target.closest('[data-select-zone]');if(zone){selected=zone.dataset.selectZone;renderMap();return;}
+  const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
+  if(!e.target.closest('.map-search'))hideMapSearch();
+  const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
+  const nav=e.target.closest('[data-view]');if(nav){if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';view=nav.dataset.view;closeModal();render();return;}
+  const a=e.target.closest('[data-action]');if(a){go(a.dataset.action);return;}
+  if(e.target.classList.contains('modal-back'))closeModal();
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='map-zone-query'){
+    const open=!$('#map-zone-results')?.classList.contains('hidden');
+    if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveMapSearch(e.key==='ArrowDown'?1:-1);return;}
+    if(open&&e.key==='Enter'&&mapSearchMatches[mapSearchActive]){e.preventDefault();openMapZone(mapSearchMatches[mapSearchActive]);return;}
+    if(e.key==='Escape'){hideMapSearch();return;}
+  }
+  if(e.target.id==='craft-item'){
+    const open=!$('#craft-results')?.classList.contains('hidden');
+    if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveItemSearch(e.key==='ArrowDown'?1:-1);return;}
+    if(open&&e.key==='Enter'&&searchMatches[searchActive]){e.preventDefault();selectCraftItem(searchMatches[searchActive].id);return;}
+    if(e.key==='Escape'){hideItemSearch();return;}
+  }
+  if(e.key==='Escape')closeModal();
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.split){
+    splitState[t.dataset.split]=t.value;splitLimit=200;persistSplit();updateSplit();return;
+  }
+  if(t.dataset.compareQuery!==undefined){comparison.queries[Number(t.dataset.compareQuery)]=t.value;return;}
+  if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
+  if(t.id==='craft-item'){showItemSearch(t.value);return;}
+  if(t.id==='zone-query')updateZoneSearch(t.value);
+  if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');updateTotals();}
+  if(t.dataset.price){craft.prices[t.dataset.price]=Math.max(0,Number(t.value)||0);markManualPrice(t.dataset.price);updateTotals();}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.split==='total'){
+    const r=calculateSplit(splitState);
+    if(r){splitState.total=r.total.toLocaleString('ru-RU');t.value=splitState.total;persistSplit();}return;
+  }
+  if(t.id==='craft-tier'){
+    if(!tierChoices(craft.id,recipes).some(x=>x.id===t.value))return;
+    craft.id=t.value;craft.variant=0;craft.sale=0;craft.qualityPrices={};craft.prices={};craft.returns={};clearPriceTracking();
+    if(!canEnchant()||!recipe()?.enchantments?.[craft.enchant]&&Number(craft.enchant)>3)craft.enchant=0;
+    renderCraft();$('#craft-tier')?.focus();return;
+  }
+  if(t.id==='language'){
+    language=t.value==='en'?'en':'ru';document.documentElement.lang=language;
+    try{localStorage.setItem('avalon-language',language);}catch{}
+    closeModal();render();return;
+  }
+  if(t.id==='region'){
+    region=t.value;statsState={};comparisonRequest++;
+    craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();
+    comparison={queries:comparison.queries,matches:null,ids:['',''],profiles:null,loading:false,error:''};
+    if(view==='craft'){renderCraft();}
+    else if(view==='stats')renderStats();else if(view==='compare')renderCompare();
+  }
+  if(t.id==='craft-focus'){craft.focus=t.checked;renderCraft();}
+  if(t.id==='craft-premium'){craft.premium=t.checked;renderCraft();}
+  if(t.tagName==='SELECT'&&t.dataset.craft){
+    const key=t.dataset.craft;
+    craft[key]=['enchant','variant','daily','power','zoneQuality','quality'].includes(key)?Number(t.value):t.value;
+    if(['enchant','variant'].includes(key)){craft.sale=0;craft.qualityPrices={};craft.prices={};craft.returns={};clearPriceTracking();}
+    if(key==='city'){
+      craft.sale=0;craft.qualityPrices={};delete craft.manualPrices?.sale;delete craft.priceTimes?.sale;
+      lastAutoPriceKey='';priceRequest++;
+    }
+    if(key==='saleMode'){
+      craft.sale=0;craft.qualityPrices={};
+      for(const k of ['sale','quality:1','quality:2','quality:3','quality:4']){delete craft.manualPrices?.[k];delete craft.priceTimes?.[k];}
+      lastAutoPriceKey='';priceRequest++;
+    }
+    renderCraft();
+  }
+  if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateTotals();}
+});
+document.addEventListener('focusin',e=>{if(e.target.id==='craft-item')e.target.select();});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item]'))e.preventDefault();});
+document.addEventListener('focusout',e=>{
+  if(e.target.id==='craft-item')setTimeout(()=>{
+    if(!document.activeElement?.closest('.item-search')){
+      hideItemSearch();const input=$('#craft-item');if(input)input.value=itemChoice(craft.id);
+    }
+  },0);
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
+  if(f.dataset.form==='split-save'){
+    const name=String(d.name||'').trim();
+    if(!name||validateSplit(splitState))return;
+    if(persistSplitSaves([{id:uid(),name,state:{...splitState}},...splitSaves])){closeModal();renderSplit();toast('Расчёт сохранён');}
+    return;
+  }
+  if(f.dataset.form==='split-delete'){
+    if(persistSplitSaves(splitSaves.filter(s=>s.id!==pendingSplitDelete))){pendingSplitDelete='';closeModal();renderSplit();toast('Расчёт удалён');}
+    return;
+  }
+  if(f.dataset.form==='compare-search'){findComparison([d.query0.trim(),d.query1.trim()]);return;}
+  if(f.dataset.form==='compare-select'){if(d.player0&&d.player1)loadComparison([d.player0,d.player1]);return;}
+  if(f.dataset.form==='save-craft'||f.dataset.form==='update-craft'){
+    const name=String(d.name||'').trim().slice(0,80);if(!name)return;
+    const id=f.dataset.form==='update-craft'&&craftSaves.some(s=>s.id===activeCraftSave)?activeCraftSave:uid();
+    const saved={id,name,updated:Date.now(),craft:craftSnapshot(craft)};
+    const next=[saved,...craftSaves.filter(s=>s.id!==id)];
+    if(persistCraft(next)){activeCraftSave=id;closeModal();renderCraft();toast('Расчёт сохранён');}
+    return;
+  }
+  if(f.dataset.form==='delete-craft'){
+    if(persistCraft(craftSaves.filter(s=>s.id!==pendingCraftDelete))){
+      if(activeCraftSave===pendingCraftDelete)activeCraftSave='';
+      pendingCraftDelete='';closeModal();renderCraft();toast('Расчёт удалён');
+    }
+    return;
+  }
+  if(f.dataset.form==='stats'){searchPlayers(d.query.trim());return;}
+  if(f.dataset.form==='link'){
+    const a=d.a.trim(),b=d.b.trim();if(a.toLowerCase()===b.toLowerCase()){toast('Выберите две разные зоны');return;}
+    if(!a||!b)return;
+    if(map.demo&&!d.id)map={demo:false,nodes:[],links:[]};
+    const na=addNode(a),nb=addNode(b),l={id:d.id||uid(),a:na.id,b:nb.id,size:Number(d.size),expires:Date.now()+Number(d.minutes)*60000};
+    if(d.id)map.links=map.links.map(x=>x.id===d.id?l:x);else map.links.push(l);
+    selected=na.id;save();closeModal();renderMap();toast('Связь сохранена');return;
+  }
+  if(f.dataset.form==='route'){
+    const p=findRoute(d.a,d.b);
+    if(!p){toast('Активный маршрут не найден');return;}
+    modal('Маршрут найден','<div class="stack">'+p.map((id,i)=>'<div class="detail-row"><span>'+(i+1)+'. '+esc(node(id)?.name)+'</span></div>').join('')+
+      button('Скопировать маршрут','route','copy-route','primary full')+'</div>');currentRoute=p;return;
+  }
+  if(f.dataset.form==='clear'){map={demo:false,nodes:[],links:[]};selected='';save();closeModal();renderMap();toast('Карта очищена');return;}
+  if(f.dataset.form==='remove-zone'){map.nodes=map.nodes.filter(n=>n.id!==selected);map.links=map.links.filter(l=>l.a!==selected&&l.b!==selected);selected='';save();closeModal();renderMap();toast('Зона удалена');return;}
+  if(f.dataset.form==='import'&&pendingImport){map=pendingImport;pendingImport=null;selected='';save();closeModal();renderMap();toast('Карта импортирована');}
+});
+let currentRoute=[];
+document.addEventListener('error',e=>{
+  if(e.target instanceof HTMLImageElement&&e.target.closest('.item-frame'))e.target.parentElement.classList.add('image-missing');
+},true);
+async function loadStaticData(){
+  const [nextZones,nextRecipes,nextNames,nextLocalized,dragon,bonuses]=await Promise.all([
+    json('/data/zones.json'),json('/data/recipes.json'),json('/data/names.json'),json('/data/item-names.json'),json('/data/dragon.json'),json('/data/city-bonuses.json')
+  ]);
+  setProductionReference(bonuses);
+  const extra=new Set(dragon.recipes.map(r=>r.uniquename));
+  zones=nextZones;recipes=nextRecipes.filter(r=>!extra.has(r.uniquename)).concat(dragon.recipes);
+  names=nextNames;localized=Object.assign(nextLocalized,dragon.names);
+  searchIndex=makeSearchIndex(recipes,localized,names);
+}
+async function refreshOpenData(){
+  if(craftOpened&&recipe())void loadPrices(true);
+  const s=statsState,server=region;
+  if(s.profile?.Id){
+    try{
+      const d=await json('/api/player/'+encodeURIComponent(s.profile.Id)+'?region='+server);
+      if(statsState===s&&region===server){
+        Object.assign(s,d);rememberHistory(s);void loadValuation(s);
+      }
+    }catch{}
+  }
+  const c=comparison;
+  if(c.profiles&&c.ids.every(Boolean)){
+    try{
+      const profiles=await Promise.all(c.ids.map(id=>json('/api/player/'+encodeURIComponent(id)+'?region='+server)));
+      if(comparison===c&&region===server){
+        c.profiles=profiles;if(view==='compare'&&canRefreshView())renderCompare();
+      }
+    }catch{}
+  }
+}
+async function pollSync(){
+  if(syncPolling)return;
+  syncPolling=true;
+  try{
+    const next=await json('/api/sync');
+    syncState=next;updateSyncIndicator();
+    if(!next.running&&next.lastCheck>lastSyncCheck){
+      if(next.revision&&next.revision!==loadedRevision){
+        await loadStaticData();loadedRevision=next.revision;pendingDataRender=true;
+      }
+      lastSyncCheck=next.lastCheck;
+      void refreshOpenData();
+    }
+    if(pendingDataRender&&canRefreshView()&&['map','craft'].includes(view)){
+      pendingDataRender=false;render();
+    }
+  }catch{syncState={lastCheck:Date.now(),sources:{local:'unavailable'}};updateSyncIndicator();}
+  finally{syncPolling=false;}
+}
+async function requestSync(){
+  try{syncState=await json('/api/sync/refresh');updateSyncIndicator();}catch{}
+  void pollSync();
+}
+async function init(){
+  app.innerHTML='<div class="empty">Загрузка AO Liana…</div>';
+  try{
+    await loadStaticData();
+    map=loadMap();if(!validateMap(map))map=seed();
+    selected=map.nodes[0]?.id||'';render();void pollSync();
+  }catch(e){app.innerHTML='<div class="empty">Не удалось загрузить данные. Перезапустите приложение.</div>';}
+}
+setInterval(()=>{
+  if(!map||view!=='map')return;
+  document.querySelectorAll('[data-exp]').forEach(el=>{
+    const t=Number(el.dataset.exp);el.textContent=t>Date.now()?remaining(t):translate('Закрыт',language);
+    el.classList.toggle('expired',t<=Date.now());
+  });
+  if(!$('#modal-root').children.length&&document.activeElement?.id!=='map-zone-query')renderMap();
+},30000);
+init();
+setInterval(()=>void pollSync(),30000);

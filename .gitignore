@@ -1,0 +1,7 @@
+dist/
+releases/
+checkpoints/
+publish/
+node_modules/
+*.log
+desktop/webview2.nupkg
