@@ -1,4 +1,4 @@
-param([string]$OutputPath = (Join-Path $PSScriptRoot 'atlas.ico'))
+﻿param([string]$OutputPath = (Join-Path $PSScriptRoot 'atlas.ico'))
 Add-Type -AssemblyName System.Drawing
 $frames = [System.Collections.Generic.List[byte[]]]::new()
 foreach ($size in @(16, 24, 32, 48, 64, 128, 256)) {

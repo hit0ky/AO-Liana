@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+
+test('capture API validates requests and exposes state', async () => {
+  const child = spawn(process.execPath, ['server.js'], {
+    env: {
+      ...process.env,
+      PORT: '0',
+      AVALON_DISABLE_REFRESH: '1',
+      AO_LIANA_CAPTURE_HOST: path.join(root, '__missing_capture_host__.exe')
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    const address = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', code => reject(new Error('Server exited: ' + code)));
+      child.stdout.on('data', chunk => {
+        const match = String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/);
+        if (match) resolve(match[0]);
+      });
+    });
+    const post = (url, body, headers = {}) => fetch(address + url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body)
+    });
+
+    const state = await (await fetch(address + '/api/capture/state')).json();
+    assert.equal(state.status, 'stopped');
+    assert.equal(state.error, '');
+    assert.equal(typeof state.traffic.datagrams, 'number');
+    assert.deepEqual(state.loot.rows, []);
+    assert.equal('silver' in state.loot, false);
+    assert.equal(state.dps.encounter, null);
+    assert.equal(state.dps.history, undefined);
+    assert.equal(state.identity.name, '');
+
+    const adapters = await (await fetch(address + '/api/capture/adapters')).json();
+    assert.equal(adapters.ok, false);
+    assert.equal(adapters.error, 'helper_missing');
+    assert.deepEqual(adapters.adapters, []);
+
+    const script = await fetch(address + '/capture-view.js');
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type'), /text\/javascript/);
+
+    assert.equal((await fetch(address + '/api/capture/start')).status, 404);
+    assert.equal((await fetch(address + '/api/capture/state', { method: 'PUT' })).status, 405);
+    assert.equal((await post('/api/capture/identity', '{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/capture/identity', { name: 'Hacker' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await post('/api/capture/identity', '{oops')).status, 400);
+
+    const identityResponse = await post('/api/capture/identity', { name: '  Tester\u0000  ' });
+    assert.equal(identityResponse.status, 200);
+    const identity = await identityResponse.json();
+    assert.equal(identity.identity.name, 'Tester');
+    assert.equal(identity.identity.objectId, '');
+
+    const bound = await (await post('/api/capture/identity', { name: 'Tester', objectId: ' 12345 ' })).json();
+    assert.equal(bound.identity.objectId, '12345');
+    const ignored = await (await post('/api/capture/identity', { objectId: 'not-a-number' })).json();
+    assert.equal(ignored.identity.objectId, '12345');
+
+    const reset = await (await post('/api/capture/reset', { scope: 'dps' })).json();
+    assert.equal(reset.identity.name, 'Tester');
+
+    const start = await (await post('/api/capture/start', {})).json();
+    assert.equal(start.status, 'error');
+    assert.equal(start.error, 'helper_missing');
+
+    const stop = await post('/api/capture/stop', {});
+    assert.equal(stop.status, 200);
+    assert.equal((await fetch(address + '/api/capture/unknown')).status, 404);
+  } finally {
+    child.kill();
+  }
+});

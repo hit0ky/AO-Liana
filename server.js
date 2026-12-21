@@ -1,11 +1,15 @@
 import http from 'node:http';
+import os from 'node:os';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
+import { createCaptureService } from './capture-service.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
+const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'AvalonAtlas', 'capture-names.json'));
+const capture=createCaptureService({rootDir:root,namesCachePath});
 const regions = {
   eu: { game: 'https://gameinfo-ams.albiononline.com/api/gameinfo', market: 'https://europe.albion-online-data.com/api/v2' },
   west: { game: 'https://gameinfo.albiononline.com/api/gameinfo', market: 'https://west.albion-online-data.com/api/v2' },
@@ -22,6 +26,7 @@ const files = new Map([
   ['/valuation.js', ['valuation.js', 'text/javascript; charset=utf-8']],
   ['/loot-split.js', ['loot-split.js', 'text/javascript; charset=utf-8']],
   ['/split-view.js', ['split-view.js', 'text/javascript; charset=utf-8']],
+  ['/capture-view.js', ['capture-view.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/data/zones.json', ['zones.json', 'application/json']],
   ['/data/recipes.json', ['recipes-source.json', 'application/json']],
@@ -39,10 +44,51 @@ async function upstream(url) {
   if (!response.ok) throw new Error(`Внешний сервис вернул ${response.status}`);
   return response.json();
 }
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > 65536) { reject(new Error('Слишком большой запрос')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+      } catch { reject(new Error('Некорректный JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
-    if (req.method !== 'GET') return send(res, 405, { error: 'Метод не поддерживается' });
+    const isCapture = url.pathname.startsWith('/api/capture/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && isCapture)) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture) {
+      if (req.method === 'POST') {
+        const site = req.headers['sec-fetch-site'];
+        if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+          return send(res, 415, { error: 'Нужен application/json' });
+        }
+      }
+      if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, capture.state());
+      if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, await capture.adapters());
+      let body = {};
+      if (req.method === 'POST') {
+        try { body = await readJsonBody(req); }
+        catch (error) { return send(res, 400, { error: error.message }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, await capture.start(typeof body.adapter === 'string' ? body.adapter : ''));
+      if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, capture.stop());
+      if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, capture.reset(typeof body.scope === 'string' ? body.scope : 'all'));
+      if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, capture.setIdentity(body));
+      return send(res, 404, { error: 'Маршрут не найден' });
+    }
     if (url.pathname.startsWith('/api/')) {
       const region = regions[url.searchParams.get('region') || 'eu'];
       if (!region) return send(res, 400, { error: 'Неизвестный регион' });
@@ -107,4 +153,4 @@ server.listen(port, '127.0.0.1', () => {
   sync.start();
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
 });
-server.on('close',()=>sync.stop());
+server.on('close',()=>{sync.stop();capture.destroy();});

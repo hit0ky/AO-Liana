@@ -1,0 +1,378 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PhotonDecoder } from './photon-capture.js';
+import { AlbionTracker } from './albion-tracker.js';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const MAX_RECORD = 65535 + 12;
+const MAX_BUFFER = 1024 * 1024;
+const READY_TIMEOUT_MS = 8000;
+const LIST_TIMEOUT_MS = 10000;
+
+function loadItemIndex() {
+  try {
+    return JSON.parse(readFileSync(path.join(root, 'item-index.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+export function pickAdapter(adapters) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const adapter of adapters || []) {
+    if (adapter.loopback || !adapter.up || !adapter.running) continue;
+    const desc = String(adapter.description || '');
+    let score = 0;
+    if (adapter.wireless) score += 20;
+    if (/wi-?fi|wireless|wlan|rz616|mediatek|intel.*wi/i.test(desc)) score += 30;
+    if (/ethernet|gbe|realtek|pcie/i.test(desc)) score += 10;
+    if ((adapter.ipv4 || []).some(ip => ip && !ip.startsWith('169.254.'))) score += 15;
+    if (/wan miniport/i.test(desc)) score -= 100;
+    if (/bluetooth|wi-fi direct/i.test(desc)) score -= 80;
+    if (/virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|loopback/i.test(desc)) score -= 60;
+    if (score > bestScore) {
+      bestScore = score;
+      best = adapter;
+    }
+  }
+  return best;
+}
+
+export function createCaptureService({
+  rootDir = root,
+  helperPath = process.env.AO_LIANA_CAPTURE_HOST || '',
+  itemIndex = null,
+  namesCachePath = '',
+  namesSaveDelay = 1000,
+  spawnImpl = spawn
+} = {}) {
+  const devHelper = path.join(rootDir, 'desktop', 'capture-host.exe');
+  const index = itemIndex || loadItemIndex();
+  let decoder = new PhotonDecoder();
+  let tracker = new AlbionTracker({ itemIndex: index });
+  let namesSaveTimer = null;
+  if (namesCachePath) {
+    try { tracker.importNames(JSON.parse(readFileSync(namesCachePath, 'utf8'))); } catch {}
+  }
+  function saveNames() {
+    if (!namesCachePath) return;
+    if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
+    try {
+      mkdirSync(path.dirname(namesCachePath), { recursive: true });
+      writeFileSync(namesCachePath, JSON.stringify(tracker.exportNames()));
+      tracker.namesDirty = false;
+    } catch {}
+  }
+  tracker.onNamesChanged = () => {
+    if (!namesCachePath || namesSaveTimer) return;
+    namesSaveTimer = setTimeout(() => {
+      namesSaveTimer = null;
+      saveNames();
+    }, namesSaveDelay);
+    namesSaveTimer.unref?.();
+  };
+  let child = null;
+  let stdoutBuffer = Buffer.alloc(0);
+  let stderrBuffer = '';
+  let status = 'stopped';
+  let adapter = null;
+  let error = '';
+  let errorDetail = '';
+  let startedAt = 0;
+  let lastPacketAt = 0;
+  let stopRequested = false;
+  let adaptersCache = null;
+  let adaptersCacheAt = 0;
+  let readyWaiter = null;
+
+  const helper = () => {
+    if (helperPath) return helperPath;
+    try {
+      readFileSync(devHelper);
+      return devHelper;
+    } catch {
+      return path.join(rootDir, 'capture-host.exe');
+    }
+  };
+
+  function setError(code, message = '') {
+    status = 'error';
+    error = code;
+    errorDetail = message || '';
+    if (readyWaiter) {
+      const done = readyWaiter;
+      readyWaiter = null;
+      done('error');
+    }
+  }
+
+  function runList() {
+    return new Promise(resolve => {
+      let out = '';
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      let proc;
+      try {
+        proc = spawnImpl(helper(), ['--list'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (e) {
+        finish({ ok: false, adapters: [], error: 'helper_missing', message: e.message });
+        return;
+      }
+      const timer = setTimeout(() => {
+        try { proc.kill(); } catch {}
+        finish({ ok: false, adapters: [], error: 'list_timeout', message: '' });
+      }, LIST_TIMEOUT_MS);
+      timer.unref?.();
+      proc.stdout?.on('data', chunk => { out += chunk.toString('utf8'); });
+      proc.stderr?.on('data', () => {});
+      proc.on('error', e => {
+        clearTimeout(timer);
+        finish({ ok: false, adapters: [], error: e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', message: e.message });
+      });
+      proc.on('close', () => {
+        clearTimeout(timer);
+        try {
+          const data = JSON.parse(out.trim());
+          finish({ ok: !!data.ok, adapters: Array.isArray(data.adapters) ? data.adapters : [], error: data.error || '', message: data.message || '' });
+        } catch {
+          finish({ ok: false, adapters: [], error: 'helper_failed', message: 'Invalid helper output' });
+        }
+      });
+    });
+  }
+
+  async function listAdapters(force = false) {
+    const now = Date.now();
+    if (!force && adaptersCache && now - adaptersCacheAt < 10000) return adaptersCache;
+    const result = await runList();
+    if (result.ok) {
+      adaptersCache = result;
+      adaptersCacheAt = now;
+    }
+    return result;
+  }
+
+  function handleDatagram(payload, timestamp) {
+    lastPacketAt = timestamp;
+    const messages = decoder.push(payload, timestamp);
+    for (const message of messages) {
+      try { tracker.handleMessage(message); }
+      catch { decoder.stats.errors++; }
+    }
+  }
+
+  function consumeStdout(chunk) {
+    stdoutBuffer = stdoutBuffer.length ? Buffer.concat([stdoutBuffer, chunk]) : chunk;
+    let offset = 0;
+    while (offset + 4 <= stdoutBuffer.length) {
+      const recLen = stdoutBuffer.readUInt32BE(offset);
+      if (recLen < 12 || recLen > MAX_RECORD) {
+        stdoutBuffer = Buffer.alloc(0);
+        decoder.stats.errors++;
+        return;
+      }
+      if (offset + 4 + recLen > stdoutBuffer.length) break;
+      const ts = Number(stdoutBuffer.readBigUInt64BE(offset + 4));
+      const payload = stdoutBuffer.subarray(offset + 16, offset + 4 + recLen);
+      handleDatagram(payload, ts);
+      offset += 4 + recLen;
+    }
+    stdoutBuffer = offset ? stdoutBuffer.subarray(offset) : stdoutBuffer;
+    if (stdoutBuffer.length > MAX_BUFFER) {
+      stdoutBuffer = Buffer.alloc(0);
+      decoder.stats.errors++;
+    }
+  }
+
+  function consumeStderr(chunk) {
+    stderrBuffer += chunk.toString('utf8');
+    let newline;
+    while ((newline = stderrBuffer.indexOf('\n')) >= 0) {
+      const line = stderrBuffer.slice(0, newline).trim();
+      stderrBuffer = stderrBuffer.slice(newline + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      if (msg.event === 'ready') {
+        if (status === 'starting') {
+          status = 'running';
+          startedAt = Date.now();
+        }
+        if (readyWaiter) {
+          const done = readyWaiter;
+          readyWaiter = null;
+          done('ready');
+        }
+      } else if (msg.event === 'error') {
+        setError(msg.code || 'capture_failed', msg.message || '');
+      }
+    }
+  }
+
+  async function start(adapterName = '') {
+    if (child) stop();
+    error = '';
+    errorDetail = '';
+    stdoutBuffer = Buffer.alloc(0);
+    stderrBuffer = '';
+    stopRequested = false;
+    let target = typeof adapterName === 'string' ? adapterName.trim().slice(0, 260) : '';
+    if (target) {
+      adapter = { name: target, description: target };
+      const list = await listAdapters();
+      const match = list.adapters.find(a => a.name === target);
+      if (match) adapter = { name: match.name, description: match.description };
+    } else {
+      const list = await listAdapters();
+      if (!list.ok) {
+        status = 'error';
+        error = list.error || 'helper_failed';
+        errorDetail = list.message || '';
+        adapter = null;
+        return state();
+      }
+      const chosen = pickAdapter(list.adapters);
+      if (!chosen) {
+        status = 'error';
+        error = 'no_adapter';
+        adapter = null;
+        return state();
+      }
+      adapter = { name: chosen.name, description: chosen.description };
+      target = chosen.name;
+    }
+    status = 'starting';
+    startedAt = 0;
+    lastPacketAt = 0;
+    const proc = spawnImpl(helper(), ['--capture', target], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = proc;
+    proc.stdout?.on('data', chunk => {
+      if (child !== proc) return;
+      consumeStdout(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    proc.stderr?.on('data', chunk => {
+      if (child !== proc) return;
+      consumeStderr(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    proc.on('error', e => {
+      if (child !== proc) return;
+      child = null;
+      setError(e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', e.message);
+    });
+    proc.on('close', () => {
+      if (child !== proc) return;
+      child = null;
+      if (!stopRequested && status !== 'error') {
+        status = 'stopped';
+        if (readyWaiter) {
+          const done = readyWaiter;
+          readyWaiter = null;
+          done('closed');
+        }
+      }
+    });
+    if (status === 'starting') {
+      await new Promise(resolve => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (readyWaiter === done) readyWaiter = null;
+          resolve();
+        };
+        readyWaiter = done;
+        const timer = setTimeout(() => {
+          if (status === 'starting' && child === proc) {
+            try { proc.kill(); } catch {}
+            child = null;
+            setError('start_timeout', '');
+          }
+          done();
+        }, READY_TIMEOUT_MS);
+        proc.once('close', done);
+        proc.once('error', done);
+        if (status !== 'starting') done();
+      });
+    }
+    return state();
+  }
+
+  function stop() {
+    stopRequested = true;
+    const proc = child;
+    child = null;
+    if (proc) {
+      try { proc.stdin?.write('stop\n'); } catch {}
+      try { proc.stdin?.end(); } catch {}
+      try { proc.kill(); } catch {}
+    }
+    if (status !== 'error') status = 'stopped';
+    if (readyWaiter) {
+      const done = readyWaiter;
+      readyWaiter = null;
+      done('stopped');
+    }
+    return state();
+  }
+
+  function reset(scope = 'all') {
+    const clean = ['loot', 'dps', 'all'].includes(scope) ? scope : 'all';
+    tracker.reset(clean);
+    return state();
+  }
+
+  function setIdentity(payload = {}) {
+    const name = typeof payload.name === 'string' ? payload.name.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) : undefined;
+    let objectId;
+    if (payload.objectId !== undefined && payload.objectId !== null && payload.objectId !== '') {
+      const raw = String(payload.objectId).trim();
+      if (/^\d{1,20}$/.test(raw)) objectId = raw;
+    }
+    tracker.setIdentity({ name, objectId });
+    return state();
+  }
+
+  function state() {
+    const traffic = {
+      datagrams: decoder.stats.packets,
+      events: decoder.stats.events,
+      encrypted: decoder.stats.encrypted,
+      fragments: decoder.stats.fragments,
+      fragmentLosses: decoder.stats.fragmentLosses,
+      errors: decoder.stats.errors
+    };
+    return {
+      status,
+      adapter,
+      error,
+      errorDetail,
+      startedAt,
+      lastPacketAt,
+      traffic,
+      ...tracker.snapshot({ now: Date.now() }),
+      serverTime: Date.now()
+    };
+  }
+
+  async function adapters() {
+    const result = await listAdapters(true);
+    const recommended = result.ok ? pickAdapter(result.adapters) : null;
+    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', recommended: recommended ? recommended.name : '' };
+  }
+
+  function destroy() {
+    stop();
+    if (namesCachePath && tracker.namesDirty) saveNames();
+    else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
+  }
+
+  return { start, stop, reset, setIdentity, state, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
+}

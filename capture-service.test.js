@@ -1,0 +1,297 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createCaptureService, pickAdapter } from './capture-service.js';
+import { packet, command, responseBody, eventBody, types, record, guidBuffer } from './wire-fixtures.js';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+class FakeProc extends EventEmitter {
+  constructor(cmd, args) {
+    super();
+    this.cmd = cmd;
+    this.args = args;
+    this.stdout = new PassThrough();
+    this.stderr = new PassThrough();
+    this.stdinText = '';
+    this.stdinEnded = false;
+    this.killed = false;
+    this.stdin = {
+      write: chunk => { this.stdinText += String(chunk); },
+      end: () => { this.stdinEnded = true; }
+    };
+  }
+  kill() {
+    if (this.killed) return;
+    this.killed = true;
+    queueMicrotask(() => this.emit('close', 0));
+  }
+}
+
+function harness({ adapters = [], onList, onCapture } = {}) {
+  const spawned = [];
+  const spawnImpl = (cmd, args) => {
+    const proc = new FakeProc(cmd, args);
+    spawned.push(proc);
+    if (args[0] === '--list') {
+      setImmediate(() => {
+        if (onList) { onList(proc); return; }
+        proc.stdout.write(JSON.stringify({ ok: true, adapters }));
+        proc.emit('close', 0);
+      });
+    } else if (args[0] === '--capture' && onCapture) {
+      queueMicrotask(() => onCapture(proc));
+    }
+    return proc;
+  };
+  return { spawned, spawnImpl };
+}
+
+const wifi = { name: 'wifi', description: 'RZ616 Wi-Fi 6E', up: true, running: true, loopback: false, wireless: true, ipv4: ['192.168.1.10'] };
+const lan = { name: 'lan', description: 'Realtek PCIe GbE', up: true, running: true, loopback: false, wireless: false, ipv4: ['192.168.1.20'] };
+
+test('pickAdapter prefers an active wireless adapter and skips unusable ones', () => {
+  const list = [
+    lan,
+    { name: 'wan', description: 'WAN Miniport (IP)', up: true, running: true, loopback: false, wireless: false, ipv4: [] },
+    wifi,
+    { name: 'virt', description: 'Hyper-V Virtual Ethernet Adapter', up: true, running: true, loopback: false, wireless: false, ipv4: ['10.0.0.1'] },
+    { name: 'lo', description: 'Loopback', up: true, running: true, loopback: true, wireless: false, ipv4: ['127.0.0.1'] },
+    { name: 'down', description: 'Intel Wi-Fi', up: false, running: true, loopback: false, wireless: true, ipv4: [] }
+  ];
+  assert.equal(pickAdapter(list).name, 'wifi');
+  assert.equal(pickAdapter([lan]).name, 'lan');
+  assert.equal(pickAdapter([{ name: 'lo', description: 'Loopback', up: true, running: true, loopback: true }]), null);
+  assert.equal(pickAdapter([]), null);
+  assert.equal(pickAdapter(null), null);
+});
+
+test('capture service starts helper, decodes records and exposes loot/dps state', async () => {
+  let captureProc = null;
+  const { spawned, spawnImpl } = harness({
+    adapters: [lan, wifi],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: { 1841: 'T4_BAG' }, spawnImpl });
+  try {
+    const starting = await service.start('');
+    assert.equal(starting.status, 'running');
+    assert.equal(starting.adapter.name, 'wifi');
+    assert.equal(starting.adapter.description, 'RZ616 Wi-Fi 6E');
+    assert.ok(spawned.some(p => p.args[0] === '--list'));
+    assert.equal(captureProc.cmd, 'fake-helper.exe');
+    assert.deepEqual(captureProc.args, ['--capture', 'wifi']);
+
+    const guid = guidBuffer('aa'.repeat(16));
+    const t0 = Date.now();
+    const join = command(6, responseBody(2, 0, [
+      [0, types.compressedLong, 100],
+      [1, types.byteArray, guid],
+      [2, types.string, 'Hero']
+    ]));
+    const hit = command(6, eventBody(6, [
+      [0, types.compressedLong, 900],
+      [2, types.double, -250],
+      [6, types.compressedLong, 100]
+    ]));
+    const loot = command(6, eventBody(278, [
+      [0, types.compressedLong, 500],
+      [1, types.string, 'Chest'],
+      [2, types.string, 'Hero'],
+      [4, types.compressedLong, 1841],
+      [5, types.compressedLong, 2]
+    ]));
+    captureProc.stdout.write(record(t0, packet([join, hit], { challenge: 5 })));
+    captureProc.stdout.write(record(t0 + 1000, packet([loot], { challenge: 5 })));
+    await delay(20);
+
+    const live = service.state();
+    assert.equal(live.status, 'running');
+    assert.equal(live.lastPacketAt, t0 + 1000);
+    assert.equal(live.traffic.datagrams, 2);
+    assert.equal(live.traffic.events, 2);
+    assert.equal(live.traffic.errors, 0);
+    assert.equal(live.identity.name, 'Hero');
+    assert.equal(live.identity.objectId, '100');
+    assert.equal(live.identity.auto, true);
+    assert.equal(live.loot.totalEvents, 1);
+    assert.equal(live.loot.rows[0].itemId, 'T4_BAG');
+    assert.equal(live.loot.rows[0].looter, 'Hero');
+    assert.equal(live.loot.rows[0].lootedFrom, 'Chest');
+    assert.equal(live.loot.totals[0].itemId, 'T4_BAG');
+    assert.ok(live.dps.encounter);
+    assert.equal(live.dps.encounter.totalDamage, 250);
+    assert.equal(live.dps.encounter.rows[0].name, 'Hero');
+    assert.equal(live.dps.encounter.rows[0].isLocal, true);
+
+    const resetDps = service.reset('dps');
+    assert.equal(resetDps.dps.encounter, null);
+    assert.equal(resetDps.loot.totalEvents, 1);
+    const resetLoot = service.reset('loot');
+    assert.equal(resetLoot.loot.totalEvents, 0);
+    assert.equal(resetLoot.identity.name, 'Hero');
+
+    const rebound = service.setIdentity({ name: 'Other', objectId: '400' });
+    assert.equal(rebound.identity.name, 'Hero');
+    assert.equal(rebound.identity.objectId, '400');
+    assert.equal(rebound.identity.auto, true);
+
+    const stopped = service.stop();
+    assert.equal(stopped.status, 'stopped');
+    assert.match(captureProc.stdinText, /stop/);
+    assert.equal(captureProc.stdinEnded, true);
+    assert.equal(captureProc.killed, true);
+    await delay(10);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service reports helper errors and missing adapters', async () => {
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      proc.stderr.write(JSON.stringify({ event: 'error', code: 'npcap_missing', message: 'wpcap.dll not found' }) + '\n');
+    }
+  });
+  const failing = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl });
+  try {
+    const state = await failing.start('wifi');
+    assert.equal(state.status, 'error');
+    assert.equal(state.error, 'npcap_missing');
+    assert.equal(state.errorDetail, 'wpcap.dll not found');
+    assert.equal(state.adapter.description, 'RZ616 Wi-Fi 6E');
+  } finally {
+    failing.destroy();
+  }
+
+  const noneHarness = harness({
+    adapters: [{ name: 'lo', description: 'Loopback', up: true, running: true, loopback: true, wireless: false, ipv4: ['127.0.0.1'] }]
+  });
+  const noAdapter = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl: noneHarness.spawnImpl });
+  const noState = await noAdapter.start('');
+  assert.equal(noState.status, 'error');
+  assert.equal(noState.error, 'no_adapter');
+  assert.equal(noneHarness.spawned.some(p => p.args[0] === '--capture'), false);
+
+  const listError = harness({
+    onList: proc => {
+      proc.stdout.write(JSON.stringify({ ok: false, adapters: [], error: 'npcap_missing', message: '' }));
+      proc.emit('close', 0);
+    }
+  });
+  const missing = createCaptureService({
+    helperPath: 'C:/definitely/missing/helper.exe',
+    itemIndex: {},
+    spawnImpl: (cmd, args) => {
+      if (args[0] === '--list') return listError.spawnImpl(cmd, args);
+      return listError.spawnImpl(cmd, args);
+    }
+  });
+  const adapters = await missing.adapters();
+  assert.equal(adapters.ok, false);
+  assert.equal(adapters.error, 'npcap_missing');
+  const failedStart = await missing.start('');
+  assert.equal(failedStart.status, 'error');
+  assert.equal(failedStart.error, 'npcap_missing');
+
+  const realMissing = createCaptureService({ helperPath: path.join(root, '__missing_capture_host__.exe'), itemIndex: {} });
+  const missingList = await realMissing.adapters();
+  assert.equal(missingList.ok, false);
+  assert.equal(missingList.error, 'helper_missing');
+  const missingStart = await realMissing.start('');
+  assert.equal(missingStart.status, 'error');
+  assert.equal(missingStart.error, 'helper_missing');
+});
+
+test('capture service uses an explicitly requested adapter', async () => {
+  let captureProc = null;
+  const { spawnImpl } = harness({
+    adapters: [wifi, lan],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'lan' }) + '\n');
+    }
+  });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl });
+  try {
+    const state = await service.start('lan');
+    assert.equal(state.status, 'running');
+    assert.deepEqual(state.adapter, { name: 'lan', description: 'Realtek PCIe GbE' });
+    assert.deepEqual(captureProc.args, ['--capture', 'lan']);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service persists learned nicknames and restores them after restart', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-names-'));
+  const cachePath = path.join(dir, 'capture-names.json');
+  try {
+    let firstProc = null;
+    const first = harness({
+      adapters: [wifi],
+      onCapture: proc => {
+        firstProc = proc;
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+      }
+    });
+    const service = createCaptureService({
+      helperPath: 'fake-helper.exe', itemIndex: {}, namesCachePath: cachePath, namesSaveDelay: 10, spawnImpl: first.spawnImpl
+    });
+    await service.start('');
+    const allyGuid = guidBuffer('bb'.repeat(16));
+    const t0 = Date.now();
+    const newChar = command(6, eventBody(29, [
+      [0, types.compressedLong, 200],
+      [1, types.string, 'Ally'],
+      [7, types.byteArray, allyGuid],
+      [8, types.string, 'GuildA']
+    ]));
+    firstProc.stdout.write(record(t0, packet([newChar], { challenge: 7 })));
+    await delay(60);
+    service.destroy();
+    const saved = JSON.parse(readFileSync(cachePath, 'utf8'));
+    assert.equal(saved.entities['200'].name, 'Ally');
+    assert.equal(saved.entities['200'].guild, 'GuildA');
+
+    let secondProc = null;
+    const second = harness({
+      adapters: [wifi],
+      onCapture: proc => {
+        secondProc = proc;
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+      }
+    });
+    const restored = createCaptureService({
+      helperPath: 'fake-helper.exe', itemIndex: {}, namesCachePath: cachePath, namesSaveDelay: 10, spawnImpl: second.spawnImpl
+    });
+    try {
+      await restored.start('');
+      const hit = command(6, eventBody(6, [
+        [0, types.compressedLong, 900],
+        [2, types.double, -70],
+        [6, types.compressedLong, 200]
+      ]));
+      secondProc.stdout.write(record(t0 + 5000, packet([hit], { challenge: 8 })));
+      await delay(20);
+      const live = restored.state();
+      assert.equal(live.dps.encounter.rows[0].name, 'Ally');
+      assert.equal(live.dps.encounter.rows[0].guild, 'GuildA');
+      assert.equal(live.dps.encounter.rows[0].kind, 'player');
+    } finally {
+      restored.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

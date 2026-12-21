@@ -1,0 +1,878 @@
+// Aggregates decoded Albion Online events into a loot log and a live DPS meter.
+// Pure logic; timestamps come from the capture stream so it can be unit tested.
+
+export const EVENTS = {
+  LEAVE: 1,
+  HEALTH_UPDATE: 6,
+  HEALTH_UPDATES: 7,
+  NEW_CHARACTER: 29,
+  NEW_LOOT: 98,
+  NEW_MOB: 123,
+  KILLED_PLAYER: 163,
+  DIED: 164,
+  KNOCKED_DOWN: 165,
+  PARTY_JOINED: 230,
+  PARTY_DISBANDED: 231,
+  PARTY_PLAYER_JOINED: 232,
+  PARTY_PLAYER_LEFT: 234,
+  PARTY_ON_CLUSTER_JOINED: 242,
+  OTHER_GRABBED_LOOT: 278
+};
+
+export const OPS = { JOIN: 2 };
+
+const ENCOUNTER_GAP_MS = 8000;
+const MAX_LOOT_ROWS = 5000;
+const MAX_SNAPSHOT_LOOT = 200;
+const MAX_LOOT_TOTALS = 100;
+const MAX_ENTITIES = 4000;
+const MAX_CACHED_NAMES = 3000;
+const MAX_CACHED_GUIDS = 3000;
+const MAX_LOOT_BODIES = 600;
+const MAX_DPS_ROWS = 60;
+
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
+
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 64);
+  return name === 'PA' ? '' : name;
+}
+
+function isMobName(name) {
+  return typeof name === 'string' && (name.startsWith('@') || /^MOB_/i.test(name));
+}
+
+function sameName(a, b) {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase();
+}
+
+export function idKey(value) {
+  if (typeof value === 'bigint') return value >= MIN_SAFE && value <= MAX_SAFE ? String(Number(value)) : value.toString();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(Math.trunc(value)) : '';
+  if (typeof value === 'string') return value.trim();
+  return value == null ? '' : String(value);
+}
+
+function num(value, fallback = 0) {
+  const n = typeof value === 'bigint' ? Number(value) : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function listOfNames(value) {
+  if (!value) return [];
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.filter(v => typeof v === 'string' && v);
+  if (Buffer.isBuffer(value)) return [];
+  return [];
+}
+
+export function guidHex(value) {
+  if (!value) return '';
+  if (typeof value === 'string') {
+    const hex = value.replace(/-/g, '').toLowerCase();
+    return /^[0-9a-f]{32}$/.test(hex) ? hex : '';
+  }
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    if (value.length < 16) return '';
+    return Buffer.from(value.subarray(0, 16)).toString('hex');
+  }
+  if (Array.isArray(value) && value.length >= 16) {
+    return Buffer.from(value.slice(0, 16)).toString('hex');
+  }
+  return '';
+}
+
+function guidList(value) {
+  if (!value) return [];
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    const out = [];
+    for (let i = 0; i + 16 <= value.length; i += 16) {
+      out.push(Buffer.from(value.subarray(i, i + 16)).toString('hex'));
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    if (value.length >= 16 && value.every(v => typeof v === 'number')) return [guidHex(value)];
+    return value.map(guidHex).filter(Boolean);
+  }
+  const single = guidHex(value);
+  return single ? [single] : [];
+}
+
+export class AlbionTracker {
+  constructor({ itemIndex = {}, now = Date.now } = {}) {
+    this.itemIndex = itemIndex;
+    this.now = now;
+    this.seq = 0;
+    this.entities = new Map();
+    this.guidNames = new Map();
+    this.lootBodies = new Map();
+    this.loot = [];
+    this.lootTotals = { events: 0, items: new Map() };
+    this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '' };
+    this.partyGuids = new Set();
+    this.partyNames = new Set();
+    this.meter = null;
+    this.ignoredParty = new Set();
+    this.loadingNames = false;
+    this.namesDirty = false;
+    this.onNamesChanged = null;
+  }
+
+  reset(scope = 'all') {
+    if (scope === 'loot' || scope === 'all') {
+      this.loot = [];
+      this.lootTotals = { events: 0, items: new Map() };
+    }
+    if (scope === 'dps' || scope === 'all') {
+      this.meter = null;
+    }
+  }
+
+  handleClusterChange() {
+    this.meter = null;
+    this.entities.clear();
+    this.lootBodies.clear();
+  }
+
+  markNamesChanged() {
+    this.namesDirty = true;
+    if (!this.loadingNames && typeof this.onNamesChanged === 'function') this.onNamesChanged();
+  }
+
+  exportNames() {
+    const now = this.now();
+    const all = [];
+    for (const entity of this.entities.values()) {
+      if (!entity.name || (entity.kind !== 'player' && entity.kind !== 'unknown')) continue;
+      all.push(entity);
+    }
+    const kept = all.length > MAX_CACHED_NAMES
+      ? all.sort((a, b) => (b.nameAt || 0) - (a.nameAt || 0)).slice(0, MAX_CACHED_NAMES)
+      : all;
+    const entities = {};
+    for (const entity of kept) {
+      entities[entity.id] = {
+        name: entity.name,
+        guid: entity.guid || '',
+        guild: entity.guild || '',
+        alliance: entity.alliance || '',
+        kind: entity.kind === 'player' ? 'player' : 'unknown',
+        at: entity.nameAt || now
+      };
+    }
+    const guids = {};
+    const guidEntries = [...this.guidNames.entries()].slice(-MAX_CACHED_GUIDS);
+    for (const [guid, name] of guidEntries) guids[guid] = name;
+    const party = {
+      guids: [...this.partyGuids].slice(-64),
+      names: [...this.partyNames].slice(-64)
+    };
+    let local = null;
+    if (this.local.objectId || this.local.autoName || this.local.manualName) {
+      local = {
+        autoName: this.local.autoName || '',
+        manualName: this.local.manualName || '',
+        objectId: this.local.objectId || '',
+        guid: this.local.guid || '',
+        guild: this.local.guild || '',
+        alliance: this.local.alliance || ''
+      };
+    }
+    return { version: 1, savedAt: now, entities, guids, party, local };
+  }
+
+  importNames(data) {
+    if (!data || typeof data !== 'object') return;
+    this.loadingNames = true;
+    try {
+      const guids = data.guids && typeof data.guids === 'object' ? data.guids : {};
+      for (const [rawGuid, rawName] of Object.entries(guids)) {
+        const guid = guidHex(rawGuid);
+        const name = cleanName(rawName);
+        if (guid && name && !this.guidNames.has(guid)) this.guidNames.set(guid, name);
+      }
+      const entities = data.entities && typeof data.entities === 'object' ? data.entities : {};
+      for (const [id, info] of Object.entries(entities)) {
+        if (!info || typeof info !== 'object') continue;
+        const name = cleanName(info.name);
+        if (!name) continue;
+        const entity = this.registerEntity(id, {
+          name,
+          guid: typeof info.guid === 'string' ? info.guid : '',
+          guild: typeof info.guild === 'string' ? info.guild : '',
+          alliance: typeof info.alliance === 'string' ? info.alliance : '',
+          kind: info.kind === 'player' ? 'player' : 'unknown'
+        });
+        if (entity && Number.isFinite(info.at)) entity.nameAt = info.at;
+        if (entity) entity.fromCache = true;
+      }
+      const party = data.party && typeof data.party === 'object' ? data.party : null;
+      if (party) {
+        for (const rawGuid of Array.isArray(party.guids) ? party.guids : []) {
+          const guid = guidHex(rawGuid);
+          if (guid) this.partyGuids.add(guid);
+        }
+        for (const rawName of Array.isArray(party.names) ? party.names : []) {
+          const name = cleanName(rawName);
+          if (name) this.partyNames.add(name);
+        }
+      }
+      const local = data.local && typeof data.local === 'object' ? data.local : null;
+      if (local) {
+        this.local.autoName = cleanName(local.autoName);
+        this.local.manualName = cleanName(local.manualName);
+        this.local.name = this.local.autoName || this.local.manualName;
+        const objectId = idKey(local.objectId);
+        if (/^\d{1,20}$/.test(objectId)) this.local.objectId = objectId;
+        const guid = guidHex(local.guid);
+        if (guid) this.local.guid = guid;
+        if (typeof local.guild === 'string') this.local.guild = local.guild.trim();
+        if (typeof local.alliance === 'string') this.local.alliance = local.alliance.trim();
+        if (this.local.objectId) this.refreshLocalEntity();
+      }
+      this.applyGuidNames();
+    } finally {
+      this.loadingNames = false;
+    }
+  }
+
+  setIdentity({ name, objectId } = {}) {
+    if (name !== undefined) {
+      const clean = cleanName(name);
+      this.local.manualName = clean;
+      this.local.name = this.local.autoName || clean;
+    }
+    if (objectId !== undefined) {
+      const key = idKey(objectId);
+      this.local.objectId = key;
+      const existing = key ? this.entities.get(key) : null;
+      if (existing) {
+        if (existing.guid) this.local.guid = existing.guid;
+        if (!this.local.guild && existing.guild) this.local.guild = existing.guild;
+        if (!this.local.alliance && existing.alliance) this.local.alliance = existing.alliance;
+      }
+      if (key && this.local.name) this.registerEntity(key, { name: this.local.name, kind: 'player' });
+    }
+    if (!this.local.objectId && this.local.name) {
+      for (const entity of this.entities.values()) {
+        if (entity.name && sameName(entity.name, this.local.name)) {
+          this.bindLocal(entity, false);
+          break;
+        }
+      }
+    }
+    this.refreshLocalEntity();
+  }
+
+  refreshLocalEntity() {
+    if (!this.local.objectId) return;
+    const patch = { kind: 'player' };
+    if (this.local.name) patch.name = this.local.name;
+    if (this.local.guild) patch.guild = this.local.guild;
+    if (this.local.alliance) patch.alliance = this.local.alliance;
+    if (this.local.guid) patch.guid = this.local.guid;
+    this.registerEntity(this.local.objectId, patch);
+  }
+
+  bindLocal(entity, fromGuid = false) {
+    if (!entity) return;
+    if (!fromGuid && this.local.objectId && this.local.objectId !== entity.id) return;
+    const changed = this.local.objectId !== entity.id || (!!entity.guid && this.local.guid !== entity.guid);
+    this.local.objectId = entity.id;
+    if (entity.guid) this.local.guid = entity.guid;
+    if (!this.local.guild && entity.guild) this.local.guild = entity.guild;
+    if (!this.local.alliance && entity.alliance) this.local.alliance = entity.alliance;
+    if (fromGuid && entity.name && !this.local.autoName) this.local.autoName = entity.name;
+    this.local.name = this.local.autoName || entity.name || this.local.manualName;
+    if (changed) {
+      this.refreshLocalEntity();
+      this.markNamesChanged();
+    }
+  }
+
+  registerEntity(id, patch = {}) {
+    const key = idKey(id);
+    if (!key || key === '0') return null;
+    let entity = this.entities.get(key);
+    if (!entity) {
+      if (this.entities.size >= MAX_ENTITIES) {
+        const oldest = this.entities.keys().next().value;
+        this.entities.delete(oldest);
+      }
+      entity = { id: key, name: '', kind: 'unknown', guild: '', alliance: '', guid: '', hpMax: 0, nameAt: 0 };
+      this.entities.set(key, entity);
+    }
+    let nameChanged = false;
+    let mappingChanged = false;
+    for (const field of ['kind', 'guild', 'alliance']) {
+      if (typeof patch[field] !== 'string' || !patch[field].trim()) continue;
+      const value = patch[field].trim();
+      if (entity[field] !== value) entity[field] = value;
+    }
+    const patchName = cleanName(patch.name);
+    if (patchName && entity.name !== patchName) {
+      entity.name = patchName;
+      nameChanged = true;
+      if (!this.loadingNames) entity.nameAt = this.now();
+    }
+    const guid = guidHex(patch.guid);
+    if (guid && entity.guid !== guid) entity.guid = guid;
+    if (Number.isFinite(patch.hpMax) && patch.hpMax > 0) entity.hpMax = patch.hpMax;
+    if (entity.guid) {
+      const known = this.guidNames.get(entity.guid);
+      if (entity.name) {
+        if (known !== entity.name) {
+          this.guidNames.set(entity.guid, entity.name);
+          mappingChanged = true;
+        }
+      } else if (known) {
+        entity.name = known;
+        nameChanged = true;
+        if (!this.loadingNames) entity.nameAt = this.now();
+      }
+    }
+    if (nameChanged || mappingChanged) this.markNamesChanged();
+    if (nameChanged && entity.name) {
+      if (this.local.guid && entity.guid && entity.guid === this.local.guid) {
+        if (this.local.objectId !== entity.id) this.bindLocal(entity, true);
+      } else if (!this.local.objectId && sameName(entity.name, this.local.manualName)) {
+        this.bindLocal(entity, false);
+      }
+    }
+    return entity;
+  }
+
+  entityName(key) {
+    if (key && key === this.local.objectId && this.local.name) return this.local.name;
+    const entity = this.entities.get(key);
+    if (entity?.name) return entity.name;
+    if (entity?.kind === 'mob') return `Моб #${key.slice(-5)}`;
+    return `#${key}`;
+  }
+
+  handleMessage(message) {
+    if (!message) return;
+    const ts = num(message.timestamp, this.now());
+    if (message.kind === 'event') this.handleEvent(message.code, message.params || {}, ts);
+    else if (message.kind === 'response') this.handleResponse(message.code, message.returnCode, message.params || {}, ts);
+  }
+
+  handleResponse(code, returnCode, params) {
+    if (code !== OPS.JOIN || (returnCode !== 0 && returnCode !== undefined)) return;
+    const guid = guidHex(params[1]);
+    const name = typeof params[2] === 'string' ? params[2].trim() : '';
+    const objectId = idKey(params[0]);
+    if (objectId && this.local.objectId !== objectId) this.handleClusterChange();
+    if (name) this.local.autoName = name;
+    this.local.name = this.local.autoName || this.local.manualName;
+    if (objectId) this.local.objectId = objectId;
+    if (guid) this.local.guid = guid;
+    if (typeof params[58] === 'string') this.local.guild = params[58];
+    if (typeof params[79] === 'string') this.local.alliance = params[79];
+    if (objectId) {
+      this.registerEntity(objectId, {
+        name: this.local.name, kind: 'player', guid, guild: this.local.guild, alliance: this.local.alliance
+      });
+    }
+    this.refreshLocalEntity();
+  }
+
+  handleEvent(code, params, ts) {
+    switch (code) {
+      case EVENTS.NEW_CHARACTER: {
+        const objectId = idKey(params[0]);
+        const guid = guidHex(params[7]);
+        if (guid && this.local.guid && guid === this.local.guid && objectId && this.local.objectId && objectId !== this.local.objectId) {
+          this.handleClusterChange();
+        }
+        const entity = this.registerEntity(objectId, {
+          name: typeof params[1] === 'string' ? params[1] : '',
+          kind: 'player',
+          guild: typeof params[8] === 'string' ? params[8] : '',
+          alliance: typeof params[51] === 'string' ? params[51] : '',
+          guid
+        });
+        if (entity && this.local.guid && entity.guid === this.local.guid && this.local.objectId !== entity.id) {
+          this.bindLocal(entity, true);
+        }
+        break;
+      }
+      case EVENTS.NEW_MOB: {
+        this.registerEntity(params[0], {
+          kind: 'mob',
+          hpMax: num(params[14], 0)
+        });
+        break;
+      }
+      case EVENTS.DIED: {
+        const diedId = idKey(params[1]);
+        if (diedId) {
+          const diedName = cleanName(params[2]);
+          const diedIsMob = isMobName(diedName) || this.entities.get(diedId)?.kind === 'mob';
+          const died = this.registerEntity(diedId, {
+            name: diedName,
+            guild: typeof params[3] === 'string' ? params[3] : '',
+            kind: diedIsMob ? 'mob' : 'player'
+          });
+          if (died && died.kind !== 'mob') this.bindByGuidOrName(died);
+        }
+        const killerId = idKey(params[9]);
+        const killerName = cleanName(params[10]);
+        if (killerId && killerId !== diedId && killerName && !/\s/.test(killerName) && !isMobName(killerName)) {
+          const existing = this.entities.get(killerId);
+          if (!existing || existing.kind !== 'mob') {
+            this.registerEntity(killerId, {
+              name: killerName,
+              guild: typeof params[11] === 'string' ? params[11] : '',
+              kind: 'player'
+            });
+          }
+        }
+        break;
+      }
+      case EVENTS.KILLED_PLAYER: {
+        const killerId = idKey(params[0]);
+        const killedId = idKey(params[1]);
+        const killedName = cleanName(params[2]);
+        if (killedId && killedName && !isMobName(killedName)) {
+          const existing = this.entities.get(killedId);
+          if (!existing || existing.kind !== 'mob') this.registerEntity(killedId, { name: killedName, kind: 'player' });
+        }
+        if (killerId) {
+          const existing = this.entities.get(killerId);
+          if (existing && existing.kind === 'unknown') this.registerEntity(killerId, { kind: 'player' });
+        }
+        break;
+      }
+      case EVENTS.KNOCKED_DOWN: {
+        const playerId = idKey(params[4]) || idKey(params[0]);
+        const playerName = cleanName(params[5]);
+        if (playerId && playerId !== '0' && playerName && !isMobName(playerName)) {
+          const existing = this.entities.get(playerId);
+          if (!existing || existing.kind !== 'mob') {
+            const entity = this.registerEntity(playerId, { name: playerName, kind: 'player' });
+            this.bindByGuidOrName(entity);
+          }
+        }
+        const byId = idKey(params[2]);
+        const byName = cleanName(params[3]);
+        if (byId && byId !== '0' && byId !== playerId && byName) {
+          if (isMobName(byName)) {
+            this.registerEntity(byId, { kind: 'mob' });
+          } else {
+            const existing = this.entities.get(byId);
+            if (!existing || existing.kind !== 'mob') this.registerEntity(byId, { name: byName, kind: 'player' });
+          }
+        }
+        break;
+      }
+      case EVENTS.NEW_LOOT: {
+        const objectId = idKey(params[0]);
+        const body = typeof params[3] === 'string' ? params[3].trim() : '';
+        if (objectId && body) this.setLootBody(objectId, body);
+        break;
+      }
+      case EVENTS.OTHER_GRABBED_LOOT: {
+        this.handleLoot(params, ts);
+        break;
+      }
+      case EVENTS.HEALTH_UPDATE: {
+        this.handleHealthUpdate(params, ts);
+        break;
+      }
+      case EVENTS.HEALTH_UPDATES: {
+        this.handleHealthUpdates(params, ts);
+        break;
+      }
+      case EVENTS.PARTY_JOINED: {
+        this.handlePartyJoined(params);
+        break;
+      }
+      case EVENTS.PARTY_PLAYER_JOINED: {
+        const guid = guidHex(params[1]);
+        const name = cleanName(params[2]);
+        let changed = false;
+        if (guid && !this.partyGuids.has(guid)) { this.partyGuids.add(guid); changed = true; }
+        if (name && !this.partyNames.has(name)) { this.partyNames.add(name); changed = true; }
+        if (guid && name && this.guidNames.get(guid) !== name) {
+          this.guidNames.set(guid, name);
+          changed = true;
+        }
+        if (changed) this.markNamesChanged();
+        this.applyGuidNames();
+        break;
+      }
+      case EVENTS.PARTY_PLAYER_LEFT: {
+        const guid = guidHex(params[1]);
+        let changed = false;
+        if (guid) {
+          if (this.partyGuids.delete(guid)) changed = true;
+          const name = this.guidNames.get(guid);
+          if (name && this.partyNames.delete(name)) changed = true;
+        }
+        if (typeof params[2] === 'string' && params[2].trim() && this.partyNames.delete(params[2].trim())) changed = true;
+        if (changed) this.markNamesChanged();
+        break;
+      }
+      case EVENTS.PARTY_DISBANDED: {
+        if (this.partyGuids.size || this.partyNames.size) {
+          this.partyGuids.clear();
+          this.partyNames.clear();
+          this.markNamesChanged();
+        }
+        break;
+      }
+      case EVENTS.PARTY_ON_CLUSTER_JOINED: {
+        // Sent after JoinResponse with the guids of party members already on the cluster.
+        const guids = guidList(params[0]);
+        let changed = false;
+        for (const guid of guids) {
+          if (!this.partyGuids.has(guid)) { this.partyGuids.add(guid); changed = true; }
+          const name = this.guidNames.get(guid);
+          if (name && !this.partyNames.has(name)) { this.partyNames.add(name); changed = true; }
+        }
+        if (changed) this.markNamesChanged();
+        this.applyGuidNames();
+        break;
+      }
+    }
+  }
+
+  bindByGuidOrName(entity) {
+    if (!entity) return;
+    if (this.local.guid && entity.guid && entity.guid === this.local.guid) {
+      if (this.local.objectId !== entity.id) this.bindLocal(entity, true);
+    } else if (!this.local.objectId && sameName(entity.name, this.local.manualName)) {
+      this.bindLocal(entity, false);
+    }
+  }
+
+  applyGuidNames() {
+    let changed = false;
+    for (const entity of this.entities.values()) {
+      if (!entity.guid) continue;
+      const inParty = this.partyGuids.has(entity.guid);
+      if (inParty && entity.kind === 'unknown') {
+        entity.kind = 'player';
+        changed = true;
+      }
+      if (!entity.name) {
+        const name = this.guidNames.get(entity.guid);
+        if (name) {
+          entity.name = name;
+          entity.nameAt = this.now();
+          changed = true;
+          this.bindByGuidOrName(entity);
+        }
+      }
+    }
+    if (changed) this.markNamesChanged();
+  }
+
+  handlePartyJoined(params) {
+    this.partyGuids.clear();
+    this.partyNames.clear();
+    const guids = guidList(params[8]);
+    const names = listOfNames(params[9]).map(cleanName).filter(Boolean);
+    for (const guid of guids) this.partyGuids.add(guid);
+    for (const name of names) this.partyNames.add(name);
+    let changed = guids.length > 0 || names.length > 0;
+    for (let i = 0; i < guids.length && i < names.length; i++) {
+      if (this.guidNames.get(guids[i]) !== names[i]) {
+        this.guidNames.set(guids[i], names[i]);
+        changed = true;
+      }
+    }
+    if (changed) this.markNamesChanged();
+    this.applyGuidNames();
+  }
+
+  setLootBody(objectId, name) {
+    if (this.lootBodies.size >= MAX_LOOT_BODIES && !this.lootBodies.has(objectId)) {
+      const oldest = this.lootBodies.keys().next().value;
+      this.lootBodies.delete(oldest);
+    }
+    this.lootBodies.set(objectId, name);
+  }
+
+  handleLoot(params, ts) {
+    const objectId = idKey(params[0]);
+    const bodyName = typeof params[1] === 'string' ? params[1].trim() : '';
+    const looter = typeof params[2] === 'string' ? params[2].trim() : '';
+    const isSilver = params[3] === true || params[3] === 1;
+    const itemIndex = num(params[4], 0);
+    const quantity = num(params[5], 0);
+    if (!quantity) return;
+    if (isSilver) {
+      // Silver and fame pickups stay out of the loot log; shared silver still reveals party members.
+      this.learnPartyFromSilverShare(objectId, looter, isSilver);
+      return;
+    }
+    if (objectId) {
+      if (bodyName) this.setLootBody(objectId, bodyName);
+      else if (this.lootBodies.has(objectId)) this.setLootBody(objectId, this.lootBodies.get(objectId));
+    }
+    const lootedFrom = bodyName || (objectId ? this.lootBodies.get(objectId) : '') || '';
+    const itemId = this.itemIndex[String(itemIndex)] || '';
+    this.learnLooterName(objectId, looter, bodyName);
+    const row = {
+      id: ++this.seq,
+      ts,
+      looter,
+      lootedFrom,
+      objectId,
+      itemIndex,
+      itemId,
+      quantity
+    };
+    this.loot.push(row);
+    if (this.loot.length > MAX_LOOT_ROWS) this.loot.splice(0, this.loot.length - MAX_LOOT_ROWS);
+    this.lootTotals.events++;
+    const key = itemIndex ? String(itemIndex) : (itemId || 'unknown');
+    const total = this.lootTotals.items.get(key) || { itemIndex, itemId, quantity: 0, count: 0 };
+    total.quantity += quantity;
+    total.count++;
+    if (!total.itemId && itemId) total.itemId = itemId;
+    this.lootTotals.items.set(key, total);
+  }
+
+  // OtherGrabbedLoot carries the looter's character ObjectId only for direct loot events
+  // (shared silver splits report the initiator instead), so it is only a weak name source.
+  learnLooterName(objectId, looter, bodyName) {
+    if (!objectId || objectId === '0' || !bodyName) return;
+    const name = cleanName(looter);
+    if (!name || isMobName(name)) return;
+    const existing = this.entities.get(objectId);
+    if (existing && existing.kind === 'mob') return;
+    if (sameName(name, this.local.name) || sameName(name, this.local.manualName)) {
+      // Only a stale cached binding (from an earlier cluster) may be re-attached by a loot event.
+      if (this.local.objectId === objectId) return;
+      const bound = this.local.objectId ? this.entities.get(this.local.objectId) : null;
+      if (!this.local.objectId || (bound && bound.fromCache)) {
+        if (existing && existing.name && !sameName(existing.name, name)) return;
+        if (existing && existing.guid && this.local.guid && existing.guid !== this.local.guid) return;
+        const self = this.registerEntity(objectId, { name, kind: 'player', guid: this.local.guid });
+        if (self && this.local.objectId !== self.id) this.bindLocal(self, true);
+        return;
+      }
+    }
+    if (existing && existing.name) return;
+    if (this.local.objectId && objectId === this.local.objectId) return;
+    for (const entity of this.entities.values()) {
+      if (!entity.fromCache && entity.id !== objectId && entity.name && sameName(entity.name, name)) return;
+    }
+    const entity = this.registerEntity(objectId, { name, kind: 'player' });
+    this.bindByGuidOrName(entity);
+  }
+
+  // Party silver shares reference the initiating player while naming each receiver;
+  // a silver event whose initiator is not the looter can only come from a party split.
+  learnPartyFromSilverShare(objectId, looter, isSilver) {
+    if (!isSilver || !objectId || objectId === '0') return;
+    const name = cleanName(looter);
+    if (!name || isMobName(name) || sameName(name, this.local.name)) return;
+    const existing = this.entities.get(objectId);
+    const fromInitiator = existing && existing.kind === 'player' && existing.name && !sameName(existing.name, name);
+    const fromLocal = !!this.local.objectId && objectId === this.local.objectId;
+    if (!fromInitiator && !fromLocal) return;
+    let changed = false;
+    if (!this.partyNames.has(name)) {
+      this.partyNames.add(name);
+      changed = true;
+    }
+    for (const [guid, mapped] of this.guidNames) {
+      if (sameName(mapped, name) && !this.partyGuids.has(guid)) {
+        this.partyGuids.add(guid);
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      this.markNamesChanged();
+      this.applyGuidNames();
+    }
+  }
+
+  handleHealthUpdate(params, ts) {
+    const affected = idKey(params[0]);
+    const change = num(params[2], 0);
+    if (!affected || !change) return;
+    this.applyHealth({ affected, causer: idKey(params[6]), change, ts });
+  }
+
+  handleHealthUpdates(params, ts) {
+    const affected = idKey(params[0]);
+    if (!affected) return;
+    const changes = params[2] && typeof params[2] === 'object' ? params[2] : {};
+    const causers = params[6] && typeof params[6] === 'object' ? params[6] : {};
+    const keys = new Set([...Object.keys(changes), ...Object.keys(causers)]);
+    for (const index of keys) {
+      const change = num(changes[index], 0);
+      if (!change) continue;
+      this.applyHealth({ affected, causer: idKey(causers[index]), change, ts });
+    }
+  }
+
+  applyHealth({ affected, causer, change, ts }) {
+    if (affected === causer) return;
+    const amount = Math.abs(change);
+    if (!amount || !Number.isFinite(amount)) return;
+    const dealtByTracked = this.isTrackedPlayer(causer);
+    const takenByParty = change < 0 && causer !== affected && this.isLocalOrParty(affected);
+    if (!dealtByTracked && !takenByParty) return;
+    if (!this.meter) {
+      this.meter = {
+        startedAt: ts,
+        lastAt: ts,
+        combatMs: 0,
+        rows: new Map(),
+        totalDamage: 0,
+        totalHealing: 0,
+        taken: 0
+      };
+    }
+    const meter = this.meter;
+    if (ts > meter.lastAt) {
+      const gap = ts - meter.lastAt;
+      if (gap <= ENCOUNTER_GAP_MS) meter.combatMs += gap;
+      meter.lastAt = ts;
+    }
+    if (ts < meter.startedAt) meter.startedAt = ts;
+    if (change < 0) {
+      if (dealtByTracked) {
+        const row = this.meterRow(meter, causer);
+        row.damage += amount;
+        row.lastAt = Math.max(row.lastAt, ts);
+        meter.totalDamage += amount;
+      }
+      if (takenByParty) meter.taken += amount;
+    } else if (dealtByTracked) {
+      const row = this.meterRow(meter, causer);
+      row.healing += amount;
+      row.lastAt = Math.max(row.lastAt, ts);
+      meter.totalHealing += amount;
+    }
+  }
+
+  meterRow(meter, key) {
+    let row = meter.rows.get(key);
+    if (!row) {
+      row = { id: key, damage: 0, healing: 0, lastAt: meter.lastAt };
+      meter.rows.set(key, row);
+    }
+    return row;
+  }
+
+  partyMemberNames() {
+    const names = new Set();
+    if (this.local.name) names.add(this.local.name);
+    for (const name of this.partyNames) names.add(name);
+    for (const guid of this.partyGuids) {
+      const name = this.guidNames.get(guid);
+      if (name) names.add(name);
+    }
+    return names;
+  }
+
+  partyKnown() {
+    return this.partyGuids.size > 0 || this.partyNames.size > 0;
+  }
+
+  hasPartyName(name) {
+    if (!name) return false;
+    if (sameName(name, this.local.name)) return true;
+    for (const member of this.partyNames) if (sameName(name, member)) return true;
+    for (const guid of this.partyGuids) if (sameName(name, this.guidNames.get(guid))) return true;
+    return false;
+  }
+
+  isLocalOrParty(key) {
+    if (!key) return false;
+    if (this.local.objectId && key === this.local.objectId) return true;
+    const entity = this.entities.get(key);
+    if (!entity) return false;
+    if (this.local.guid && entity.guid && entity.guid === this.local.guid) return true;
+    if (entity.guid && this.partyGuids.has(entity.guid)) return true;
+    if (entity.name && this.hasPartyName(entity.name)) return true;
+    return false;
+  }
+
+  isTrackedPlayer(key) {
+    if (!key || key === '0') return false;
+    const entity = this.entities.get(key);
+    if (entity?.kind === 'mob' || isMobName(entity?.name)) return false;
+    return true;
+  }
+
+  formatRows(rows, durationMs, totalDamage) {
+    const seconds = Math.max(1, durationMs / 1000);
+    const output = [];
+    for (const row of rows) {
+      if (row.damage <= 0 && row.healing <= 0) continue;
+      const entity = this.entities.get(row.id);
+      const name = this.entityName(row.id);
+      const isLocal = row.id === this.local.objectId || sameName(name, this.local.name);
+      const isParty = !isLocal && this.isLocalOrParty(row.id);
+      output.push({
+        id: row.id,
+        name,
+        kind: entity?.kind || 'unknown',
+        guild: entity?.guild || '',
+        isLocal,
+        isParty,
+        damage: row.damage,
+        healing: row.healing,
+        dps: row.damage / seconds,
+        hps: row.healing / seconds,
+        share: totalDamage ? row.damage / totalDamage : 0
+      });
+    }
+    output.sort((a, b) => b.damage - a.damage || b.healing - a.healing);
+    return output.slice(0, MAX_DPS_ROWS);
+  }
+
+  snapshot({ now = this.now() } = {}) {
+    const lootItems = [...this.lootTotals.items.values()]
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, MAX_LOOT_TOTALS);
+    const snapshot = {
+      loot: {
+        rows: this.loot.slice(-MAX_SNAPSHOT_LOOT).reverse(),
+        totalEvents: this.lootTotals.events,
+        totals: lootItems.map(item => ({ ...item }))
+      },
+      dps: {
+        encounter: null
+      },
+      identity: {
+        name: this.local.name,
+        objectId: this.local.objectId,
+        auto: !!this.local.autoName,
+        guild: this.local.guild,
+        alliance: this.local.alliance
+      },
+      party: [...this.partyMemberNames()],
+      partyKnown: this.partyKnown(),
+      entities: this.entities.size
+    };
+    if (this.meter) {
+      const meter = this.meter;
+      const live = now - meter.lastAt <= ENCOUNTER_GAP_MS;
+      const elapsedMs = Math.max(0, meter.combatMs + (live && now > meter.lastAt ? now - meter.lastAt : 0));
+      snapshot.dps.encounter = {
+        active: live,
+        startedAt: meter.startedAt,
+        lastAt: meter.lastAt,
+        elapsedMs,
+        totalDamage: meter.totalDamage,
+        totalHealing: meter.totalHealing,
+        taken: meter.taken,
+        rows: this.formatRows(meter.rows.values(), elapsedMs, meter.totalDamage)
+      };
+    }
+    return snapshot;
+  }
+}

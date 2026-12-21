@@ -6,6 +6,7 @@ import { statisticGroups, eventEntries, comparisonRows } from './player-stats.js
 import { estimateValue, valuationEvents, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv } from './capture-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -28,7 +29,8 @@ const icons = {
   edit:'<path d="m4 20 4-1L20 7l-4-4L4 15z M13 6l4 4"/>',
   trash:'<path d="M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-8 8-8s8 3 8 8"/>',
-  layers:'<path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>'
+  layers:'<path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>',
+  play:'<path d="m8 5 12 7-12 7z"/>'
 };
 const I = (name, cls='icon') => '<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>';
 function sigil(cls='') {
@@ -61,6 +63,8 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
+let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,timer:null,polling:false,needsFullRender:false};
+try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
@@ -80,7 +84,7 @@ async function json(url){const r=await fetch(url);const d=await r.json();if(!r.o
 function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
 function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер']];
+  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр']];
   const navView=view==='compare'?'stats':view;
   const current=nav.find(n=>n[0]===navView)[2];
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
@@ -88,7 +92,7 @@ function shell(body){
     '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
   app.innerHTML='<div class="shell"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
-    '<div class="sidebar-bottom"><div class="side-foot">AO Liana · v1.2.3 <span class="side-author">by hit0ky</span></div></div></aside>'+
+    '<div class="sidebar-bottom"><div class="side-foot">AO Liana · v1.3.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
@@ -671,14 +675,126 @@ async function loadComparison(ids,request=++comparisonRequest){
   comparison.loading=false;if(view==='compare')renderCompare();
 }
 function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I},splitSaves,splitLimit));}
+function captureHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
+function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy};}
+function renderCapture(){shell(captureShell(view,capture.data,language,captureHelpers(),captureUi()));}
+function updateCaptureLive(){
+  if(!(view==='loot'||view==='dps')||!capture.data)return;
+  const wrap=$('#capture-status-wrap');
+  if(wrap){wrap.innerHTML=captureStatus(capture.data,language,captureHelpers());localize(wrap,language);}
+  const el=$('#capture-live');
+  if(el){el.innerHTML=captureLive(view,capture.data,language,captureHelpers(),captureUi());localize(el,language);}
+}
+async function apiPost(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(d.error||'Ошибка запроса');
+  return d;
+}
+async function refreshCaptureAdapters(force=false,rerender=true){
+  if(capture.adaptersLoading&&!force)return;
+  capture.adaptersLoading=true;
+  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
+  catch{capture.adapters=[];capture.adaptersError='helper_failed';}
+  capture.adaptersLoading=false;
+  if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
+}
+async function pollCapture(){
+  if(capture.polling)return;
+  capture.polling=true;
+  try{
+    const next=await json('/api/capture/state');
+    const prev=capture.data;capture.data=next;
+    if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
+    if(!(view==='loot'||view==='dps'))return;
+    const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'');
+    if((changed||capture.needsFullRender)&&canRefreshView()){capture.needsFullRender=false;renderCapture();}
+    else{if(changed||capture.needsFullRender)capture.needsFullRender=true;updateCaptureLive();}
+  }catch{capture.data={...(capture.data||{}),status:'error',error:'server_unreachable',errorDetail:''};if((view==='loot'||view==='dps')&&canRefreshView())renderCapture();}
+  finally{capture.polling=false;}
+}
+function startCapturePolling(){if(capture.timer)return;capture.timer=setInterval(()=>void pollCapture(),1000);}
+function stopCapturePolling(){if(capture.timer){clearInterval(capture.timer);capture.timer=null;}}
+async function ensureCapture(){
+  if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)await refreshCaptureAdapters(false,false);
+  startCapturePolling();
+  await pollCapture();
+}
+async function captureStart(){
+  if(capture.busy)return;
+  capture.busy=true;capture.needsFullRender=false;
+  if(view==='loot'||view==='dps')renderCapture();
+  try{
+    const name=(capture.identityDraft||'').trim();
+    if(name){try{localStorage.setItem('avalon-identity-name',name);}catch{} await apiPost('/api/capture/identity',{name});}
+    const res=await apiPost('/api/capture/start',{adapter:capture.adapterChoice||''});
+    capture.data=res;
+    if(res.status==='error')toast('Захват не запущен');
+  }catch{toast('Не удалось запустить захват');}
+  capture.busy=false;
+  if(view==='loot'||view==='dps'){
+    if(canRefreshView())renderCapture();else capture.needsFullRender=true;
+    startCapturePolling();
+  }
+}
+async function captureStop(){
+  if(capture.busy)return;
+  capture.busy=true;
+  if(view==='loot'||view==='dps')renderCapture();
+  try{capture.data=await apiPost('/api/capture/stop',{});}catch{toast('Не удалось остановить захват');}
+  capture.busy=false;
+  if(view==='loot'||view==='dps')renderCapture();
+}
+async function captureReset(scope){
+  try{
+    capture.data=await apiPost('/api/capture/reset',{scope});
+    if(view==='loot'||view==='dps')renderCapture();
+    toast(scope==='loot'?'Лог очищен':'Бой сброшен');
+  }catch{toast('Не удалось очистить данные');}
+}
+async function saveCaptureIdentity(name){
+  const clean=String(name||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
+  capture.identityDraft=clean;capture.identityDirty=false;
+  try{if(clean)localStorage.setItem('avalon-identity-name',clean);else localStorage.removeItem('avalon-identity-name');}catch{}
+  try{capture.data=await apiPost('/api/capture/identity',{name:clean});toast(clean?'Персонаж сохранён':'Имя персонажа очищено');}
+  catch{toast('Не удалось сохранить персонажа');}
+  if(view==='loot'||view==='dps')renderCapture();
+}
+async function bindCaptureRow(id){
+  const row=(capture.data?.dps?.encounter?.rows||[]).find(r=>r.id===id);if(!row)return;
+  let name=(capture.identityDraft||'').trim()||capture.data?.identity?.name||'';
+  if(!name&&row.name&&!String(row.name).startsWith('#'))name=row.name;
+  if(!name){toast('Сначала укажите имя персонажа');$('#capture-identity')?.focus();return;}
+  capture.identityDraft=name;capture.identityDirty=false;
+  try{localStorage.setItem('avalon-identity-name',name);}catch{}
+  try{capture.data=await apiPost('/api/capture/identity',{name,objectId:String(id)});toast('Персонаж привязан');}
+  catch{toast('Не удалось привязать персонажа');}
+  if(view==='loot'||view==='dps')renderCapture();
+}
+function exportCaptureLoot(){
+  if(!capture.data){toast('Нет данных для экспорта');return;}
+  const csv=lootCsv(capture.data,language,captureHelpers());
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  a.href=url;a.download='loot-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.csv';
+  a.click();URL.revokeObjectURL(url);toast('Лог экспортирован');
+}
 function updateSplit(){const el=$('#split-result');if(el)el.innerHTML=splitResult(splitState,language,splitLimit);}
 function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else renderCraft();}
 function go(action){
   if(action==='close'){closeModal();return;}
+  if(action==='capture-start'){void captureStart();return;}
+  if(action==='capture-stop'){void captureStop();return;}
+  if(action==='capture-reset-loot'){void captureReset('loot');return;}
+  if(action==='capture-reset-dps'){void captureReset('dps');return;}
+  if(action==='capture-export-loot'){exportCaptureLoot();return;}
+  if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
+  if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
   if(action==='split-reset'){splitState=defaultSplit();splitLimit=200;persistSplit();renderSplit();return;}
   if(action==='split-calculate'){
     splitLimit=200;updateSplit();$('#split-panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});return;
@@ -768,7 +884,7 @@ document.addEventListener('click',e=>{
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
-  const nav=e.target.closest('[data-view]');if(nav){if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';view=nav.dataset.view;closeModal();render();return;}
+  const nav=e.target.closest('[data-view]');if(nav){if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';view=nav.dataset.view;closeModal();render();if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}else stopCapturePolling();return;}
   const a=e.target.closest('[data-action]');if(a){go(a.dataset.action);return;}
   if(e.target.classList.contains('modal-back'))closeModal();
 });
@@ -793,6 +909,7 @@ document.addEventListener('input',e=>{
     splitState[t.dataset.split]=t.value;splitLimit=200;persistSplit();updateSplit();return;
   }
   if(t.dataset.compareQuery!==undefined){comparison.queries[Number(t.dataset.compareQuery)]=t.value;return;}
+  if(t.id==='capture-identity'){capture.identityDraft=t.value;capture.identityDirty=true;return;}
   if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
   if(t.id==='zone-query')updateZoneSearch(t.value);
@@ -823,6 +940,7 @@ document.addEventListener('change',e=>{
     if(view==='craft'){renderCraft();}
     else if(view==='stats')renderStats();else if(view==='compare')renderCompare();
   }
+  if(t.id==='capture-adapter'){capture.adapterChoice=t.value;try{localStorage.setItem('avalon-capture-adapter',t.value);}catch{}return;}
   if(t.id==='craft-focus'){craft.focus=t.checked;renderCraft();}
   if(t.id==='craft-premium'){craft.premium=t.checked;renderCraft();}
   if(t.tagName==='SELECT'&&t.dataset.craft){
@@ -853,6 +971,7 @@ document.addEventListener('focusout',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
+  if(f.dataset.form==='capture-identity'){saveCaptureIdentity(d.name);return;}
   if(f.dataset.form==='split-save'){
     const name=String(d.name||'').trim();
     if(!name||validateSplit(splitState))return;

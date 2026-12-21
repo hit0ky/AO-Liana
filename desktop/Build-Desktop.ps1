@@ -1,7 +1,7 @@
-param([switch]$CreateShortcut)
+﻿param([switch]$CreateShortcut)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$output = Join-Path $root 'dist/AO Liana 1.2.3'
+$output = Join-Path $root 'dist/AO Liana 1.3.0'
 $app = Join-Path $output 'app'
 $runtime = Join-Path $output 'runtime'
 $vendor = Join-Path $PSScriptRoot 'vendor'
@@ -10,8 +10,8 @@ if (!(Test-Path $csc)) { throw 'Не найден компилятор .NET Fram
 $node = (Get-Command node -ErrorAction Stop).Source
 & (Join-Path $PSScriptRoot 'MakeIcon.ps1')
 New-Item -ItemType Directory -Force -Path $output, $app, $runtime, (Join-Path $app 'assets'), (Join-Path $output 'licenses') | Out-Null
-$sources = @('index.html','app.js','style.css','server.js','data-sync.js','catalog-build.js','production.js','i18n.js','item-search.js','craft-saves.js','player-stats.js','valuation.js','loot-split.js','split-view.js','dragon-data.json',
-    'package.json','zones.json','recipes-source.json','names-source.json','item-names.json','city-bonuses.json')
+$sources = @('index.html','app.js','style.css','server.js','data-sync.js','catalog-build.js','production.js','i18n.js','item-search.js','craft-saves.js','player-stats.js','valuation.js','loot-split.js','split-view.js','photon-capture.js','albion-tracker.js','capture-service.js','capture-view.js','dragon-data.json',
+    'package.json','zones.json','recipes-source.json','names-source.json','item-names.json','item-index.json','city-bonuses.json')
 foreach ($file in $sources) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $app -Force }
 Get-ChildItem (Join-Path $root 'assets') -File | Copy-Item -Destination (Join-Path $app 'assets') -Force
 Copy-Item -LiteralPath $node -Destination (Join-Path $runtime 'node.exe') -Force
@@ -32,6 +32,10 @@ $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',("/out
     ("/reference:" + (Join-Path $vendor 'Microsoft.Web.WebView2.WinForms.dll')), (Join-Path $PSScriptRoot 'AtlasHost.cs'))
 & $csc @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Ошибка компиляции Windows-приложения.' }
+$captureExe = Join-Path $app 'capture-host.exe'
+$captureArgs = @('/nologo','/target:exe','/platform:x64','/optimize+',("/out:" + $captureExe), (Join-Path $PSScriptRoot 'CaptureHost.cs'))
+& $csc @captureArgs
+if ($LASTEXITCODE -ne 0) { throw 'Ошибка компиляции модуля захвата трафика.' }
 if ($CreateShortcut) {
     $desktop = [Environment]::GetFolderPath('DesktopDirectory')
     $shortcutPath = Join-Path $desktop 'AO Liana.lnk'
