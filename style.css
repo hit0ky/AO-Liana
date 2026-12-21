@@ -254,3 +254,30 @@ input:hover,select:hover{border-color:#78549d}
 .dps-unknown{display:inline-flex;align-items:baseline;gap:6px;color:var(--muted);font-weight:600}
 .dps-unknown small{font-size:10px;opacity:.7;font-variant-numeric:tabular-nums}
 @media(max-width:1100px){.capture-form{grid-template-columns:1fr}.capture-live>.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Live player stats counters and stat icons */
+.stat-icon-box{display:flex;align-items:center;gap:12px;min-width:0}
+.stat-box .stat-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#1b1324;border:1px solid #372a45;color:var(--gold2);flex:none}
+.stat-box .stat-icon .icon{width:20px;height:20px}
+.stat-icon-box>div{min-width:0}
+.stat-icon-box b{font-size:21px;line-height:1.15;overflow-wrap:anywhere}
+.stat-summary{display:inline-flex;align-items:center;gap:8px}
+.stat-summary .icon{width:16px;height:16px;color:var(--gold)}
+.event-kind{display:inline-flex;align-items:center;gap:5px}
+.event-kind .icon{width:15px;height:15px}
+.event-fame{display:inline-flex;align-items:center;gap:5px}
+.event-fame .icon{width:14px;height:14px}
+.player-stats-panel{margin-bottom:16px}
+.stats-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1100px){.stats-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.stats-cols-4{grid-template-columns:1fr}}
+
+/* Discord contact in sidebar */
+.discord-card{margin-bottom:4px}
+.discord-id{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:9px 10px;text-align:left;border:1px solid #372a45;border-radius:9px;background:#22192e;transition:border-color .18s,background .18s}
+.discord-id:hover{background:#2a1c3c;border-color:#7541c4}
+.discord-id .discord-mark{width:22px;height:22px;fill:#8b93ff;stroke:none;color:#8b93ff}
+.discord-id span{min-width:0}
+.discord-id strong{display:block;font-size:14px;font-weight:800;color:var(--text);letter-spacing:.02em;overflow-wrap:anywhere}
+.discord-id small{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+.discord-id:hover strong{color:var(--gold2)}

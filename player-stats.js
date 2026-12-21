@@ -1,5 +1,5 @@
 const labels = {
-  PvE:['PvE','PvE'], Gathering:['Сбор ресурсов','Gathering'], Crafting:['Крафт','Crafting'],
+  PvE:['Слава PvE','PvE fame'], Gathering:['Сбор ресурсов','Gathering'], Crafting:['Крафт','Crafting'],
   FishingFame:['Рыбалка','Fishing'], FarmingFame:['Фермерство','Farming'],
   CrystalLeague:['Кристальная лига','Crystal League'], Total:['Всего','Total'],
   Royal:['Королевский континент','Royal Continent'], Outlands:['Чёрные земли','Outlands'],

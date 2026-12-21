@@ -40,6 +40,7 @@ test('capture API validates requests and exposes state', async () => {
     assert.equal(state.dps.encounter, null);
     assert.equal(state.dps.history, undefined);
     assert.equal(state.identity.name, '');
+    assert.deepEqual(state.stats, { pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
 
     const adapters = await (await fetch(address + '/api/capture/adapters')).json();
     assert.equal(adapters.ok, false);
@@ -69,6 +70,8 @@ test('capture API validates requests and exposes state', async () => {
 
     const reset = await (await post('/api/capture/reset', { scope: 'dps' })).json();
     assert.equal(reset.identity.name, 'Tester');
+    const resetStats = await (await post('/api/capture/reset', { scope: 'stats' })).json();
+    assert.equal(resetStats.stats.pveFame, 0);
 
     const start = await (await post('/api/capture/start', {})).json();
     assert.equal(start.status, 'error');

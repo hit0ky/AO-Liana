@@ -324,7 +324,7 @@ export function createCaptureService({
   }
 
   function reset(scope = 'all') {
-    const clean = ['loot', 'dps', 'all'].includes(scope) ? scope : 'all';
+    const clean = ['loot', 'dps', 'stats', 'all'].includes(scope) ? scope : 'all';
     tracker.reset(clean);
     return state();
   }

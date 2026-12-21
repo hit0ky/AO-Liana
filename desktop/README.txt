@@ -1,8 +1,11 @@
-AO Liana 1.3.0 для Windows x64
+AO Liana 1.4.0 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
 Node.js уже входит в комплект.
+
+Программа открывается в оконном режиме; окно можно развернуть вручную.
+Связь: Discord — hit0ky.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

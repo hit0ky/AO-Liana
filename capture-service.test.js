@@ -108,19 +108,34 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
       [4, types.compressedLong, 1841],
       [5, types.compressedLong, 2]
     ]));
+    const fame = command(6, eventBody(82, [
+      [2, types.compressedLong, 10000000],
+      [5, types.boolean, true],
+      [10, types.compressedLong, 2500000]
+    ]));
+    const respec = command(6, eventBody(89, [[2, types.compressedLong, 5000000]]));
+    const favor = command(6, eventBody(496, [
+      [1, types.compressedLong, 90000],
+      [4, types.compressedLong, 100000]
+    ]));
     captureProc.stdout.write(record(t0, packet([join, hit], { challenge: 5 })));
-    captureProc.stdout.write(record(t0 + 1000, packet([loot], { challenge: 5 })));
+    captureProc.stdout.write(record(t0 + 1000, packet([loot, fame, respec, favor], { challenge: 5 })));
     await delay(20);
 
     const live = service.state();
     assert.equal(live.status, 'running');
     assert.equal(live.lastPacketAt, t0 + 1000);
     assert.equal(live.traffic.datagrams, 2);
-    assert.equal(live.traffic.events, 2);
+    assert.equal(live.traffic.events, 5);
     assert.equal(live.traffic.errors, 0);
     assert.equal(live.identity.name, 'Hero');
     assert.equal(live.identity.objectId, '100');
     assert.equal(live.identity.auto, true);
+    assert.equal(live.stats.pveFame, 1750);
+    assert.equal(live.stats.fameCredits, 500);
+    assert.equal(live.stats.might, 9);
+    assert.equal(live.stats.favor, 10);
+    assert.equal(live.stats.lastAt, t0 + 1000);
     assert.equal(live.loot.totalEvents, 1);
     assert.equal(live.loot.rows[0].itemId, 'T4_BAG');
     assert.equal(live.loot.rows[0].looter, 'Hero');
@@ -134,9 +149,17 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
     const resetDps = service.reset('dps');
     assert.equal(resetDps.dps.encounter, null);
     assert.equal(resetDps.loot.totalEvents, 1);
+    assert.equal(resetDps.stats.pveFame, 1750);
     const resetLoot = service.reset('loot');
     assert.equal(resetLoot.loot.totalEvents, 0);
     assert.equal(resetLoot.identity.name, 'Hero');
+    assert.equal(resetLoot.stats.favor, 10);
+    const resetStats = service.reset('stats');
+    assert.equal(resetStats.stats.pveFame, 0);
+    assert.equal(resetStats.stats.fameCredits, 0);
+    assert.equal(resetStats.stats.might, 0);
+    assert.equal(resetStats.stats.favor, 0);
+    assert.equal(resetStats.identity.name, 'Hero');
 
     const rebound = service.setIdentity({ name: 'Other', objectId: '400' });
     assert.equal(rebound.identity.name, 'Hero');

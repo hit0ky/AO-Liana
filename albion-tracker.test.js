@@ -535,3 +535,55 @@ test('reset scopes clear only the requested data and keep identity', () => {
   assert.equal(snap.loot.totalEvents, 0);
   assert.equal(snap.identity.name, 'Hero');
 });
+
+test('tracks PvE fame, fame credits, might and favor from live events', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  assert.deepEqual(tracker.snapshot({ now: 1 }).stats, { pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
+
+  tracker.handleMessage(ev(EVENTS.UPDATE_FAME, { 1: 9999990000, 2: 10000000, 5: true, 10: 2500000 }, 100));
+  let snap = tracker.snapshot({ now: 100 });
+  assert.equal(snap.stats.pveFame, 1750);
+  assert.equal(snap.stats.lastAt, 100);
+
+  tracker.handleMessage(ev(EVENTS.UPDATE_FAME, { 2: 0, 10: [10000] }, 200));
+  tracker.handleMessage(ev(EVENTS.UPDATE_FAME, { 2: 'bad', 5: false, 10: 10000 }, 210));
+  assert.equal(tracker.snapshot({ now: 210 }).stats.pveFame, 1751);
+  assert.equal(tracker.snapshot({ now: 210 }).stats.lastAt, 210);
+
+  tracker.handleMessage(ev(EVENTS.UPDATE_RESPEC_POINTS, { 0: [0], 2: 5000000, 3: 1000000 }, 300));
+  snap = tracker.snapshot({ now: 300 });
+  assert.equal(snap.stats.fameCredits, 500);
+  assert.equal(snap.stats.lastAt, 300);
+
+  tracker.handleMessage(ev(EVENTS.MIGHT_AND_FAVOR, { 1: 90000, 2: 0, 3: 0, 4: 100000, 5: 0, 6: 0, 7: 100000 }, 400));
+  tracker.handleMessage(ev(EVENTS.MIGHT_AND_FAVOR, { 0: 30000, 3: 60000 }, 500));
+  tracker.handleMessage(ev(EVENTS.MIGHT_AND_FAVOR, { 1: 0, 4: 0 }, 600));
+  snap = tracker.snapshot({ now: 600 });
+  assert.equal(snap.stats.might, 12);
+  assert.equal(snap.stats.favor, 16);
+  assert.equal(snap.stats.lastAt, 500);
+
+  assert.equal(snap.loot.totalEvents, 0);
+  assert.equal(snap.loot.silver, undefined);
+});
+
+test('stats reset scope clears only player stats unless scope is all', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
+  tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 500, 1: 'Chest', 2: 'Hero', 4: 1841, 5: 1 }, 100));
+  tracker.handleMessage(ev(EVENTS.UPDATE_FAME, { 2: 1000000 }, 200));
+  tracker.handleMessage(ev(EVENTS.UPDATE_RESPEC_POINTS, { 2: 200000 }, 300));
+  tracker.handleMessage(ev(EVENTS.MIGHT_AND_FAVOR, { 1: 10000, 4: 20000 }, 400));
+
+  tracker.reset('stats');
+  let snap = tracker.snapshot({ now: 500 });
+  assert.deepEqual(snap.stats, { pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
+  assert.equal(snap.loot.totalEvents, 1);
+  assert.equal(snap.identity.name, 'Hero');
+
+  tracker.handleMessage(ev(EVENTS.UPDATE_FAME, { 2: 1000000 }, 600));
+  tracker.reset('all');
+  snap = tracker.snapshot({ now: 700 });
+  assert.equal(snap.stats.pveFame, 0);
+  assert.equal(snap.loot.totalEvents, 0);
+});

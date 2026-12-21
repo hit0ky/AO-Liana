@@ -196,3 +196,25 @@ test('capture views show nickname hints, party roster and guild labels', () => {
   assert.match(html, /Ник неизвестен<small>#48059<\/small>/);
   assert.match(html, /смена локации/);
 });
+
+test('capture views show live player stats counters with icons in loot and dps views', () => {
+  const data = {
+    stats: { pveFame: 15025, fameCredits: 995, might: 6.3, favor: 16.6, lastAt: 1234 },
+    loot: { totalEvents: 0, rows: [], totals: [] },
+    dps: { encounter: null }
+  };
+  for (const view of ['loot', 'dps']) {
+    const html = captureLive(view, data, 'ru', h);
+    assert.match(html, /player-stats-panel/);
+    assert.match(html, /data-action="capture-reset-stats"/);
+    assert.match(html, /stats-cols-4/);
+    assert.match(html, /<i>sword<\/i>.*?<b>15\s025<\/b><span>Слава PvE<\/span>/);
+    assert.match(html, /<i>spark<\/i>.*?<b>995<\/b><span>Свободка<\/span>/);
+    assert.match(html, /<i>might<\/i>.*?<b>6,3<\/b><span>Могущество<\/span>/);
+    assert.match(html, /<i>favor<\/i>.*?<b>16,6<\/b><span>Благосклонность<\/span>/);
+  }
+  const empty = captureLive('loot', { loot: { totalEvents: 0, rows: [], totals: [] } }, 'ru', h);
+  assert.match(empty, /Статистика игрока/);
+  assert.match(empty, /<b>0<\/b><span>Слава PvE<\/span>/);
+  assert.doesNotMatch(empty, /Серебро/);
+});

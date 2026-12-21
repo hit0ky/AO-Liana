@@ -30,7 +30,21 @@ const icons = {
   trash:'<path d="M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-8 8-8s8 3 8 8"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>',
-  play:'<path d="m8 5 12 7-12 7z"/>'
+  play:'<path d="m8 5 12 7-12 7z"/>',
+  sword:'<path d="M21 3 10 14 M21 3l-1 5-7 7-3-3 7-7z M6 13l5 5 M4 20l4-4"/>',
+  swords:'<path d="M4 4l11 11 M20 4 9 15 M15 15l5 5 M9 15l-5 5 M17 13l-4 4 M7 13l4 4"/>',
+  skull:'<path d="M12 3a8 8 0 0 0-8 8c0 2.8 1.5 4.8 4 5.9V20h8v-3.1c2.5-1.1 4-3.1 4-5.9a8 8 0 0 0-8-8z M9.5 11.5h.01 M14.5 11.5h.01 M10 16v4 M14 16v4 M12 14v2"/>',
+  scale:'<path d="M12 4v16 M7 20h10 M4 6h16 M4 6l-2.5 6h5z M20 6l-2.5 6h5z"/>',
+  coins:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6 M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  pickaxe:'<path d="M4 20 16 8 M5 4c6 0 12 5 15 11 M16 8l-4 4 M15 10l-2-2"/>',
+  fish:'<path d="M3 12c4-5.5 10-5.5 14 0-4 5.5-10 5.5-14 0z M17 12l4-4v8z M7.5 10.5h.01"/>',
+  sprout:'<path d="M12 21v-7 M12 14c0-4 3-6.5 8-6.5 0 5-3 6.5-8 6.5z M12 16c0-3-2.5-5-7-5 0 4 2.5 5 7 5z"/>',
+  gem:'<path d="M7 3h10l4 6-9 12L3 9z M3 9h18 M9 3l3 18 M15 3l-3 18"/>',
+  spark:'<path d="M11 2c.8 4.7 3.3 7.2 8 8-4.7.8-7.2 3.3-8 8-.8-4.7-3.3-7.2-8-8 4.7-.8 7.2-3.3 8-8z M19 15c.4 2 1 2.6 3 3-2 .4-2.6 1-3 3-.4-2-1-2.6-3-3 2-.4 2.6-1 3-3z"/>',
+  might:'<path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M12 8l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z"/>',
+  favor:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
+  heart:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
+  discord:'<path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0c-.164-.393-.406-.875-.618-1.25a.077.077 0 0 0-.078-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.028C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>'
 };
 const I = (name, cls='icon') => '<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>';
 function sigil(cls='') {
@@ -92,7 +106,9 @@ function shell(body){
     '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
   app.innerHTML='<div class="shell"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
-    '<div class="sidebar-bottom"><div class="side-foot">AO Liana · v1.3.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
+    '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
+    '<button class="discord-id" data-action="copy-discord" title="Скопировать Discord" aria-label="Скопировать Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Нажмите, чтобы скопировать</small></span></button></div>'+
+    '<div class="side-foot">AO Liana · v1.4.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
@@ -116,6 +132,9 @@ const live = l => l.expires>Date.now();
 function remaining(t){let m=Math.max(0,Math.ceil((t-Date.now())/60000));const h=language==='ru'?' ч ':' h ',min=language==='ru'?' мин':' min';return m>=60?Math.floor(m/60)+h+String(m%60).padStart(2,'0')+min:m+min;}
 function node(id){return map.nodes.find(n=>n.id===id);}
 function metric(icon,value,label){return '<div class="metric"><div class="metric-icon">'+I(icon)+'</div><div><div class="metric-value">'+esc(value)+'</div><div class="metric-label">'+label+'</div></div></div>';}
+function statBox(icon,value,label,valueClass=''){return '<div class="stat-box stat-icon-box"><span class="stat-icon">'+I(icon)+'</span><div><b'+(valueClass?' class="'+valueClass+'"':'')+'>'+value+'</b><span>'+label+'</span></div></div>';}
+const statGroupIcons={PvE:'sword',Gathering:'pickaxe',Crafting:'craft',FishingFame:'fish',FarmingFame:'sprout',CrystalLeague:'gem'};
+const statGroupIcon=key=>statGroupIcons[key]||'spark';
 function renderMap(){
   if(!node(selected)) selected=map.nodes[0]?.id||'';
   const active=map.links.filter(live);
@@ -275,7 +294,8 @@ function renderStats(){
     const k=Number(p.KillFame||0),d=Number(p.DeathFame||0);
     result='<section class="panel"><div class="panel-head"><div class="panel-title">'+I('user')+esc(p.Name)+'</div><span class="pill">'+esc(p.GuildName||'Без гильдии')+'</span></div><div class="pad stack">'+
       (p.AllianceName?'<div class="muted">Альянс · '+esc(p.AllianceName)+'</div>':'')+
-      '<div class="stat-grid"><div class="stat-box"><b>'+fmt(k)+'</b><span>Слава за убийства</span></div><div class="stat-box"><b>'+fmt(d)+'</b><span>Слава за смерти</span></div><div class="stat-box"><b>'+(d?Number(p.FameRatio??k/d).toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—')+'</b><span>Соотношение славы</span></div></div></div></section>'+
+      '<div class="stat-grid">'+statBox('swords',fmt(k),'Слава за убийства')+statBox('skull',fmt(d),'Слава за смерти')+
+      statBox('scale',d?Number(p.FameRatio??k/d).toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—','Соотношение славы')+'</div></div></section>'+
       valuationPanel(s)+lifetimePanel(p.LifetimeStatistics)+eventPanel(s);
   } else if(s.results)result='<section class="panel pad"><div class="panel-title">'+I('search')+'Результаты поиска</div>'+
     (s.results.length?s.results.slice(0,30).map(p=>'<button class="result-btn" data-action="player-'+esc(p.Id)+'"><span><b>'+esc(p.Name)+'</b><br><span class="muted">'+esc(p.GuildName||'Без гильдии')+'</span></span>'+I('chevron')+'</button>').join(''):'<div class="empty">Игроки не найдены.</div>')+'</section>';
@@ -290,9 +310,9 @@ function valuationPanel(s){
   if(v?.error)content='<div class="notice">Не удалось загрузить цены.</div>';
   else if(v&&!v.loading){
     const net=v.gained-v.lost;
-    content='<div class="stat-grid"><div class="stat-box"><b class="win">'+(v.killItems?fmt(v.gained):'—')+'</b><span>Стоимость жертв</span></div>'+
-      '<div class="stat-box"><b class="loss">'+(v.deathItems?fmt(v.lost):'—')+'</b><span>Общая сумма потерь</span></div>'+
-      '<div class="stat-box"><b class="'+(net<0?'loss':net>0?'win':'neutral')+'">'+(v.killItems||v.deathItems?fmt(net):'—')+'</b><span>Баланс</span></div></div>'+
+    content='<div class="stat-grid">'+statBox('coins',v.killItems?fmt(v.gained):'—','Стоимость жертв','win')+
+      statBox('coins',v.deathItems?fmt(v.lost):'—','Общая сумма потерь','loss')+
+      statBox('scale',v.killItems||v.deathItems?fmt(net):'—','Баланс',net<0?'loss':net>0?'win':'neutral')+'</div>'+
       '<div class="muted">Убийств · '+fmt(v.kills)+' · Смертей · '+fmt(v.deaths)+
       (v.missing?' · <span class="warning">Без цены: '+fmt(v.missing)+'</span>':'')+'</div>';
   }
@@ -341,8 +361,8 @@ function lifetimePanel(lifetime){
   const groups=statisticGroups(lifetime,language);
   if(!groups.length)return '<div class="notice">Пожизненная статистика недоступна.</div>';
   return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Пожизненная статистика</div></div><div class="pad stack">'+
-    '<div class="stat-grid">'+groups.filter(g=>g.total!==undefined).map(g=>'<div class="stat-box"><b>'+fmt(g.total)+'</b><span>'+esc(g.label)+'</span></div>').join('')+'</div>'+
-    '<div class="stat-details">'+groups.filter(g=>g.rows.some(r=>r.path.length)).map(g=>'<details><summary>'+esc(g.label)+'</summary>'+
+    '<div class="stat-grid">'+groups.filter(g=>g.total!==undefined).map(g=>statBox(statGroupIcon(g.key),fmt(g.total),esc(g.label))).join('')+'</div>'+
+    '<div class="stat-details">'+groups.filter(g=>g.rows.some(r=>r.path.length)).map(g=>'<details><summary><span class="stat-summary">'+I(statGroupIcon(g.key))+esc(g.label)+'</span></summary>'+
       '<div class="stat-lines">'+g.rows.map(r=>'<div class="detail-row"><span>'+esc(r.path.join(' / ')||g.label)+'</span><b>'+esc(typeof r.value==='number'?fmt(r.value):r.value)+'</b></div>').join('')+'</div></details>').join('')+'</div>'+
     (lifetime?.Timestamp?'<div class="muted">Обновлено · '+esc(dateTime(lifetime.Timestamp))+'</div>':'')+'</div></section>';
 }
@@ -355,8 +375,8 @@ function eventPanel(s){
       entries.length?'<div class="event-list">'+entries.map(({e,kind})=>{
         const opponent=kind==='kill'?e.Victim:e.Killer;
         const count=e.numberOfParticipants??e.NumberOfParticipants;
-        return '<details class="event-card"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
-          '<b>'+esc(opponent?.Name||'—')+'</b><span class="event-fame">'+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
+        return '<details class="event-card"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?I('swords'):I('skull'))+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
+          '<b>'+esc(opponent?.Name||'—')+'</b><span class="event-fame">'+I('spark')+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
           '<div class="stat-lines">'+(opponent?.GuildName?'<div class="detail-row"><span>Гильдия</span><b>'+esc(opponent.GuildName)+'</b></div>':'')+
           (opponent?.AllianceName?'<div class="detail-row"><span>Альянс</span><b>'+esc(opponent.AllianceName)+'</b></div>':'')+
           '<div class="detail-row"><span>Слава за событие</span><b>'+fmt(e.TotalVictimKillFame)+'</b></div>'+
@@ -749,7 +769,7 @@ async function captureReset(scope){
   try{
     capture.data=await apiPost('/api/capture/reset',{scope});
     if(view==='loot'||view==='dps')renderCapture();
-    toast(scope==='loot'?'Лог очищен':'Бой сброшен');
+    toast(scope==='loot'?'Лог очищен':scope==='stats'?'Статистика сброшена':'Бой сброшен');
   }catch{toast('Не удалось очистить данные');}
 }
 async function saveCaptureIdentity(name){
@@ -792,6 +812,7 @@ function go(action){
   if(action==='capture-stop'){void captureStop();return;}
   if(action==='capture-reset-loot'){void captureReset('loot');return;}
   if(action==='capture-reset-dps'){void captureReset('dps');return;}
+  if(action==='capture-reset-stats'){void captureReset('stats');return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
@@ -857,6 +878,13 @@ function go(action){
     const text=currentRoute.map(id=>node(id)?.name||'').join(' → ');
     if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('Маршрут скопирован')).catch(()=>toast('Не удалось скопировать маршрут'));
     else toast('Копирование недоступно в этом браузере');
+    return;
+  }
+  if(action==='copy-discord'){
+    const fallback=()=>{try{const ta=document.createElement('textarea');ta.value='hit0ky.';ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}};
+    const done=ok=>toast(ok?'Discord скопирован: hit0ky.':'Не удалось скопировать Discord');
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText('hit0ky.').then(()=>done(true),()=>done(fallback()));
+    else done(fallback());
     return;
   }
   if(action.startsWith('edit-')){linkModal(action.slice(5));return;}

@@ -6,6 +6,8 @@ export const EVENTS = {
   HEALTH_UPDATE: 6,
   HEALTH_UPDATES: 7,
   NEW_CHARACTER: 29,
+  UPDATE_FAME: 82,
+  UPDATE_RESPEC_POINTS: 89,
   NEW_LOOT: 98,
   NEW_MOB: 123,
   KILLED_PLAYER: 163,
@@ -16,7 +18,8 @@ export const EVENTS = {
   PARTY_PLAYER_JOINED: 232,
   PARTY_PLAYER_LEFT: 234,
   PARTY_ON_CLUSTER_JOINED: 242,
-  OTHER_GRABBED_LOOT: 278
+  OTHER_GRABBED_LOOT: 278,
+  MIGHT_AND_FAVOR: 496
 };
 
 export const OPS = { JOIN: 2 };
@@ -59,6 +62,16 @@ function num(value, fallback = 0) {
   const n = typeof value === 'bigint' ? Number(value) : Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
+
+const FIX_POINT = 10000;
+function fixPoint(value) {
+  if (value === null || value === undefined || typeof value === 'object') return 0;
+  const n = num(value, NaN);
+  return Number.isFinite(n) ? n / FIX_POINT : 0;
+}
+
+const roundStat = value => Math.round(Number(value || 0) * 10000) / 10000;
+const emptyStats = () => ({ pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
 
 function listOfNames(value) {
   if (!value) return [];
@@ -111,6 +124,7 @@ export class AlbionTracker {
     this.lootBodies = new Map();
     this.loot = [];
     this.lootTotals = { events: 0, items: new Map() };
+    this.stats = emptyStats();
     this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '' };
     this.partyGuids = new Set();
     this.partyNames = new Set();
@@ -128,6 +142,9 @@ export class AlbionTracker {
     }
     if (scope === 'dps' || scope === 'all') {
       this.meter = null;
+    }
+    if (scope === 'stats' || scope === 'all') {
+      this.stats = emptyStats();
     }
   }
 
@@ -487,6 +504,18 @@ export class AlbionTracker {
         this.handleHealthUpdates(params, ts);
         break;
       }
+      case EVENTS.UPDATE_FAME: {
+        this.handleFameGain(params, ts);
+        break;
+      }
+      case EVENTS.UPDATE_RESPEC_POINTS: {
+        this.handleRespecGain(params, ts);
+        break;
+      }
+      case EVENTS.MIGHT_AND_FAVOR: {
+        this.handleMightAndFavor(params, ts);
+        break;
+      }
       case EVENTS.PARTY_JOINED: {
         this.handlePartyJoined(params);
         break;
@@ -834,6 +863,32 @@ export class AlbionTracker {
     return output.slice(0, MAX_DPS_ROWS);
   }
 
+  handleFameGain(params, ts) {
+    const base = fixPoint(params[2]);
+    const premium = params[5] === true || num(params[5], 0) === 1;
+    const satchel = fixPoint(params[10]);
+    const gained = base * (premium ? 1.5 : 1) + satchel;
+    if (!(gained > 0)) return;
+    this.stats.pveFame += gained;
+    this.stats.lastAt = ts;
+  }
+
+  handleRespecGain(params, ts) {
+    const gained = fixPoint(params[2]);
+    if (!(gained > 0)) return;
+    this.stats.fameCredits += gained;
+    this.stats.lastAt = ts;
+  }
+
+  handleMightAndFavor(params, ts) {
+    const might = params[1] !== undefined ? fixPoint(params[1]) : fixPoint(params[0]);
+    const favor = params[4] !== undefined ? fixPoint(params[4]) : fixPoint(params[3]);
+    if (!(might > 0) && !(favor > 0)) return;
+    if (might > 0) this.stats.might += might;
+    if (favor > 0) this.stats.favor += favor;
+    this.stats.lastAt = ts;
+  }
+
   snapshot({ now = this.now() } = {}) {
     const lootItems = [...this.lootTotals.items.values()]
       .sort((a, b) => b.quantity - a.quantity)
@@ -856,6 +911,13 @@ export class AlbionTracker {
       },
       party: [...this.partyMemberNames()],
       partyKnown: this.partyKnown(),
+      stats: {
+        pveFame: roundStat(this.stats.pveFame),
+        fameCredits: roundStat(this.stats.fameCredits),
+        might: roundStat(this.stats.might),
+        favor: roundStat(this.stats.favor),
+        lastAt: this.stats.lastAt
+      },
       entities: this.entities.size
     };
     if (this.meter) {

@@ -128,6 +128,8 @@ const en = {
   'Свежие цены не найдены':'No recent prices found','Достигнут предел размера карты':'Map size limit reached',
   'Для этой зоны нет данных':'No data for this zone','Сначала добавьте две зоны':'Add two zones first',
   'Маршрут скопирован':'Route copied','Не удалось скопировать маршрут':'Could not copy route',
+  'Скопировать Discord':'Copy Discord','Нажмите, чтобы скопировать':'Click to copy',
+  'Discord скопирован: hit0ky.':'Discord copied: hit0ky.','Не удалось скопировать Discord':'Could not copy Discord',
   'Копирование недоступно в этом браузере':'Clipboard unavailable in this browser',
   'Связь удалена':'Connection removed','Выберите две разные зоны':'Select two different zones',
   'Связь сохранена':'Connection saved','Активный маршрут не найден':'No active route found',
@@ -181,7 +183,10 @@ const en = {
   'Лог очищен':'Log cleared','Бой сброшен':'Fight reset','Не удалось очистить данные':'Could not clear data',
   'Персонаж сохранён':'Character saved','Имя персонажа очищено':'Character name cleared','Не удалось сохранить персонажа':'Could not save character',
   'Сначала укажите имя персонажа':'Enter your character name first','Персонаж привязан':'Character linked','Не удалось привязать персонажа':'Could not link character',
-  'Нет данных для экспорта':'No data to export','Лог экспортирован':'Log exported'
+  'Нет данных для экспорта':'No data to export','Лог экспортирован':'Log exported',
+  'Статистика игрока':'Player stats','Слава PvE':'PvE fame','Свободка':'Fame credits',
+  'Могущество':'Might','Благосклонность':'Favor','Статистика сброшена':'Stats reset',
+  'Получено за текущую сессию захвата из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность.':'Gained during the current capture session from live game events: PvE fame, fame credits, might and favor.'
 };
 const keys = Object.keys(en).sort((a,b)=>b.length-a.length);
 export function translate(text, language) {

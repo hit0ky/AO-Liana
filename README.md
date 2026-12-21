@@ -14,8 +14,9 @@
 - **Статистика игроков** — поиск по никнейму и региону, профиль и слава, история убийств и смертей из публичных API, сводка по оружию и винрейту, сравнение двух игроков рядом.
 - **Калькулятор крафта** — поиск на русском и английском, иконки предметов, раздельный выбор тира и зачарования (например, `T6` и `.2`), автоматический расчёт возврата ресурсов (город, фокус, дневной бонус, убежище и качество зоны), учёт города закупки материалов, средневзвешенная цена продажи по качеству (без шедевров), подсветка самого выгодного места производства, налоги (премиум, мгновенная продажа / ордер) и локальное сохранение расчётов.
 - **Лут-сплитер** — ручной расчёт дележа серебра с учётом казны и повышенного бонуса для выбранных участников, точное округление, копирование результата и сохранение расчётов.
-- **Лут-логер и DPS-метр** — пассивный локальный захват UDP-трафика Albion Online (Npcap, протокол Photon) без оверлея: журнал добычи предметов и ресурсов (серебро и слава не учитываются), урон, лечение и полученный урон по участникам боя, ники и гильдии игроков, состав группы, определение своего персонажа (бейдж «Вы», кнопка «Это я»), текущий бой и экспорт добычи в CSV.
+- **Лут-логер и DPS-метр** — пассивный локальный захват UDP-трафика Albion Online (Npcap, протокол Photon) без оверлея: журнал добычи предметов и ресурсов (серебро и слава не учитываются), урон, лечение и полученный урон по участникам боя, ники и гильдии игроков, состав группы, определение своего персонажа (бейдж «Вы», кнопка «Это я»), текущий бой, экспорт добычи в CSV и счётчик статистики игрока за сессию захвата (слава PvE, свободка, могущество и благосклонность) с иконками у всех показателей.
 - **Интерфейс** — тёмная тема с фиолетовыми акцентами, русский и английский языки.
+- **Контакты** — раздел Discord в боковой панели: ник `hit0ky.` копируется в буфер обмена одним нажатием.
 
 ## Чего в программе нет
 
@@ -27,9 +28,9 @@
 
 ## Установка и запуск (Windows)
 
-1. Перейдите в раздел **Releases** на GitHub и скачайте `AO-Liana-1.3.0-Windows-x64.zip`.
+1. Перейдите в раздел **Releases** на GitHub и скачайте `AO-Liana-1.4.0-Windows-x64.zip`.
 2. Распакуйте архив в удобную папку.
-3. Запустите **`AO Liana.exe`**.
+3. Запустите **`AO Liana.exe`** — программа открывается в оконном режиме (окно можно развернуть вручную).
 4. Для лут-логера и DPS-метра установите **Npcap** с [npcap.com](https://npcap.com/) (при установке отметьте «Install Npcap in WinPcap API-compatible Mode») и перезапустите AO Liana.
 
 > **Совет для DPS-метра:** запускайте захват **до входа в игровой мир** Albion Online. Тогда AO Liana сразу получит ники и состав группы. Если включить захват уже после входа в игру, ники персонажей, которые уже находились рядом, появятся после смены локации или перезахода в игру (ранее распознанные ники сохраняются локально). Свой персонаж отмечается в метре автоматически (бейдж «Вы»); если строка не отмечена, нажмите «Это я» — привязка сохранится локально.
@@ -38,17 +39,17 @@
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v1.3.0**:
+Для архивов релиза **v1.4.0**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-1.3.0-Windows-x64.zip` | 36 288 528 байт | `A701FCC26D77291E605057FCFE0872CB07722ABF4FCAAB953FE1934BE6AD63C7` |
-| `AO-Liana-1.3.0-Source.zip` | 1 644 856 байт | `7576CCDBFF68134F9065F56021410350872AA56C4CE07B7927C52C6BE3188183` |
+| `AO-Liana-1.4.0-Windows-x64.zip` | 36 291 919 байт | `B0B0B5BCA8CD606878FDD4A146EC44B3FD1A6EB6E612B91CBE4DD383785C6826` |
+| `AO-Liana-1.4.0-Source.zip` | 1 649 421 байт | `35C6CFB459F222D948AD3762A08D2E8C04B2D30CB635FBCB51D0D964DDC51A1C` |
 
 Проверка в PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-1.3.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-1.4.0-Windows-x64.zip
 ```
 
 ## Источники данных и ограничения
@@ -80,8 +81,9 @@ A standalone Windows desktop companion for **Albion Online**. Combines a manual 
 - **Player Statistics** — player search by nickname and region, fame overview, kills/deaths from public APIs, weapon winrate summary with detail view, and side-by-side comparison of two players.
 - **Crafting Calculator** — RU/EN search regardless of UI language, item icons, separate tier and enchantment selectors, automatic resource return rate (city, focus, daily bonus, hideout power and zone quality), separate material buying city lookup, expected average sale price by quality (excluding masterpiece), highlight for the most profitable crafting location, taxes/fees, and local saved crafts.
 - **Loot Splitter** — manual silver distribution with guild tax and bonus weight for selected participants, exact integer rounding, one-click copy, and saved splits.
-- **Loot Logger & DPS Meter** — passive local capture of Albion Online UDP traffic via Npcap (Photon protocol), with no overlay: item and resource loot log (silver and fame are not counted), damage, healing and damage taken per participant, nicknames and guilds, party roster, automatic detection of your own character (the "Вы" badge and the "Это я" button), current fight, and CSV export.
+- **Loot Logger & DPS Meter** — passive local capture of Albion Online UDP traffic via Npcap (Photon protocol), with no overlay: item and resource loot log (silver and fame are not counted), damage, healing and damage taken per participant, nicknames and guilds, party roster, automatic detection of your own character (the "Вы" badge and the "Это я" button), current fight, CSV export, and a live player stats counter for the capture session (PvE fame, fame credits, Might and Favor) with icons on every metric.
 - **UI** — dark theme with purple accents, Russian and English localization.
+- **Contact** — a Discord section in the sidebar: click to copy the `hit0ky.` username to the clipboard.
 
 ### What AO Liana Does NOT Do
 
@@ -93,9 +95,9 @@ A standalone Windows desktop companion for **Albion Online**. Combines a manual 
 
 ### Installation & Launch (Windows)
 
-1. Download `AO-Liana-1.3.0-Windows-x64.zip` from the **Releases** page.
+1. Download `AO-Liana-1.4.0-Windows-x64.zip` from the **Releases** page.
 2. Extract the archive to a folder of your choice.
-3. Run **`AO Liana.exe`**.
+3. Run **`AO Liana.exe`** — the app opens in a windowed mode (you can maximize it manually).
 4. For the loot logger and DPS meter, install **Npcap** from [npcap.com](https://npcap.com/) (enable "Install Npcap in WinPcap API-compatible Mode" during setup) and restart AO Liana.
 
 > **DPS meter tip:** start capture **before entering the Albion Online game world** so AO Liana receives nicknames and the party roster right away. If capture is started after logging in, nicknames of characters already nearby appear after changing location or logging back in (previously recognized nicknames are cached locally). Your own character is marked in the meter automatically (the "Вы" / "You" badge); if its row is not marked, click "Это я" ("This is me") — the binding is saved locally.
@@ -104,17 +106,17 @@ A standalone Windows desktop companion for **Albion Online**. Combines a manual 
 
 ### Checksums (SHA-256)
 
-For the **v1.3.0** release archives:
+For the **v1.4.0** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-1.3.0-Windows-x64.zip` | 36,288,528 bytes | `A701FCC26D77291E605057FCFE0872CB07722ABF4FCAAB953FE1934BE6AD63C7` |
-| `AO-Liana-1.3.0-Source.zip` | 1,644,856 bytes | `7576CCDBFF68134F9065F56021410350872AA56C4CE07B7927C52C6BE3188183` |
+| `AO-Liana-1.4.0-Windows-x64.zip` | 36,291,919 bytes | `B0B0B5BCA8CD606878FDD4A146EC44B3FD1A6EB6E612B91CBE4DD383785C6826` |
+| `AO-Liana-1.4.0-Source.zip` | 1,649,421 bytes | `35C6CFB459F222D948AD3762A08D2E8C04B2D30CB635FBCB51D0D964DDC51A1C` |
 
 Verify in PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-1.3.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-1.4.0-Windows-x64.zip
 ```
 
 ### Data Sources & Disclaimers

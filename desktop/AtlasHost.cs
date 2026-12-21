@@ -56,11 +56,12 @@ internal sealed class AtlasWindow : Form
     public AtlasWindow()
     {
         Text = "AO Liana";
-        Width = 1280;
-        Height = 840;
         MinimumSize = new Size(800, 560);
         StartPosition = FormStartPosition.CenterScreen;
-        WindowState = FormWindowState.Maximized;
+        WindowState = FormWindowState.Normal;
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        Width = Math.Max(MinimumSize.Width, Math.Min(area.Width - 160, (int)(area.Width * 0.82)));
+        Height = Math.Max(MinimumSize.Height, Math.Min(area.Height - 160, (int)(area.Height * 0.86)));
         BackColor = Color.FromArgb(13, 17, 23);
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
