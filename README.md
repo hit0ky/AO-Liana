@@ -4,6 +4,8 @@
 
 Настольный помощник для игроков **Albion Online** на Windows. Объединяет карту Дорог Авалона, статистику игроков, калькулятор крафта, лут-сплитер, лут-логер и DPS-метр в одном тёмном интерфейсе — без десятка открытых вкладок в браузере.
 
+**[⬇ Скачать AO Liana 1.4.0 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v1.4.0/AO-Liana-1.4.0-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+
 [English version below](#english)
 
 ---
@@ -28,7 +30,7 @@
 
 ## Установка и запуск (Windows)
 
-1. Перейдите в раздел **Releases** на GitHub и скачайте `AO-Liana-1.4.0-Windows-x64.zip`.
+1. Download [`AO-Liana-1.4.0-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v1.4.0/AO-Liana-1.4.0-Windows-x64.zip) from the [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest) page.
 2. Распакуйте архив в удобную папку.
 3. Запустите **`AO Liana.exe`** — программа открывается в оконном режиме (окно можно развернуть вручную).
 4. Для лут-логера и DPS-метра установите **Npcap** с [npcap.com](https://npcap.com/) (при установке отметьте «Install Npcap in WinPcap API-compatible Mode») и перезапустите AO Liana.
@@ -75,6 +77,8 @@ Get-FileHash -Algorithm SHA256 .\AO-Liana-1.4.0-Windows-x64.zip
 
 A standalone Windows desktop companion for **Albion Online**. Combines a manual Roads of Avalon portal map, player statistics, a crafting profitability calculator, a loot split calculator, a loot logger and a DPS meter in a single dark-themed interface.
 
+**[⬇ Download AO Liana 1.4.0 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v1.4.0/AO-Liana-1.4.0-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+
 ### Features
 
 - **Roads of Avalon Map** — zone search, color-coded chests (gold, blue, green), manual portal link editing, closing timers, route finding between active links, local save, and JSON import/export.
@@ -95,7 +99,7 @@ A standalone Windows desktop companion for **Albion Online**. Combines a manual 
 
 ### Installation & Launch (Windows)
 
-1. Download `AO-Liana-1.4.0-Windows-x64.zip` from the **Releases** page.
+1. Download [`AO-Liana-1.4.0-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v1.4.0/AO-Liana-1.4.0-Windows-x64.zip) from the [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest) page.
 2. Extract the archive to a folder of your choice.
 3. Run **`AO Liana.exe`** — the app opens in a windowed mode (you can maximize it manually).
 4. For the loot logger and DPS meter, install **Npcap** from [npcap.com](https://npcap.com/) (enable "Install Npcap in WinPcap API-compatible Mode" during setup) and restart AO Liana.
