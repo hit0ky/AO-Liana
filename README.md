@@ -31,6 +31,21 @@
 
 > **Примечание о Windows SmartScreen:** поскольку сборка не подписана платным сертификатом, Windows может показать предупреждение при первом запуске. Если вы скачали архив из официального репозитория, нажмите **«Подробнее» → «Выполнить в любом случае»**. Перед запуском также можно сверить контрольную сумму SHA-256 со страницы релиза.
 
+### Контрольные суммы (SHA-256)
+
+Для архивов релиза **v1.2.3**:
+
+| Файл | Размер | SHA-256 |
+| --- | ---: | --- |
+| `AO-Liana-1.2.3-Windows-x64.zip` | 37 273 257 байт | `FF337CF642C1BD2A175F704B69C645D189E3BA24B795605F95A70F82FBD23846` |
+| `AO-Liana-1.2.3-Source.zip` | 1 530 710 байт | `4144CD3C73CA5453B9FAED4898A213C97959F0AF6F4C5A9C509215B060B96FEB` |
+
+Проверка в PowerShell:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\AO-Liana-1.2.3-Windows-x64.zip
+```
+
 ## Источники данных и ограничения
 
 - **Albion Online Public API** — статистика игроков и события. История событий может быть неполной, а выбранные способности могут отсутствовать в данных.
@@ -76,6 +91,21 @@ A standalone Windows desktop companion for **Albion Online**. Combines a manual 
 3. Run **`AO Liana.exe`**.
 
 > **Windows SmartScreen note:** because the build is unsigned, Windows may display a warning on first launch. If downloaded from this repository, click **More info → Run anyway** (you can verify the file using the SHA-256 checksum on the release page).
+
+### Checksums (SHA-256)
+
+For the **v1.2.3** release archives:
+
+| File | Size | SHA-256 |
+| --- | ---: | --- |
+| `AO-Liana-1.2.3-Windows-x64.zip` | 37,273,257 bytes | `FF337CF642C1BD2A175F704B69C645D189E3BA24B795605F95A70F82FBD23846` |
+| `AO-Liana-1.2.3-Source.zip` | 1,530,710 bytes | `4144CD3C73CA5453B9FAED4898A213C97959F0AF6F4C5A9C509215B060B96FEB` |
+
+Verify in PowerShell:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\AO-Liana-1.2.3-Windows-x64.zip
+```
 
 ### Data Sources & Disclaimers
 
