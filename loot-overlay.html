@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AO Liana — Loot overlay</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:calc(13px * var(--ui-scale,1))}
+    *{box-sizing:border-box}
+    html,body{margin:0;background:#15101c;color:#f0e9fa;overflow:hidden;user-select:none;pointer-events:none;touch-action:none}
+    html.editing,body.editing{pointer-events:auto}
+    body{cursor:default}
+    body.editing{cursor:grab}
+    body.editing.dragging{cursor:grabbing}
+    #loot-stage{position:absolute;left:0;top:0;width:100%;padding:.7692rem .7692rem .9231rem;display:grid;gap:.6154rem}
+    #loot-edit{padding:.4615rem .6154rem .5385rem .7692rem;border:1px solid #51336e;border-radius:.6923rem;background:#221631;color:#e2d4fa;font-size:.8846rem;line-height:1.25;cursor:default;animation:loot-in .18s ease-out}
+    #loot-edit[hidden]{display:none}
+    .loot-edit-row{display:flex;align-items:center;justify-content:space-between;gap:.6154rem}
+    .loot-edit-hint{margin-top:.4615rem;padding-top:.4615rem;border-top:1px solid #3a2950;font-size:.8077rem;color:#c6a7ff}
+    #loot-edit-done{border:0;border-radius:.5385rem;padding:.3846rem .8462rem;background:#ae84ff;color:#1a1026;font:inherit;font-weight:700;cursor:pointer;transition:background .12s ease,transform .08s ease}
+    #loot-edit-done:hover{background:#c1a1ff}
+    #loot-edit-done:active{transform:scale(.95)}
+    #loot-frame{position:fixed;inset:0;border:2px dashed rgba(174,132,255,.7);border-radius:12px;pointer-events:none;opacity:0;transition:opacity .16s ease}
+    body.editing #loot-frame{opacity:1}
+    #loot-resize{position:fixed;right:3px;bottom:3px;width:20px;height:20px;z-index:20;display:none;cursor:nwse-resize;border:1px solid #6d4a9c;border-radius:6px;background:#221631 radial-gradient(circle,#c6a7ff 1.2px,transparent 1.5px) 0 0/5px 5px;box-shadow:0 2px 6px #0008}
+    body.editing #loot-resize{display:block}
+    body[data-corner="br"] #loot-resize{left:3px;top:3px;right:auto;bottom:auto;cursor:nwse-resize}
+    body[data-corner="bl"] #loot-resize{right:3px;top:3px;bottom:auto;cursor:nesw-resize}
+    body[data-corner="tr"] #loot-resize{left:3px;bottom:3px;right:auto;cursor:nesw-resize}
+    body[data-corner="tl"] #loot-resize{right:3px;bottom:3px;cursor:nwse-resize}
+    body.editing[data-corner="br"] #loot-stage{padding-top:calc(.7692rem + 20px);padding-left:calc(.7692rem + 20px)}
+    body.editing[data-corner="bl"] #loot-stage{padding-top:calc(.7692rem + 20px);padding-right:calc(.7692rem + 20px)}
+    body.editing[data-corner="tr"] #loot-stage{padding-bottom:calc(.9231rem + 20px);padding-left:calc(.7692rem + 20px)}
+    body.editing[data-corner="tl"] #loot-stage{padding-bottom:calc(.9231rem + 20px);padding-right:calc(.7692rem + 20px)}
+    #loot-root{display:grid;gap:.6154rem}
+    .loot-head{display:flex;align-items:center;gap:.5385rem;padding:0 .1538rem .1538rem;font-size:.8077rem;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:#c6a7ff;transition:opacity .3s ease}
+    .loot-head svg{width:1.0769rem;height:1.0769rem;flex:none;fill:none;stroke:#ae84ff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    #loot-root.empty .loot-head{visibility:hidden}
+    #loot-root.empty.editing .loot-head{visibility:visible}
+    .loot-feed{display:grid;gap:.5385rem;transition:opacity .38s ease,transform .38s ease}
+    #loot-root.leaving .loot-feed{opacity:0;transform:translateY(-8px) scale(.97)}
+    .loot-preview{display:none;gap:.5385rem}
+    #loot-root.empty.editing .loot-preview{display:grid}
+    .loot-preview .loot-row{animation:none}
+    .loot-preview .loot-row::after{display:none}
+    .loot-row{position:relative;display:flex;align-items:center;gap:.6923rem;min-width:0;padding:.5385rem .7692rem .5385rem .6154rem;border:1px solid #3c2c55;border-radius:.9231rem;background:linear-gradient(135deg,#241833 0%,#1a1226 58%,#130d1c 100%);box-shadow:0 6px 16px rgba(0,0,0,.38),inset 0 1px 0 rgba(198,167,255,.12);overflow:hidden;animation:loot-in .44s cubic-bezier(.2,.9,.25,1.08) both;will-change:transform,opacity,filter}
+    .loot-row::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 140% at 0% 0%,rgba(174,132,255,.22),transparent 55%);pointer-events:none}
+    .loot-row::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.16),transparent);transform:skewX(-18deg);animation:loot-shine .85s ease-out .12s both;pointer-events:none}
+    @keyframes loot-in{
+      0%{opacity:0;transform:translateY(16px) scale(.88);filter:blur(7px)}
+      55%{opacity:1;transform:translateY(-2px) scale(1.025);filter:blur(0)}
+      100%{opacity:1;transform:none;filter:blur(0)}
+    }
+    @keyframes loot-shine{from{left:-60%}to{left:120%}}
+    .loot-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:2.9231rem;height:2.9231rem;flex:none;border:1px solid #51336e;border-radius:.6923rem;background:radial-gradient(circle at 30% 25%,#33224d,#120c1b 78%);overflow:hidden}
+    .loot-icon img{position:relative;z-index:1;width:2.4615rem;height:2.4615rem;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+    .loot-icon svg{position:absolute;width:1.3077rem;height:1.3077rem;fill:none;stroke:#8b6cb8;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+    .loot-icon.image-missing img{display:none}
+    .loot-main{flex:1;min-width:0;position:relative;z-index:1}
+    .loot-name{font-size:.9615rem;font-weight:700;line-height:1.22;color:#f5effd;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+    .loot-sub{display:block;margin-top:.1538rem;font-size:.7308rem;font-weight:600;letter-spacing:.35px;color:#a397b3}
+    .loot-sub:empty{display:none}
+    .loot-qty{position:relative;z-index:1;flex:none;min-width:2.1538rem;padding:.2308rem .5385rem;border:1px solid #51336e;border-radius:999px;background:#0f0b15;font-size:.8846rem;font-weight:700;line-height:1.2;text-align:center;color:#e2d4fa;font-variant-numeric:tabular-nums}
+    .loot-collapsed{display:none;align-items:center;gap:.5385rem;min-width:0;padding:.1538rem .2308rem .1538rem .1538rem;animation:loot-in .22s ease-out}
+    body.collapsed:not(.editing) #loot-root:not(.empty) .loot-collapsed{display:flex}
+    body.collapsed:not(.editing) .loot-head,
+    body.collapsed:not(.editing) .loot-feed,
+    body.collapsed:not(.editing) .loot-preview{display:none}
+    .loot-collapsed svg{width:1.0769rem;height:1.0769rem;flex:none;fill:none;stroke:#ae84ff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .loot-collapsed-label{flex:none;font-size:.7692rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#c6a7ff}
+    .loot-collapsed-name{flex:1;min-width:0;font-size:.9231rem;font-weight:700;color:#f5effd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .loot-collapsed-qty{flex:none;padding:.1538rem .4615rem;border:1px solid #51336e;border-radius:999px;background:#0f0b15;font-size:.8077rem;font-weight:700;color:#e2d4fa;font-variant-numeric:tabular-nums}
+    .loot-collapsed-qty:empty{display:none}
+    @media (prefers-reduced-motion:reduce){
+      .loot-row{animation-duration:.18s}
+      .loot-row::after{display:none}
+      .loot-feed{transition-duration:.2s}
+    }
+    /* Turquoise and blue accents */
+    :root{--teal:#2fe0c8;--teal2:#8ff5ea}
+    html,body{background:radial-gradient(ellipse at 0% 0%,#1b1838 0%,#101a24 52%,#0b0f16 100%);color:#eef8fa}
+    #loot-edit{border-color:#2f7a85;background:#10262b;color:#d5fbf6}
+    .loot-edit-hint{border-top-color:#1f4a53;color:var(--teal2)}
+    #loot-edit-done{background:var(--teal);color:#07211e}
+    #loot-edit-done:hover{background:#5ff0dd}
+    #loot-frame{border-color:rgba(47,224,200,.72)}
+    #loot-resize{border-color:#2f7a85;background:#10262b radial-gradient(circle,#8ff5ea 1.2px,transparent 1.5px) 0 0/5px 5px}
+    .loot-head{color:var(--teal2)}
+    .loot-head svg{stroke:var(--teal)}
+    .loot-row{border-color:#2b4a5a;background:linear-gradient(135deg,#12222f 0%,#0f1722 58%,#0b1018 100%);box-shadow:0 .4615rem 1.2308rem rgba(0,0,0,.38),inset 0 1px 0 rgba(143,245,234,.14)}
+    .loot-row::before{background:radial-gradient(120% 140% at 0% 0%,rgba(47,224,200,.18),transparent 55%)}
+    .loot-icon{border-color:#2f6470;background:radial-gradient(circle at 30% 25%,#153643,#0a1219 78%)}
+    .loot-icon svg{stroke:#56b7c7}
+    .loot-name{color:#f0fcfb}
+    .loot-sub{color:#8fb2bc}
+    .loot-qty{border-color:#2f7a85;background:#0c1a20;color:var(--teal2)}
+    .loot-collapsed svg{stroke:var(--teal)}
+    .loot-collapsed-label{color:var(--teal2)}
+    .loot-collapsed-name{color:#f0fcfb}
+    .loot-collapsed-qty{border-color:#2f7a85;background:#0c1a20;color:var(--teal2)}
+  </style>
+</head>
+<body data-corner="br">
+  <div id="loot-stage">
+    <div id="loot-edit" hidden>
+      <div class="loot-edit-row"><span id="loot-edit-text">Перетащите окошко мышью</span><button id="loot-edit-done" type="button">Готово</button></div>
+      <div class="loot-edit-hint" id="loot-edit-hint">Потяните за уголок, чтобы изменить размер</div>
+    </div>
+    <div id="loot-root" class="empty">
+      <div class="loot-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 6-9 12L3 9z M3 9h18 M9 3l3 18 M15 3l-3 18"/></svg><span id="loot-title">Подобрано</span></div>
+      <div class="loot-collapsed">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 6-9 12L3 9z M3 9h18 M9 3l3 18 M15 3l-3 18"/></svg>
+        <span class="loot-collapsed-label" id="loot-collapsed-label">Подобрано</span>
+        <b class="loot-collapsed-name" id="loot-collapsed-name"></b>
+        <span class="loot-collapsed-qty" id="loot-collapsed-qty"></span>
+      </div>
+      <div class="loot-preview" aria-hidden="true">
+        <div class="loot-row"><span class="loot-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 6-9 12L3 9z M3 9h18 M9 3l3 18 M15 3l-3 18"/></svg></span><span class="loot-main"><b class="loot-name" data-preview-name></b><small class="loot-sub" data-preview-sub></small></span><span class="loot-qty">×2</span></div>
+        <div class="loot-row"><span class="loot-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 6-9 12L3 9z M3 9h18 M9 3l3 18 M15 3l-3 18"/></svg></span><span class="loot-main"><b class="loot-name" data-preview-name></b><small class="loot-sub" data-preview-sub></small></span><span class="loot-qty">×12</span></div>
+      </div>
+      <div class="loot-feed" id="loot-feed"></div>
+    </div>
+  </div>
+  <div id="loot-frame" aria-hidden="true"></div>
+  <div id="loot-resize" aria-hidden="true"></div>
+  <script type="module" src="/loot-overlay.js"></script>
+</body>
+</html>

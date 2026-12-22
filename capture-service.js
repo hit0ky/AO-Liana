@@ -19,6 +19,14 @@ function loadItemIndex() {
   }
 }
 
+function loadSpellEffects() {
+  try {
+    return JSON.parse(readFileSync(path.join(root, 'spell-effects.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 export function pickAdapter(adapters) {
   let best = null;
   let bestScore = -Infinity;
@@ -45,14 +53,18 @@ export function createCaptureService({
   rootDir = root,
   helperPath = process.env.AO_LIANA_CAPTURE_HOST || '',
   itemIndex = null,
+  spellEffects = null,
   namesCachePath = '',
   namesSaveDelay = 1000,
+  onLoot = null,
+  onTrade = null,
   spawnImpl = spawn
 } = {}) {
   const devHelper = path.join(rootDir, 'desktop', 'capture-host.exe');
   const index = itemIndex || loadItemIndex();
+  const spells = spellEffects || loadSpellEffects();
   let decoder = new PhotonDecoder();
-  let tracker = new AlbionTracker({ itemIndex: index });
+  let tracker = new AlbionTracker({ itemIndex: index, spellEffects: spells });
   let namesSaveTimer = null;
   if (namesCachePath) {
     try { tracker.importNames(JSON.parse(readFileSync(namesCachePath, 'utf8'))); } catch {}
@@ -73,6 +85,10 @@ export function createCaptureService({
       saveNames();
     }, namesSaveDelay);
     namesSaveTimer.unref?.();
+  };
+  tracker.onTrade = trade => {
+    if (typeof onTrade !== 'function') return;
+    try { onTrade(trade); } catch {}
   };
   let child = null;
   let stdoutBuffer = Buffer.alloc(0);
@@ -163,8 +179,15 @@ export function createCaptureService({
     lastPacketAt = timestamp;
     const messages = decoder.push(payload, timestamp);
     for (const message of messages) {
+      const before = tracker.seq;
       try { tracker.handleMessage(message); }
       catch { decoder.stats.errors++; }
+      if (typeof onLoot === 'function' && tracker.seq > before) {
+        for (const row of tracker.lootSince(before)) {
+          try { onLoot(row); }
+          catch { }
+        }
+      }
     }
   }
 
@@ -340,6 +363,10 @@ export function createCaptureService({
     return state();
   }
 
+  function buffs(now = Date.now()) {
+    return tracker.buffs(now);
+  }
+
   function state() {
     const traffic = {
       datagrams: decoder.stats.packets,
@@ -374,5 +401,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, state, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, state, buffs, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
 }

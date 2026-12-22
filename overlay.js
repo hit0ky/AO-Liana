@@ -1,62 +1,44 @@
-import { overlayBody, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX } from './overlay-view.js';
+import { overlayBody, formatBuffTime } from './overlay-view.js';
 
 const root = document.getElementById('overlay-body');
+const stage = document.getElementById('ov-stage');
 const moveBar = document.getElementById('ov-move');
 const moveText = document.getElementById('ov-move-text');
+const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
-const zoomTitle = document.getElementById('ov-zoom-title');
-const zoomLabel = document.getElementById('ov-zoom-label');
-const zoomOut = document.getElementById('ov-zoom-out');
-const zoomIn = document.getElementById('ov-zoom-in');
+const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'ru', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
+let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
+let uiScale = 1, lastScaleMsg = -1e9;
 try { if (localStorage.getItem('avalon-language') === 'en') language = 'en'; } catch { }
 
-function scaleOf(cfg) {
-  const value = Number(cfg?.scale);
-  return Number.isFinite(value) ? Math.round(Math.max(OVERLAY_SCALE_MIN, Math.min(OVERLAY_SCALE_MAX, value)) * 100) / 100 : 1;
-}
-
-function updateZoom() {
-  const scale = scaleOf(config);
-  const percent = Math.round(scale * 100);
-  if (zoomLabel) zoomLabel.textContent = percent + '%';
-  if (zoomOut) zoomOut.disabled = scale <= OVERLAY_SCALE_MIN + 0.001;
-  if (zoomIn) zoomIn.disabled = scale >= OVERLAY_SCALE_MAX - 0.001;
-  if (zoomTitle) zoomTitle.textContent = language === 'en' ? 'Scale' : 'Масштаб';
-  const outLabel = language === 'en' ? 'Shrink overlay' : 'Уменьшить оверлей';
-  const inLabel = language === 'en' ? 'Enlarge overlay' : 'Увеличить оверлей';
-  if (zoomOut) { zoomOut.title = outLabel; zoomOut.setAttribute('aria-label', outLabel); }
-  if (zoomIn) { zoomIn.title = inLabel; zoomIn.setAttribute('aria-label', inLabel); }
-}
-
-async function stepScale(direction) {
-  if (!config) return;
-  const current = Math.round(scaleOf(config) * 100);
-  const next = Math.max(Math.round(OVERLAY_SCALE_MIN * 100), Math.min(Math.round(OVERLAY_SCALE_MAX * 100), current + direction * 5)) / 100;
-  if (next === current / 100) return;
-  try {
-    const updated = await fetch('/api/overlay/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scale: next })
-    }).then(res => res.json());
-    if (updated && typeof updated === 'object') { config = updated; updateZoom(); render(); }
-  } catch { }
-}
+const busy = () => dragging || resizing;
 
 function post(message) {
   try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage(message); } catch { }
 }
 
+function setUiScale(next) {
+  const value = Math.round(Math.min(2, Math.max(0.5, Number(next) || 1)) * 100) / 100;
+  if (Math.abs(value - uiScale) < 0.001) return;
+  uiScale = value;
+  document.documentElement.style.setProperty('--ui-scale', String(value));
+  postHeight();
+  requestAnimationFrame(postHeight);
+}
+
 function postHeight() {
-  if (dragging || !root) return;
-  let content = root.getBoundingClientRect().height;
-  if (moveBar && !moveBar.hidden) content += moveBar.getBoundingClientRect().height + 8;
-  if (!content) return;
-  const height = Math.min(720, Math.max(40, Math.ceil(content + 23)));
+  if (!stage) return;
+  const height = Math.min(720, Math.max(40, Math.ceil(stage.offsetHeight / uiScale)));
   if (height === lastHeight) return;
   lastHeight = height;
   post('h:' + height);
+}
+
+function refreshMoveLabels() {
+  if (moveText) moveText.textContent = language === 'en' ? 'Drag the overlay with the mouse' : 'Перетащите оверлей мышью';
+  if (moveHint) moveHint.textContent = language === 'en' ? 'Pull the corner to resize' : 'Потяните за уголок, чтобы изменить размер';
+  if (moveDone) moveDone.textContent = language === 'en' ? 'Done' : 'Готово';
 }
 
 function resolveZone() {
@@ -65,12 +47,44 @@ function resolveZone() {
   return data ? { name: detectedZone, ...data } : { name: detectedZone, missing: true };
 }
 
+function buffViewState(value) {
+  if (!value || !Array.isArray(value.buffs)) return value;
+  return {
+    ...value,
+    buffs: value.buffs
+      .filter(buff => buff && typeof buff.name === 'string' && buff.name)
+      .map(buff => ({ id: buff.id, name: buff.name, stacks: buff.stacks, durationMs: buff.durationMs, endsAt: buff.endsAt }))
+  };
+}
+
+function tickBuffs() {
+  if (!root) return;
+  const now = Date.now();
+  for (const el of root.querySelectorAll('.ov-buff')) {
+    const ends = Number(el.dataset.buffEnds);
+    if (!Number.isFinite(ends) || ends <= 0) continue;
+    const duration = Number(el.dataset.buffDur) || 0;
+    const remaining = ends - now;
+    if (remaining <= 0) {
+      el.classList.add('expired');
+      continue;
+    }
+    el.classList.remove('expired');
+    el.classList.toggle('warn', remaining <= 10000);
+    const time = el.querySelector('.ov-buff-time');
+    if (time) time.textContent = formatBuffTime(remaining);
+    const bar = el.querySelector('.ov-buff-bar > i');
+    if (bar) bar.style.width = (duration > 0 ? Math.max(0, Math.min(100, Math.round(remaining / duration * 100))) : 0) + '%';
+  }
+}
+
 function render() {
-  if (!config || dragging) return;
-  const html = overlayBody(state, config, resolveZone(), language);
+  if (!config || busy()) return;
+  const html = overlayBody(buffViewState(state), config, resolveZone(), language);
   if (html === lastHtml) return;
   lastHtml = html;
   root.innerHTML = html;
+  tickBuffs();
   postHeight();
 }
 
@@ -98,12 +112,10 @@ async function setMove(active) {
 }
 
 function applyMove(next) {
-  if (moveText) moveText.textContent = language === 'en' ? 'Drag the overlay with the mouse' : 'Перетащите оверлей мышью';
-  if (moveDone) moveDone.textContent = language === 'en' ? 'Done' : 'Готово';
-  updateZoom();
+  refreshMoveLabels();
   const active = next === true;
   if (active === moveMode) return;
-  if (!active && dragging) finishDrag();
+  if (!active && busy()) finishInteraction();
   moveMode = active;
   document.body.classList.toggle('movable', moveMode);
   if (moveBar) moveBar.hidden = !moveMode;
@@ -122,15 +134,15 @@ async function poll() {
     config = nextConfig;
     state = nextState;
     detectedZone = typeof nextLive?.zone === 'string' ? nextLive.zone : '';
+    if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
     applyMove(nextMove?.active === true);
-    updateZoom();
-    if (config.enabled) render();
+    render();
   } catch { }
 }
 
 let liveBusy = false;
 async function pollLive() {
-  if (liveBusy || !config || !config.enabled || dragging || document.hidden) return;
+  if (liveBusy || !config || !config.enabled || busy() || document.hidden) return;
   liveBusy = true;
   try {
     const [next, nextMove] = await Promise.all([
@@ -138,18 +150,28 @@ async function pollLive() {
       fetch('/api/overlay/move').then(res => res.json())
     ]);
     const zone = typeof next?.zone === 'string' ? next.zone : '';
+    const buffs = Array.isArray(next?.buffs) ? next.buffs : [];
     applyMove(nextMove?.active === true);
-    if (zone !== detectedZone) { detectedZone = zone; render(); }
+    detectedZone = zone;
+    state = state ? { ...state, buffs } : { buffs };
+    render();
   } catch { }
   liveBusy = false;
 }
 
-let dragging = false, dragId = null, lastX = 0, lastY = 0, accX = 0, accY = 0;
-
 document.addEventListener('pointerdown', event => {
-  if (!moveMode || event.button !== 0 || dragging) return;
-  if (event.target && event.target.closest && event.target.closest('#ov-move, [data-ov-toggle], [data-ov-move]')) return;
-  dragging = true;
+  if (!moveMode || event.button !== 0 || busy()) return;
+  const target = event.target && event.target.closest ? event.target : null;
+  if (!target) return;
+  if (target.closest('#ov-resize')) {
+    resizing = true;
+    pointerMode = 'resize';
+  } else if (target.closest('#ov-move, [data-ov-toggle], [data-ov-move]')) {
+    return;
+  } else {
+    dragging = true;
+    pointerMode = 'move';
+  }
   dragId = event.pointerId;
   lastX = event.screenX;
   lastY = event.screenY;
@@ -157,11 +179,11 @@ document.addEventListener('pointerdown', event => {
   accY = 0;
   event.preventDefault();
   try { document.documentElement.setPointerCapture(event.pointerId); } catch { }
-  document.body.classList.add('dragging');
+  document.body.classList.add(pointerMode === 'resize' ? 'resizing' : 'dragging');
 });
 
 document.addEventListener('pointermove', event => {
-  if (!dragging || event.pointerId !== dragId) return;
+  if (!dragId || event.pointerId !== dragId) return;
   accX += event.screenX - lastX;
   accY += event.screenY - lastY;
   lastX = event.screenX;
@@ -170,28 +192,31 @@ document.addEventListener('pointermove', event => {
   if (!dx && !dy) return;
   accX -= dx;
   accY -= dy;
-  post('d:' + dx + ':' + dy);
+  post((pointerMode === 'resize' ? 'r:' : 'd:') + dx + ':' + dy);
 });
 
-function finishDrag() {
-  if (!dragging) return;
+function finishInteraction() {
+  if (!pointerMode) return;
+  const mode = pointerMode;
   dragging = false;
+  resizing = false;
+  pointerMode = '';
   dragId = null;
-  document.body.classList.remove('dragging');
-  post('d:end');
+  document.body.classList.remove('dragging', 'resizing');
+  post(mode === 'resize' ? 'r:end' : 'd:end');
   postHeight();
 }
 
-function endDrag(event) {
-  if (!dragging || event.pointerId !== dragId) return;
-  finishDrag();
+function endPointer(event) {
+  if (!dragId || event.pointerId !== dragId) return;
+  finishInteraction();
 }
-document.addEventListener('pointerup', endDrag);
-document.addEventListener('pointercancel', endDrag);
+document.addEventListener('pointerup', endPointer);
+document.addEventListener('pointercancel', endPointer);
 
 document.addEventListener('click', event => {
   const target = event.target && event.target.closest ? event.target : null;
-  if (!target || dragging) return;
+  if (!target || busy()) return;
   if (target.closest('[data-ov-move]')) { void setMove(!moveMode); return; }
   if (target.closest('[data-ov-toggle]')) void toggleCollapsed();
 });
@@ -201,12 +226,24 @@ if (moveDone) moveDone.addEventListener('click', () => {
   void setMove(false);
 });
 
-if (zoomOut) zoomOut.addEventListener('click', () => { zoomOut.blur(); void stepScale(-1); });
-if (zoomIn) zoomIn.addEventListener('click', () => { zoomIn.blur(); void stepScale(1); });
+if (root) root.addEventListener('error', event => {
+  const img = event.target;
+  if (img && img.tagName === 'IMG' && img.closest && img.closest('.ov-buff-icon')) img.remove();
+}, true);
 
+if (hosted) window.chrome.webview.addEventListener('message', event => {
+  const data = event.data;
+  if (typeof data !== 'string' || !data.startsWith('s:')) return;
+  const parts = data.split(':');
+  const sy = Number(parts[2]);
+  if (!Number.isFinite(sy)) return;
+  lastScaleMsg = performance.now();
+  setUiScale(sy);
+});
 fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });
-if (window.ResizeObserver) new ResizeObserver(postHeight).observe(root);
+if (window.ResizeObserver) new ResizeObserver(() => postHeight()).observe(stage || root);
 void poll();
 setInterval(() => void poll(), 1000);
 setInterval(() => void pollLive(), 250);
+setInterval(tickBuffs, 250);

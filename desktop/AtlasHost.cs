@@ -846,11 +846,25 @@ internal sealed class AtlasWindow : Form
     private Process server;
     private CoreWebView2Environment environment;
     private volatile OverlayWindow overlay;
+    private LootOverlayWindow lootOverlay;
+    private bool lootOverlayEnabled;
+    private string lootOverlayCorner = "br";
+    private int? lootOverlayX;
+    private int? lootOverlayY;
+    private double lootOverlayScaleX = 1.0;
+    private double lootOverlayScaleY = 1.0;
+    private double lootOverlayOpacity = 0.94;
+    private int lootOverlayRows = 5;
+    private bool lootOverlayCollapsed;
+    private bool lootOverlayEdit;
+    private readonly List<string> pendingLootRows = new List<string>();
     private PortalDetector detector;
     private string pendingCorner;
     private bool pendingMove;
     private bool pendingHidden;
-    private double pendingScale = 1.0;
+    private double pendingOpacity = 0.85;
+    private double pendingScaleX = 1.0;
+    private double pendingScaleY = 1.0;
     private int? pendingX;
     private int? pendingY;
     private bool closing;
@@ -878,6 +892,8 @@ internal sealed class AtlasWindow : Form
             closing = true;
             if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
             if (overlay != null) { try { overlay.Close(); } catch { } }
+            if (lootOverlay != null) { try { lootOverlay.Close(); } catch { } lootOverlay = null; }
+            pendingLootRows.Clear();
             StopServer();
         };
     }
@@ -920,7 +936,17 @@ internal sealed class AtlasWindow : Form
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
                 Path.Combine(baseDir, "app", "zones.json"),
                 Port);
-            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScale);
+            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity);
+            if (lootOverlayEnabled)
+            {
+                ApplyLootConfigure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit);
+                if (pendingLootRows.Count > 0)
+                {
+                    var queued = new List<string>(pendingLootRows);
+                    pendingLootRows.Clear();
+                    foreach (string row in queued) HandleLootEvent(row);
+                }
+            }
             web.Source = new Uri("http://127.0.0.1:" + Port + "/");
             status.Visible = false;
             web.Visible = true;
@@ -963,6 +989,13 @@ internal sealed class AtlasWindow : Form
                 string signal = e.Data.Substring(index + marker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleOverlaySignal), signal); } catch { }
             }
+            const string lootMarker = "AO-LOOT:";
+            int lootIndex = e.Data.IndexOf(lootMarker, StringComparison.Ordinal);
+            if (lootIndex >= 0)
+            {
+                string row = e.Data.Substring(lootIndex + lootMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleLootEvent), row); } catch { }
+            }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
         {
@@ -983,6 +1016,88 @@ internal sealed class AtlasWindow : Form
     private void HandleOverlaySignal(string signal)
     {
         if (closing || string.IsNullOrEmpty(signal)) return;
+        if (signal == "loot-hide")
+        {
+            lootOverlayEnabled = false;
+            lootOverlayEdit = false;
+            lootOverlayX = null;
+            lootOverlayY = null;
+            lootOverlayOpacity = 0.94;
+            lootOverlayRows = 5;
+            lootOverlayCollapsed = false;
+            pendingLootRows.Clear();
+            if (lootOverlay != null) lootOverlay.HideSession();
+            return;
+        }
+        if (signal.StartsWith("loot-show:", StringComparison.Ordinal))
+        {
+            string lootPayload = signal.Substring("loot-show:".Length).Trim();
+            string[] lootParts = lootPayload.Split(':');
+            string lootCorner = lootParts.Length > 0 && lootParts[0].Length > 0 ? lootParts[0] : "br";
+            double lootScaleX = 1.0, lootScaleY = 1.0;
+            double lootOpacity = 0.94;
+            int lootRows = 5;
+            bool lootEdit = false;
+            bool lootCollapsed = false;
+            int? lootX = null, lootY = null;
+            for (int i = 1; i < lootParts.Length; i++)
+            {
+                if (lootParts[i] == "edit") lootEdit = true;
+                else if (lootParts[i] == "collapsed") lootCollapsed = true;
+                else if (lootParts[i].StartsWith("rows=", StringComparison.Ordinal))
+                {
+                    int parsedRows;
+                    if (int.TryParse(lootParts[i].Substring(5), out parsedRows))
+                        lootRows = Math.Max(1, Math.Min(5, parsedRows));
+                }
+                else if (lootParts[i].StartsWith("opacity=", StringComparison.Ordinal))
+                {
+                    double parsedOpacity;
+                    if (double.TryParse(lootParts[i].Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsedOpacity))
+                        lootOpacity = Math.Round(Math.Max(0.2, Math.Min(1.0, parsedOpacity)), 2);
+                }
+                else if (lootParts[i].StartsWith("scale=", StringComparison.Ordinal))
+                {
+                    double parsed;
+                    if (double.TryParse(lootParts[i].Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                        lootScaleX = lootScaleY = Math.Max(0.5, Math.Min(2.0, parsed));
+                }
+                else if (lootParts[i].StartsWith("sx=", StringComparison.Ordinal))
+                {
+                    double parsed;
+                    if (double.TryParse(lootParts[i].Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                        lootScaleX = Math.Max(0.5, Math.Min(2.0, parsed));
+                }
+                else if (lootParts[i].StartsWith("sy=", StringComparison.Ordinal))
+                {
+                    double parsed;
+                    if (double.TryParse(lootParts[i].Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                        lootScaleY = Math.Max(0.5, Math.Min(2.0, parsed));
+                }
+                else
+                {
+                    int px = 0, py = 0;
+                    if (i + 1 < lootParts.Length && int.TryParse(lootParts[i], out px) && int.TryParse(lootParts[i + 1], out py))
+                    {
+                        lootX = px;
+                        lootY = py;
+                        i++;
+                    }
+                }
+            }
+            lootOverlayEnabled = true;
+            lootOverlayCorner = lootCorner;
+            lootOverlayX = lootX;
+            lootOverlayY = lootY;
+            lootOverlayScaleX = lootScaleX;
+            lootOverlayScaleY = lootScaleY;
+            lootOverlayOpacity = lootOpacity;
+            lootOverlayRows = lootRows;
+            lootOverlayCollapsed = lootCollapsed;
+            lootOverlayEdit = lootEdit;
+            if (environment != null) ApplyLootConfigure(lootCorner, lootX, lootY, lootScaleX, lootScaleY, lootOpacity, lootRows, lootCollapsed, lootEdit);
+            return;
+        }
         if (signal == "hide")
         {
             pendingCorner = null;
@@ -990,7 +1105,9 @@ internal sealed class AtlasWindow : Form
             pendingY = null;
             pendingMove = false;
             pendingHidden = false;
-            pendingScale = 1.0;
+            pendingOpacity = 0.85;
+            pendingScaleX = 1.0;
+            pendingScaleY = 1.0;
             if (overlay != null) overlay.HideOverlay();
             return;
         }
@@ -1001,16 +1118,35 @@ internal sealed class AtlasWindow : Form
         int x = 0, y = 0;
         bool hasPos = parts.Length >= 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out y);
         bool move = false, hidden = false;
-        double zoom = 1.0;
+        double scaleX = 1.0, scaleY = 1.0;
+        double opacity = 0.85;
         for (int i = 3; i < parts.Length; i++)
         {
             if (parts[i] == "move") move = true;
             else if (parts[i] == "hidden") hidden = true;
+            else if (parts[i].StartsWith("opacity=", StringComparison.Ordinal))
+            {
+                double parsedOpacity;
+                if (double.TryParse(parts[i].Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsedOpacity))
+                    opacity = Math.Round(Math.Max(0.2, Math.Min(1.0, parsedOpacity)), 2);
+            }
             else if (parts[i].StartsWith("scale=", StringComparison.Ordinal))
             {
                 double parsed;
                 if (double.TryParse(parts[i].Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
-                    zoom = Math.Max(0.5, Math.Min(2.0, parsed));
+                    scaleX = scaleY = Math.Max(0.5, Math.Min(2.0, parsed));
+            }
+            else if (parts[i].StartsWith("sx=", StringComparison.Ordinal))
+            {
+                double parsed;
+                if (double.TryParse(parts[i].Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                    scaleX = Math.Max(0.5, Math.Min(2.0, parsed));
+            }
+            else if (parts[i].StartsWith("sy=", StringComparison.Ordinal))
+            {
+                double parsed;
+                if (double.TryParse(parts[i].Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                    scaleY = Math.Max(0.5, Math.Min(2.0, parsed));
             }
         }
         pendingCorner = corner;
@@ -1018,16 +1154,44 @@ internal sealed class AtlasWindow : Form
         pendingY = hasPos ? y : (int?)null;
         pendingMove = move;
         pendingHidden = hidden;
-        pendingScale = zoom;
-        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, zoom);
+        pendingOpacity = opacity;
+        pendingScaleX = scaleX;
+        pendingScaleY = scaleY;
+        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, scaleX, scaleY, opacity);
     }
 
-    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double zoom)
+    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double scaleX, double scaleY, double opacity)
     {
         if (closing || environment == null) return;
         if (overlay == null || overlay.IsDisposed)
             overlay = new OverlayWindow(environment);
-        overlay.ShowCorner(corner, x, y, move, hidden, zoom);
+        overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
+    }
+
+    private void ApplyLootConfigure(string corner, int? x, int? y, double scaleX, double scaleY, double opacity, int rows, bool collapsed, bool edit)
+    {
+        if (closing || environment == null) return;
+        if (lootOverlay == null || lootOverlay.IsDisposed)
+            lootOverlay = new LootOverlayWindow(environment);
+        lootOverlay.Configure(corner, x, y, scaleX, scaleY, opacity, rows, collapsed, edit);
+    }
+
+    private void HandleLootEvent(string json)
+    {
+        if (closing || string.IsNullOrEmpty(json) || !lootOverlayEnabled) return;
+        if (!json.StartsWith("{", StringComparison.Ordinal)) return;
+        if (environment == null)
+        {
+            if (pendingLootRows.Count >= 50) pendingLootRows.RemoveAt(0);
+            pendingLootRows.Add(json);
+            return;
+        }
+        if (lootOverlay == null || lootOverlay.IsDisposed)
+        {
+            lootOverlay = new LootOverlayWindow(environment);
+            lootOverlay.Configure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit);
+        }
+        lootOverlay.PushLoot(json);
     }
 
     private static void OpenExternal(string uri)
@@ -1073,7 +1237,15 @@ internal sealed class OverlayWindow : Form
     private bool moveMode;
     private bool hidden;
     private bool hoverHot;
-    private double zoom = 1.0;
+    private double opacityLevel = OpacityLevel;
+    private double scaleX = 1.0;
+    private double scaleY = 1.0;
+    private double postedScaleX = 1.0;
+    private double postedScaleY = 1.0;
+    private bool resizing;
+    private double resizeScaleX = 1.0;
+    private double resizeScaleY = 1.0;
+    private int resizeBaseHeight = 170;
     private float dpiScale = 1f;
     private bool initialized;
     private readonly object boundsGate = new object();
@@ -1083,6 +1255,8 @@ internal sealed class OverlayWindow : Form
     private const int Gap = 12;
     private const int HotspotWidth = 68;
     private const int HotspotHeight = 40;
+    private const double MinScale = 0.5;
+    private const double MaxScale = 2.0;
     private const double OpacityLevel = 0.85;
     private const double HiddenOpacityLevel = 0.1;
     private const double FollowTau = 0.038;
@@ -1131,12 +1305,19 @@ internal sealed class OverlayWindow : Form
         ApplyClickThrough(!moveMode && !hoverHot);
     }
 
-    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden, double zoomFactor)
+    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden, double nextScaleX, double nextScaleY, double nextOpacity)
     {
         corner = string.IsNullOrEmpty(nextCorner) ? "tr" : nextCorner;
         moveMode = move;
         this.hidden = hidden;
-        zoom = Math.Max(0.5, Math.Min(2.0, zoomFactor));
+        opacityLevel = Math.Round(Math.Max(0.2, Math.Min(1.0, nextOpacity)), 2);
+        if (!resizing)
+        {
+            scaleX = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, nextScaleX)), 2);
+            scaleY = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, nextScaleY)), 2);
+            postedScaleX = scaleX;
+            postedScaleY = scaleY;
+        }
         ApplyZoom();
         if (animating)
         {
@@ -1155,6 +1336,7 @@ internal sealed class OverlayWindow : Form
         SyncClickThrough();
         ApplyOpacity();
         hoverTimer.Start();
+        PostScale();
         if (!initialized)
         {
             initialized = true;
@@ -1164,7 +1346,9 @@ internal sealed class OverlayWindow : Form
 
     private void ApplyOpacity()
     {
-        double next = hidden && !moveMode && !hoverHot ? HiddenOpacityLevel : OpacityLevel;
+        double next = hidden && !moveMode && !hoverHot
+            ? HiddenOpacityLevel
+            : (moveMode || hoverHot ? Math.Max(OpacityLevel, opacityLevel) : opacityLevel);
         if (Math.Abs(Opacity - next) > 0.001) Opacity = next;
     }
 
@@ -1173,7 +1357,20 @@ internal sealed class OverlayWindow : Form
         if (IsDisposed) return;
         try
         {
-            if (web.CoreWebView2 != null && Math.Abs(web.ZoomFactor - zoom) > 0.001) web.ZoomFactor = zoom;
+            if (web.CoreWebView2 != null && Math.Abs(web.ZoomFactor - 1.0) > 0.001) web.ZoomFactor = 1.0;
+        }
+        catch { }
+    }
+
+    private void PostScale()
+    {
+        if (IsDisposed) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null)
+                core.PostWebMessageAsString("s:" + scaleX.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                    + ":" + scaleY.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         }
         catch { }
     }
@@ -1182,6 +1379,7 @@ internal sealed class OverlayWindow : Form
     {
         active = false;
         moveMode = false;
+        resizing = false;
         hoverHot = false;
         hoverTimer.Stop();
         StopAnimation();
@@ -1217,7 +1415,9 @@ internal sealed class OverlayWindow : Form
             core.WebMessageReceived += OnMessage;
             core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs args)
             {
+                ApplyZoom();
                 SyncClickThrough();
+                PostScale();
                 if (!args.IsSuccess) PortalLog.Write("overlay navigation failed " + args.WebErrorStatus);
             };
             core.ProcessFailed += delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
@@ -1261,6 +1461,19 @@ internal sealed class OverlayWindow : Form
             if (next == panelHeight) return;
             panelHeight = next;
             Place();
+            return;
+        }
+        if (text.StartsWith("r:", StringComparison.Ordinal))
+        {
+            string resizePayload = text.Substring(2);
+            if (resizePayload == "end")
+            {
+                EndResize();
+                return;
+            }
+            string[] resizeParts = resizePayload.Split(':');
+            int rdx, rdy;
+            if (resizeParts.Length == 2 && int.TryParse(resizeParts[0], out rdx) && int.TryParse(resizeParts[1], out rdy)) ResizeBy(rdx, rdy);
             return;
         }
         if (!text.StartsWith("d:", StringComparison.Ordinal)) return;
@@ -1312,8 +1525,8 @@ internal sealed class OverlayWindow : Form
         if (!Visible) return false;
         NativeInput.POINT point;
         if (!NativeInput.GetCursorPos(out point)) return false;
-        int width = (int)Math.Round(HotspotWidth * zoom * dpiScale);
-        int height = (int)Math.Round(HotspotHeight * zoom * dpiScale);
+        int width = (int)Math.Round(HotspotWidth * scaleX * dpiScale);
+        int height = (int)Math.Round(HotspotHeight * scaleY * dpiScale);
         Rectangle bounds = Bounds;
         return point.X >= bounds.Right - width && point.X < bounds.Right && point.Y >= bounds.Top && point.Y < bounds.Top + height;
     }
@@ -1404,6 +1617,95 @@ internal sealed class OverlayWindow : Form
         PersistPosition();
     }
 
+    private void ResizeBy(int dx, int dy)
+    {
+        if (!moveMode || IsDisposed) return;
+        if (!resizing)
+        {
+            if (animating)
+            {
+                savedX = (int)Math.Round(targetX);
+                savedY = (int)Math.Round(targetY);
+                persistPending = true;
+            }
+            StopAnimation();
+            resizing = true;
+            resizeScaleX = scaleX;
+            resizeScaleY = scaleY;
+            resizeBaseHeight = Math.Max(40, panelHeight);
+            animX = Bounds.X;
+            animY = Bounds.Y;
+            targetX = animX;
+            targetY = animY;
+            savedX = Bounds.X;
+            savedY = Bounds.Y;
+            if (persistPending)
+            {
+                persistPending = false;
+                PersistPosition();
+            }
+        }
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        float dpi = Scale();
+        dpiScale = dpi;
+        int x = (int)Math.Round(targetX);
+        int y = (int)Math.Round(targetY);
+        double limitX = Math.Max(MinScale, Math.Min(MaxScale, (area.Right - x) / (dpi * PanelWidth)));
+        double limitY = Math.Max(MinScale, Math.Min(MaxScale, (area.Bottom - y) / (dpi * resizeBaseHeight)));
+        resizeScaleX = Math.Max(MinScale, Math.Min(limitX, resizeScaleX + dx / (double)PanelWidth));
+        resizeScaleY = Math.Max(MinScale, Math.Min(limitY, resizeScaleY + dy / (double)resizeBaseHeight));
+        scaleX = Math.Round(resizeScaleX, 2);
+        scaleY = Math.Round(resizeScaleY, 2);
+        int width = Math.Max(1, (int)Math.Round(PanelWidth * scaleX * dpi));
+        int height = Math.Max(1, (int)Math.Round(resizeBaseHeight * scaleY * dpi));
+        Rectangle next = new Rectangle(x, y, width, height);
+        Bounds = next;
+        lock (boundsGate) { boundsSnapshot = next; }
+        PostScale();
+    }
+
+    private void EndResize()
+    {
+        if (!resizing) return;
+        resizing = false;
+        scaleX = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleX)), 2);
+        scaleY = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleY)), 2);
+        if (IsDisposed) return;
+        int width = Math.Max(1, (int)Math.Round(PanelWidth * scaleX * dpiScale));
+        int height = Math.Max(1, (int)Math.Round(Math.Max(40, panelHeight) * scaleY * dpiScale));
+        Rectangle current = Bounds;
+        Bounds = new Rectangle(current.X, current.Y, width, height);
+        lock (boundsGate) { boundsSnapshot = Bounds; }
+        PersistScale();
+        PostScale();
+    }
+
+    private void PersistScale()
+    {
+        double sx = Math.Round(scaleX, 2);
+        double sy = Math.Round(scaleY, 2);
+        if (Math.Abs(sx - postedScaleX) < 0.0001 && Math.Abs(sy - postedScaleY) < 0.0001) return;
+        postedScaleX = sx;
+        postedScaleY = sy;
+        string body = "{\"scaleX\":" + sx.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+            + ",\"scaleY\":" + sy.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}";
+        Task.Run(delegate
+        {
+            try
+            {
+                var request = System.Net.WebRequest.Create("http://127.0.0.1:" + AtlasWindow.Port + "/api/overlay/config");
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Timeout = 2000;
+                byte[] data = Encoding.UTF8.GetBytes(body);
+                request.ContentLength = data.Length;
+                using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var response = request.GetResponse()) { }
+            }
+            catch { }
+        });
+    }
+
     private void PersistPosition()
     {
         int x = (int)Math.Round(targetX);
@@ -1454,8 +1756,8 @@ internal sealed class OverlayWindow : Form
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         float scale = Scale();
         dpiScale = scale;
-        int width = (int)Math.Round(PanelWidth * zoom * scale);
-        int height = (int)Math.Round(panelHeight * zoom * scale);
+        int width = (int)Math.Round(PanelWidth * scaleX * scale);
+        int height = (int)Math.Round(panelHeight * scaleY * scale);
         int gap = (int)Math.Round(Gap * scale);
         int x, y;
         if (savedX.HasValue && savedY.HasValue)
@@ -1474,6 +1776,793 @@ internal sealed class OverlayWindow : Form
         {
             persistPending = false;
             PersistPosition();
+        }
+    }
+}
+
+internal sealed class LootOverlayWindow : Form
+{
+    private readonly CoreWebView2Environment environment;
+    private readonly WebView2 web;
+    private readonly System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer guardTimer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer retryTimer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
+    private readonly Stopwatch animClock = new Stopwatch();
+    private readonly List<string> queue = new List<string>();
+    private string corner = "br";
+    private int? savedX;
+    private int? savedY;
+    private int postedX = int.MinValue;
+    private int postedY = int.MinValue;
+    private double animX;
+    private double animY;
+    private double targetX;
+    private double targetY;
+    private bool animating;
+    private bool persistPending;
+    private double scaleX = 1.0;
+    private double scaleY = 1.0;
+    private double postedScaleX = 1.0;
+    private double postedScaleY = 1.0;
+    private double activeOpacity = VisibleOpacity;
+    private int rows = 5;
+    private bool collapsed;
+    private bool editMode;
+    private bool resizing;
+    private double resizeScaleX = 1.0;
+    private double resizeScaleY = 1.0;
+    private int resizeBaseHeight = 110;
+    private int panelHeight = 110;
+    private float dpiScale = 1f;
+    private bool initialized;
+    private bool pageReady;
+    private bool active;
+    private bool lootVisible;
+    private bool closingForm;
+    private const int PanelWidth = 320;
+    private const int Gap = 12;
+    private const int HideDelayMs = 3000;
+    private const double MinScale = 0.5;
+    private const double MaxScale = 2.0;
+    private const double VisibleOpacity = 0.94;
+    private const double WarmOpacity = 0.01;
+    private const double FollowTau = 0.038;
+    private const string RenderHostClass = "Chrome_RenderWidgetHostHWND";
+    private const int GwlExStyle = -20;
+    private const int WsExTransparent = 0x00000020;
+    private const int WmNcHitTest = 0x0084;
+    private const int WmMouseActivate = 0x0021;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x00000080 | 0x08000000 | WsExTransparent;
+            return cp;
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcHitTest) { m.Result = (IntPtr)(-1); return; }
+        if (m.Msg == WmMouseActivate) { m.Result = (IntPtr)3; return; }
+        base.WndProc(ref m);
+    }
+
+    public LootOverlayWindow(CoreWebView2Environment environment)
+    {
+        this.environment = environment;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.FromArgb(21, 16, 28);
+        Opacity = 0;
+        Size = new Size(PanelWidth, panelHeight);
+        web = new WebView2 { Dock = DockStyle.Fill };
+        Controls.Add(web);
+        hideTimer.Interval = HideDelayMs;
+        hideTimer.Tick += delegate { OnHideTick(); };
+        guardTimer.Interval = 600;
+        guardTimer.Tick += delegate { if (!IsDisposed && Visible) ApplyPassThrough(false, !editMode); };
+        retryTimer.Interval = 1500;
+        retryTimer.Tick += delegate { OnRetryTick(); };
+        animTimer.Interval = 15;
+        animTimer.Tick += delegate { OnAnimTick(); };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyPassThrough(true, !editMode);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplyPassThrough(true, !editMode);
+    }
+
+    public void Configure(string nextCorner, int? x, int? y, double nextScaleX, double nextScaleY, double nextOpacity, int nextRows, bool nextCollapsed, bool edit)
+    {
+        if (IsDisposed || closingForm) return;
+        string next = string.IsNullOrEmpty(nextCorner) ? "br" : nextCorner;
+        bool cornerChanged = next != corner;
+        bool editChanged = edit != editMode;
+        double clampedOpacity = Math.Round(Math.Max(0.2, Math.Min(1.0, nextOpacity)), 2);
+        int clampedRows = Math.Max(1, Math.Min(5, nextRows));
+        bool optionsChanged = nextCollapsed != collapsed || clampedRows != rows || Math.Abs(clampedOpacity - activeOpacity) > 0.0001;
+        int? prevX = savedX;
+        int? prevY = savedY;
+        corner = next;
+        if (animating)
+        {
+            savedX = null;
+            savedY = null;
+        }
+        else
+        {
+            savedX = x;
+            savedY = y;
+            if (x.HasValue && y.HasValue)
+            {
+                postedX = x.Value;
+                postedY = y.Value;
+            }
+            else
+            {
+                postedX = int.MinValue;
+                postedY = int.MinValue;
+            }
+        }
+        bool positionChanged = savedX != prevX || savedY != prevY;
+        if (!resizing)
+        {
+            scaleX = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, nextScaleX)), 2);
+            scaleY = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, nextScaleY)), 2);
+            postedScaleX = scaleX;
+            postedScaleY = scaleY;
+        }
+        editMode = edit;
+        activeOpacity = clampedOpacity;
+        rows = clampedRows;
+        collapsed = nextCollapsed;
+        active = true;
+        ApplyZoom();
+        if (editMode)
+        {
+            EnterEdit();
+        }
+        else
+        {
+            if (resizing)
+            {
+                resizing = false;
+                scaleX = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleX)), 2);
+                scaleY = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleY)), 2);
+                PersistScale();
+            }
+            Place();
+            if (lootVisible)
+            {
+                ShowLoot();
+                if (!hideTimer.Enabled) hideTimer.Start();
+            }
+            else
+            {
+                EnsureWarm();
+                if (Visible && Math.Abs(Opacity - WarmOpacity) > 0.001) Opacity = WarmOpacity;
+                ApplyPassThrough(true, true);
+            }
+        }
+        if (pageReady && (editChanged || cornerChanged || positionChanged || optionsChanged || editMode)) PostEdit(editMode);
+        PostScale();
+        if (!guardTimer.Enabled) guardTimer.Start();
+    }
+
+    private void EnterEdit()
+    {
+        if (!active || IsDisposed || closingForm) return;
+        hideTimer.Stop();
+        if (!initialized)
+        {
+            initialized = true;
+            BeginInit();
+        }
+        Place();
+        if (!Visible) Show();
+        if (Math.Abs(Opacity - BrightOpacity()) > 0.001) Opacity = BrightOpacity();
+        ApplyPassThrough(true, false);
+    }
+
+    private double BrightOpacity()
+    {
+        return Math.Max(VisibleOpacity, activeOpacity);
+    }
+
+    public void PushLoot(string rowJson)
+    {
+        if (IsDisposed || closingForm || !active || string.IsNullOrEmpty(rowJson)) return;
+        if (!rowJson.StartsWith("{", StringComparison.Ordinal)) return;
+        if (!editMode)
+        {
+            hideTimer.Stop();
+            hideTimer.Start();
+        }
+        EnsureWarm();
+        if (!pageReady)
+        {
+            if (queue.Count >= 50) queue.RemoveAt(0);
+            queue.Add(rowJson);
+            return;
+        }
+        ShowLoot();
+        if (queue.Count > 0)
+        {
+            int pending = queue.Count;
+            for (int i = 0; i < pending; i++) PostLoot(queue[i]);
+            queue.Clear();
+        }
+        PostLoot(rowJson);
+    }
+
+    public void HideSession()
+    {
+        active = false;
+        editMode = false;
+        collapsed = false;
+        resizing = false;
+        persistPending = false;
+        savedX = null;
+        savedY = null;
+        postedX = int.MinValue;
+        postedY = int.MinValue;
+        StopAnimation();
+        if (closingForm) return;
+        hideTimer.Stop();
+        retryTimer.Stop();
+        guardTimer.Stop();
+        lootVisible = false;
+        queue.Clear();
+        if (IsDisposed) return;
+        PostClear();
+        PostEdit(false);
+        if (IsHandleCreated) ApplyPassThrough(true, true);
+        if (Visible) Hide();
+        Opacity = 0;
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        closingForm = true;
+        active = false;
+        editMode = false;
+        resizing = false;
+        persistPending = false;
+        hideTimer.Stop();
+        guardTimer.Stop();
+        retryTimer.Stop();
+        animTimer.Stop();
+        hideTimer.Dispose();
+        guardTimer.Dispose();
+        retryTimer.Dispose();
+        animTimer.Dispose();
+        queue.Clear();
+        base.OnFormClosed(e);
+    }
+
+    private void EnsureWarm()
+    {
+        if (!active || IsDisposed || closingForm) return;
+        if (!initialized)
+        {
+            initialized = true;
+            BeginInit();
+        }
+        if (!Visible)
+        {
+            Place();
+            Opacity = WarmOpacity;
+            Show();
+            ApplyPassThrough(true, !editMode);
+        }
+    }
+
+    private async void BeginInit()
+    {
+        try
+        {
+            await web.EnsureCoreWebView2Async(environment);
+            if (IsDisposed || closingForm) return;
+            CoreWebView2 core = web.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            ApplyZoom();
+            core.WebMessageReceived += OnMessage;
+            core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs args) { pageReady = false; };
+            core.NavigationCompleted += OnNavigationCompleted;
+            core.ProcessFailed += delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
+            {
+                PortalLog.Write("loot overlay process failed " + args.ProcessFailedKind);
+                pageReady = false;
+                if (IsDisposed || closingForm) return;
+                try { BeginInvoke((Action)delegate { if (!IsDisposed && active) core.Reload(); }); } catch { }
+            };
+            ApplyPassThrough(true, !editMode);
+            core.Navigate("http://127.0.0.1:4179/loot-overlay");
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("loot overlay init failed " + error.Message);
+            initialized = false;
+            pageReady = false;
+            if (IsDisposed || closingForm || !active) return;
+            retryTimer.Stop();
+            retryTimer.Start();
+        }
+    }
+
+    private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs args)
+    {
+        if (IsDisposed || closingForm) return;
+        ApplyPassThrough(true, !editMode);
+        if (!args.IsSuccess)
+        {
+            pageReady = false;
+            PortalLog.Write("loot overlay navigation failed " + args.WebErrorStatus);
+            if (active) { retryTimer.Stop(); retryTimer.Start(); }
+            return;
+        }
+        pageReady = true;
+        ApplyZoom();
+        ApplyPassThrough(true, !editMode);
+        PostScale();
+        PostEdit(editMode);
+        if (editMode && active)
+        {
+            if (!Visible) Show();
+            if (Math.Abs(Opacity - BrightOpacity()) > 0.001) Opacity = BrightOpacity();
+            ApplyPassThrough(true, false);
+        }
+        if (queue.Count > 0)
+        {
+            ShowLoot();
+            int pending = queue.Count;
+            for (int i = 0; i < pending; i++) PostLoot(queue[i]);
+            queue.Clear();
+        }
+        else if (!lootVisible && !active && Visible)
+        {
+            Hide();
+            Opacity = 0;
+        }
+    }
+
+    private void OnRetryTick()
+    {
+        retryTimer.Stop();
+        if (IsDisposed || closingForm || !active) return;
+        if (!initialized)
+        {
+            initialized = true;
+            BeginInit();
+            return;
+        }
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null) core.Reload();
+            else { initialized = true; BeginInit(); }
+        }
+        catch { }
+    }
+
+    private void OnHideTick()
+    {
+        hideTimer.Stop();
+        if (IsDisposed || closingForm || editMode) return;
+        lootVisible = false;
+        queue.Clear();
+        PostClear();
+        if (Visible) Hide();
+        Opacity = 0;
+        ApplyPassThrough(false, true);
+    }
+
+    private void ShowLoot()
+    {
+        if (IsDisposed || closingForm) return;
+        lootVisible = true;
+        Place();
+        if (!Visible) Show();
+        double targetOpacity = editMode ? BrightOpacity() : activeOpacity;
+        if (Math.Abs(Opacity - targetOpacity) > 0.001) Opacity = targetOpacity;
+        ApplyPassThrough(true, !editMode);
+    }
+
+    private void ApplyZoom()
+    {
+        if (IsDisposed) return;
+        try
+        {
+            if (web.CoreWebView2 != null && Math.Abs(web.ZoomFactor - 1.0) > 0.001) web.ZoomFactor = 1.0;
+        }
+        catch { }
+    }
+
+    private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string text = null;
+        try { text = e.TryGetWebMessageAsString(); } catch { }
+        if (text == null) return;
+        if (text.StartsWith("h:", StringComparison.Ordinal))
+        {
+            int height;
+            if (!int.TryParse(text.Substring(2), out height)) return;
+            int next = Math.Max(40, Math.Min(620, height));
+            if (next == panelHeight) return;
+            panelHeight = next;
+            if (IsDisposed) return;
+            Place();
+            ApplyPassThrough(true, !editMode);
+            return;
+        }
+        if (text.StartsWith("r:", StringComparison.Ordinal))
+        {
+            string payload = text.Substring(2);
+            if (payload == "end")
+            {
+                EndResize();
+                return;
+            }
+            string[] parts = payload.Split(':');
+            int dx, dy;
+            if (parts.Length == 2 && int.TryParse(parts[0], out dx) && int.TryParse(parts[1], out dy)) ResizeLoot(dx, dy);
+            return;
+        }
+        if (!text.StartsWith("d:", StringComparison.Ordinal)) return;
+        string dragPayload = text.Substring(2);
+        if (dragPayload == "end")
+        {
+            EndDrag();
+            return;
+        }
+        string[] dragParts = dragPayload.Split(':');
+        int ddx, ddy;
+        if (dragParts.Length == 2 && int.TryParse(dragParts[0], out ddx) && int.TryParse(dragParts[1], out ddy)) DragLoot(ddx, ddy);
+    }
+
+    private void StopAnimation()
+    {
+        animating = false;
+        animTimer.Stop();
+        animClock.Stop();
+    }
+
+    private void DragLoot(int dx, int dy)
+    {
+        if (!editMode || resizing || IsDisposed || closingForm) return;
+        float scale = LootScale();
+        if (!animating)
+        {
+            animX = Bounds.X;
+            animY = Bounds.Y;
+            targetX = animX;
+            targetY = animY;
+        }
+        targetX += dx * scale;
+        targetY += dy * scale;
+        ClampTarget();
+        persistPending = true;
+        if (!animating)
+        {
+            animating = true;
+            animClock.Restart();
+            animTimer.Start();
+        }
+    }
+
+    private void ClampTarget()
+    {
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        Size size = Bounds.Size;
+        targetX = Math.Max(area.Left, Math.Min(area.Right - size.Width, targetX));
+        targetY = Math.Max(area.Top, Math.Min(area.Bottom - size.Height, targetY));
+    }
+
+    private void OnAnimTick()
+    {
+        if (!animating || IsDisposed) { StopAnimation(); return; }
+        double elapsed = animClock.Elapsed.TotalSeconds;
+        animClock.Restart();
+        if (elapsed <= 0) elapsed = 0.015;
+        if (elapsed > 0.1) elapsed = 0.1;
+        double k = 1.0 - Math.Exp(-elapsed / FollowTau);
+        double nx = animX + (targetX - animX) * k;
+        double ny = animY + (targetY - animY) * k;
+        bool done = Math.Abs(targetX - nx) < 0.6 && Math.Abs(targetY - ny) < 0.6;
+        if (done) { nx = targetX; ny = targetY; }
+        animX = nx;
+        animY = ny;
+        MoveWindowTo((int)Math.Round(nx), (int)Math.Round(ny));
+        if (done)
+        {
+            StopAnimation();
+            if (persistPending) { persistPending = false; PersistLootPosition(); }
+        }
+    }
+
+    private void MoveWindowTo(int x, int y)
+    {
+        if (IsDisposed) return;
+        if (Bounds.X == x && Bounds.Y == y) return;
+        NativeInput.SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+    }
+
+    private void EndDrag()
+    {
+        if (!persistPending || animating) return;
+        persistPending = false;
+        PersistLootPosition();
+    }
+
+    private void PersistLootPosition()
+    {
+        int x = (int)Math.Round(targetX);
+        int y = (int)Math.Round(targetY);
+        savedX = x;
+        savedY = y;
+        if (x == postedX && y == postedY) return;
+        postedX = x;
+        postedY = y;
+        string body = "{\"loot\":{\"x\":" + x + ",\"y\":" + y + "}}";
+        Task.Run(delegate
+        {
+            try
+            {
+                var request = System.Net.WebRequest.Create("http://127.0.0.1:" + AtlasWindow.Port + "/api/overlay/config");
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Timeout = 2000;
+                byte[] data = Encoding.UTF8.GetBytes(body);
+                request.ContentLength = data.Length;
+                using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var response = request.GetResponse()) { }
+            }
+            catch { }
+        });
+    }
+
+    private string EffectiveCorner()
+    {
+        return savedX.HasValue && savedY.HasValue ? "tl" : corner;
+    }
+
+    private void ResizeLoot(int dx, int dy)
+    {
+        if (!editMode || IsDisposed || closingForm) return;
+        if (!resizing)
+        {
+            if (animating)
+            {
+                savedX = (int)Math.Round(targetX);
+                savedY = (int)Math.Round(targetY);
+                persistPending = true;
+            }
+            StopAnimation();
+            resizing = true;
+            resizeScaleX = scaleX;
+            resizeScaleY = scaleY;
+            resizeBaseHeight = Math.Max(40, panelHeight);
+            if (persistPending)
+            {
+                persistPending = false;
+                PersistLootPosition();
+            }
+        }
+        float dpi = LootScale();
+        dpiScale = dpi;
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        int signX, signY;
+        double limitX, limitY;
+        if (savedX.HasValue && savedY.HasValue)
+        {
+            int x = Math.Max(area.Left, Math.Min(area.Right - 1, savedX.Value));
+            int y = Math.Max(area.Top, Math.Min(area.Bottom - 1, savedY.Value));
+            savedX = x;
+            savedY = y;
+            signX = 1;
+            signY = 1;
+            limitX = Math.Max(MinScale, Math.Min(MaxScale, (area.Right - x) / (dpi * PanelWidth)));
+            limitY = Math.Max(MinScale, Math.Min(MaxScale, (area.Bottom - y) / (dpi * resizeBaseHeight)));
+        }
+        else
+        {
+            signX = corner.EndsWith("l", StringComparison.Ordinal) ? 1 : -1;
+            signY = corner.StartsWith("t", StringComparison.Ordinal) ? 1 : -1;
+            limitX = Math.Max(MinScale, Math.Min(MaxScale, area.Width / (dpi * PanelWidth)));
+            limitY = Math.Max(MinScale, Math.Min(MaxScale, area.Height / (dpi * resizeBaseHeight)));
+        }
+        resizeScaleX = Math.Max(MinScale, Math.Min(limitX, resizeScaleX + dx * signX / (double)PanelWidth));
+        resizeScaleY = Math.Max(MinScale, Math.Min(limitY, resizeScaleY + dy * signY / (double)resizeBaseHeight));
+        scaleX = Math.Round(resizeScaleX, 2);
+        scaleY = Math.Round(resizeScaleY, 2);
+        Place();
+        ApplyPassThrough(true, false);
+        PostScale();
+    }
+
+    private void EndResize()
+    {
+        if (!resizing) return;
+        resizing = false;
+        scaleX = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleX)), 2);
+        scaleY = Math.Round(Math.Max(MinScale, Math.Min(MaxScale, resizeScaleY)), 2);
+        if (IsDisposed) return;
+        Place();
+        ApplyPassThrough(true, !editMode);
+        PersistScale();
+        PostScale();
+    }
+
+    private void PersistScale()
+    {
+        double sx = Math.Round(scaleX, 2);
+        double sy = Math.Round(scaleY, 2);
+        if (Math.Abs(sx - postedScaleX) < 0.0001 && Math.Abs(sy - postedScaleY) < 0.0001) return;
+        postedScaleX = sx;
+        postedScaleY = sy;
+        string body = "{\"loot\":{\"scaleX\":" + sx.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+            + ",\"scaleY\":" + sy.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}}";
+        Task.Run(delegate
+        {
+            try
+            {
+                var request = System.Net.WebRequest.Create("http://127.0.0.1:" + AtlasWindow.Port + "/api/overlay/config");
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Timeout = 2000;
+                byte[] data = Encoding.UTF8.GetBytes(body);
+                request.ContentLength = data.Length;
+                using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var response = request.GetResponse()) { }
+            }
+            catch { }
+        });
+    }
+
+    private void PostLoot(string rowJson)
+    {
+        if (IsDisposed) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null) core.PostWebMessageAsJson("{\"type\":\"loot\",\"row\":" + rowJson + "}");
+        }
+        catch { }
+    }
+
+    private void PostClear()
+    {
+        if (IsDisposed) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null) core.PostWebMessageAsJson("{\"type\":\"clear\"}");
+        }
+        catch { }
+    }
+
+    private void PostEdit(bool active)
+    {
+        if (IsDisposed) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null)
+                core.PostWebMessageAsJson("{\"type\":\"edit\",\"active\":" + (active ? "true" : "false") + ",\"corner\":\"" + EffectiveCorner() + "\",\"collapsed\":" + (collapsed ? "true" : "false") + ",\"rows\":" + rows + ",\"opacity\":" + activeOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}");
+        }
+        catch { }
+    }
+
+    private void PostScale()
+    {
+        if (IsDisposed || !pageReady) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null)
+                core.PostWebMessageAsJson("{\"type\":\"scale\",\"scaleX\":" + scaleX.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                    + ",\"scaleY\":" + scaleY.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}");
+        }
+        catch { }
+    }
+
+    private void ApplyPassThrough(bool settle, bool passThrough)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        bool changed = SetClickThroughFlag(Handle, passThrough);
+        NativeInput.EnumChildWindows(Handle, delegate(IntPtr child, IntPtr param)
+        {
+            // Clearing WS_EX_TRANSPARENT on the legacy render-host window blanks WebView2 content, so it stays transparent.
+            if (SetClickThroughFlag(child, passThrough || IsRenderHost(child))) changed = true;
+            return true;
+        }, IntPtr.Zero);
+        if (settle || changed)
+            NativeInput.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+    }
+
+    private static bool IsRenderHost(IntPtr window)
+    {
+        StringBuilder name = new StringBuilder(64);
+        NativeInput.GetClassName(window, name, name.Capacity);
+        return name.ToString() == RenderHostClass;
+    }
+
+    private static bool SetClickThroughFlag(IntPtr window, bool passThrough)
+    {
+        int style = NativeInput.GetWindowLongPtr(window, GwlExStyle);
+        int next = passThrough ? (style | WsExTransparent) : (style & ~WsExTransparent);
+        if (next == style) return false;
+        NativeInput.SetWindowLongPtr(window, GwlExStyle, next);
+        return true;
+    }
+
+    private void Place()
+    {
+        if (IsDisposed) return;
+        bool settle = false;
+        if (animating)
+        {
+            savedX = (int)Math.Round(targetX);
+            savedY = (int)Math.Round(targetY);
+            persistPending = true;
+            settle = true;
+        }
+        StopAnimation();
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        float scale = LootScale();
+        dpiScale = scale;
+        int width = (int)Math.Round(PanelWidth * scaleX * scale);
+        int height = (int)Math.Round(panelHeight * scaleY * scale);
+        int gap = (int)Math.Round(Gap * scale);
+        int x, y;
+        if (savedX.HasValue && savedY.HasValue)
+        {
+            x = Math.Max(area.Left, Math.Min(area.Right - width, savedX.Value));
+            y = Math.Max(area.Top, Math.Min(area.Bottom - height, savedY.Value));
+        }
+        else
+        {
+            x = corner.EndsWith("l", StringComparison.Ordinal) ? area.Left + gap : area.Right - width - gap;
+            y = corner.StartsWith("b", StringComparison.Ordinal) ? area.Bottom - height - gap : area.Top + gap;
+            x = Math.Max(area.Left, Math.Min(area.Right - width, x));
+            y = Math.Max(area.Top, Math.Min(area.Bottom - height, y));
+        }
+        Rectangle next = new Rectangle(x, y, Math.Max(1, width), Math.Max(1, height));
+        if (Bounds != next) Bounds = next;
+        if (settle && persistPending)
+        {
+            persistPending = false;
+            PersistLootPosition();
+        }
+    }
+
+    private static float LootScale()
+    {
+        using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+        {
+            float scale = graphics.DpiX / 96f;
+            return scale > 0f ? scale : 1f;
         }
     }
 }

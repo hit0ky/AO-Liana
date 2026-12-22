@@ -1,4 +1,4 @@
-AO Liana 2.0.0 for Windows x64
+AO Liana 2.4.0 for Windows x64
 ================================
 
 ENGLISH
@@ -42,6 +42,21 @@ the binding is saved locally.
 Capture is passive: it does not read game memory, modify the game client or
 automate gameplay. Credentials are never collected or stored.
 
+In Player Statistics, expand any kill or death card to see detailed information:
+along with the killer and victim builds, the victim's inventory is loaded from
+KillBoard#1 (for your own death it is your inventory) with item icons, names,
+stacks, tier, enchantment and quality, plus a link to the event page. If the
+event has not been indexed on KillBoard#1 yet, the card shows a waiting message
+with the number of minutes and a "Check again" button.
+
+Trade history uses the same passive capture (requires capture to be running):
+it remembers completed trades with the partner (name, guild or ID), the items
+and quantities given and received, and the silver transferred in both
+directions. The history is stored locally in
+%LOCALAPPDATA%\AvalonAtlas\trade-history.json, keeps up to 20 regular trades,
+and lets you star favorites that are never deleted automatically and are
+shown in a separate list.
+
 The overlay is a separate compact semi-transparent window on top of other
 windows: PvE fame, fame credits, Might, Favor and portal info. The portal
 zone is detected automatically: hover the cursor over a portal in the game
@@ -50,22 +65,39 @@ game must run in windowed or borderless mode). If the recognized zone is not
 in the Roads of Avalon zone list, the overlay keeps showing the last found
 zone; when you move the cursor away from a portal, the card also keeps the
 last found portal and does not reset to your current-location zone.
-The overlay can be scaled from 50% to 200% in 5% steps: use the "−" / "+"
-buttons in the "Overlay scale" row of the Overlay section or right in the
-overlay's move bar while editing; the size changes both width and height
-and is remembered. During gameplay mouse clicks pass through the mini-window;
-to move it,
-click "Переместить оверлей" ("Move overlay") in the Overlay section, drag it
-smoothly with the mouse to a convenient place and click "Готово" ("Done").
-If the mini-window gets in the way, collapse it into a narrow strip with the
-arrow button in the overlay's top-right corner or the "Свернуть в полоску"
-("Collapse to strip") button in the Overlay section; expand it the same way
-with the button in the strip. Its position and collapsed state are
-remembered. In the Overlay section there is also a "Скрытие" ("Stealth")
-toggle — when enabled, the mini-window becomes very transparent and nearly
-invisible on screen. The overlay shows data from AO Liana, does not embed
-into the game client and does not read game memory. On first enable you
-choose the blocks; you can change them later in the Overlay section.
+The overlay window can be resized freely by pulling its corner: click
+"Настроить оверлей" ("Set up overlay") in the Overlay section or the dot in
+the overlay's top-right corner. Setup mode shows a frame and a corner handle:
+drag the mini-window smoothly with the mouse to a convenient place and pull
+the bottom-right corner to change its width and height independently (from
+50% to 200% of the base size). Click "Готово" ("Done") when finished. During
+gameplay mouse clicks pass through the mini-window. The chosen size, position
+and collapsed state are remembered. If the mini-window gets in the way,
+collapse it into a narrow strip with the arrow button in the overlay's
+top-right corner or the "Свернуть в полоску" ("Collapse to strip") button in
+the Overlay section; expand it the same way with the button in the strip. In
+the Overlay section there is also a "Скрытие" ("Stealth") toggle — when
+enabled, the mini-window becomes very transparent and nearly invisible on
+screen. The overlay shows data from AO Liana, does not embed into the game
+client and does not read game memory. On first enable you choose the blocks;
+you can change them later in the Overlay section.
+
+In the Overlay section you can also enable a separate picked-up items
+overlay (requires capture to be running). When you loot an item, it appears
+in a second mini-window with a smooth animation and disappears together with
+the window 3 seconds after the last pickup. During gameplay the picked-up
+items overlay is fully click-through. Its screen corner is chosen in the
+Overlay section, and its size is adjusted in setup mode: click "Настроить
+размер" ("Adjust size"), pull the resize handle inside the item window to
+change width and height independently, and click "Готово" ("Done"). The
+chosen corner, size and position are remembered.
+
+In the Overlay section you can also enable the "Buffs" block (requires
+capture to be running): active buffs of your character appear as a compact
+grid of spell icons with stack counts, the remaining time under each icon
+and a thin duration bar. Timers count down without hovering, turn amber in
+the last 10 seconds, and expired buffs disappear. Spell icons are loaded
+from Albion Online Render, with a letter fallback if an icon is unavailable.
 
 The live session stat counters (PvE fame, fame credits, Might, Favor) are
 always shown in the app's top bar.
@@ -77,7 +109,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.0.0 для Windows x64
+AO Liana 2.4.0 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -117,6 +149,21 @@ https://npcap.com/ — при установке отметьте "Install Npcap
 и не автоматизирует игровые действия. Учётные данные не собираются
 и не сохраняются.
 
+В статистике игроков раскройте любую карточку убийства или смерти, чтобы
+увидеть подробную информацию: помимо билдов убийцы и убитого загружается
+инвентарь жертвы с KillBoard#1 (при вашей смерти это ваш инвентарь) с иконками,
+названиями, количеством, тиром, зачарованием и качеством, а также ссылка на
+страницу события. Если событие ещё не проиндексировано на KillBoard#1, в карточке
+показывается сообщение об ожидании с количеством минут и кнопка «Проверить снова».
+
+История трейдов работает через тот же пассивный захват (нужен запущенный
+захват): запоминаются завершённые трейды с партнёром (имя, гильдия или ID),
+предметы и их количество, переданные и полученные вами, а также серебро,
+переданное в обе стороны. История хранится локально в
+%LOCALAPPDATA%\AvalonAtlas\trade-history.json, содержит до 20 обычных
+трейдов, а избранные трейды, отмеченные звёздочкой, никогда не удаляются
+автоматически и показываются отдельным списком.
+
 Оверлей — это отдельное компактное полупрозрачное окно поверх других
 окон: слава, свободка, могущество, благосклонность и информация о
 портале. Зона портала определяется сама: наведите курсор на портал
@@ -125,20 +172,39 @@ https://npcap.com/ — при установке отметьте "Install Npcap
 зоны нет в списке зон Дорог Авалона, оверлей продолжает показывать
 последнюю найденную зону; когда курсор уходит с портала, карточка тоже
 остаётся на последнем найденном портале и не сбрасывается на зону, где вы
-находитесь. Оверлей можно масштабировать от 50% до 200% с шагом 5%:
-кнопками «−» / «+» в строке «Масштаб оверлея» раздела «Оверлей» или прямо
-в панели перемещения оверлея во время редактирования; размер меняет и
-ширину, и высоту и запоминается. Во время игры клики проходят сквозь окошко;
-чтобы его переместить, нажмите «Переместить оверлей» в разделе «Оверлей»,
-плавно перетащите мышью в удобное место и нажмите «Готово». Если окошко
-мешает, сверните его в узкую полоску кнопкой-стрелкой в правом верхнем
-углу оверлея или кнопкой «Свернуть в полоску» в разделе «Оверлей»;
-разворачивается оно так же — кнопкой в полоске. Позиция и свёрнутое
-состояние запоминаются. В разделе «Оверлей» есть переключатель «Скрытие» —
-при включении окошко становится очень прозрачным и почти не видно на
-экране. Оно показывает данные из AO Liana, не встраивается в игровой
-клиент и не читает память игры. При первом включении выберите блоки, потом
-их можно изменить в разделе «Оверлей».
+находитесь. Оверлей можно свободно менять по размеру, потянув за уголок: нажмите
+«Настроить оверлей» в разделе «Оверлей» или точку в правом верхнем углу
+самого оверлея. В режиме настройки появляются рамка и уголок для изменения
+размера: плавно перетащите окошко мышью в удобное место и потяните за
+правый нижний уголок, чтобы независимо изменить ширину и высоту (от 50% до
+200% базового размера). По завершении нажмите «Готово». Во время игры клики
+проходят сквозь окошко. Выбранный размер, позиция и свёрнутое состояние
+запоминаются. Если окошко мешает, сверните его в узкую полоску
+кнопкой-стрелкой в правом верхнем углу оверлея или кнопкой «Свернуть в
+полоску» в разделе «Оверлей»; разворачивается оно так же — кнопкой в
+полоске. В разделе «Оверлей» есть переключатель «Скрытие» — при включении
+окошко становится очень прозрачным и почти не видно на экране. Оно
+показывает данные из AO Liana, не встраивается в игровой клиент и не читает
+память игры. При первом включении выберите блоки, потом их можно изменить
+в разделе «Оверлей».
+
+В разделе «Оверлей» можно включить отдельный оверлей подбираемых предметов
+(для него должен работать захват). Когда вы подбираете предмет, он появляется
+во втором мини-окошке с плавной анимацией и вместе с окошком полностью
+исчезает через 3 секунды после последнего подбора. Во время игры оверлей
+предметов полностью прозрачен для кликов. Угол экрана выбирается в разделе
+«Оверлей», а размер настраивается в режиме настройки: нажмите «Настроить
+размер», потяните за уголок изменения размера внутри окошка предметов, чтобы
+независимо изменить ширину и высоту, и нажмите «Готово». Выбранные угол,
+размер и положение запоминаются.
+
+В разделе «Оверлей» также можно включить блок «Баффы» (для него должен
+работать захват): активные баффы вашего персонажа показываются компактной
+сеткой иконок способностей со стаками, временем до окончания под каждой
+иконкой и тонкой полосой длительности. Таймеры идут сами, без наведения
+курсора, в последние 10 секунд подсвечиваются янтарным, а истёкшие баффы
+исчезают. Иконки способностей загружаются с Albion Online Render, а если
+иконка недоступна, показывается первая буква названия.
 
 Живые счётчики статистики за сессию (слава PvE, свободка, могущество,
 благосклонность) всегда видны в верхней панели приложения.

@@ -85,6 +85,8 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
     assert.equal(starting.status, 'running');
     assert.equal(starting.adapter.name, 'wifi');
     assert.equal(starting.adapter.description, 'RZ616 Wi-Fi 6E');
+    assert.deepEqual(starting.buffs, []);
+    assert.deepEqual(service.buffs(0), []);
     assert.ok(spawned.some(p => p.args[0] === '--list'));
     assert.equal(captureProc.cmd, 'fake-helper.exe');
     assert.deepEqual(captureProc.args, ['--capture', 'wifi']);
@@ -172,6 +174,68 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
     assert.equal(captureProc.stdinEnded, true);
     assert.equal(captureProc.killed, true);
     await delay(10);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service emits onLoot only for new loot rows of the local character', async () => {
+  let captureProc = null;
+  const lootEvents = [];
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({
+    helperPath: 'fake-helper.exe',
+    itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
+    onLoot: row => lootEvents.push(row),
+    spawnImpl
+  });
+  try {
+    await service.start('');
+    const guid = guidBuffer('cc'.repeat(16));
+    const t0 = Date.now();
+    const join = command(6, responseBody(2, 0, [
+      [0, types.compressedLong, 100],
+      [1, types.byteArray, guid],
+      [2, types.string, 'Hero']
+    ]));
+    const own = command(6, eventBody(278, [
+      [0, types.compressedLong, 500],
+      [1, types.string, 'Chest'],
+      [2, types.string, 'Hero'],
+      [4, types.compressedLong, 1841],
+      [5, types.compressedLong, 2]
+    ]));
+    const ally = command(6, eventBody(278, [
+      [0, types.compressedLong, 501],
+      [1, types.string, 'Chest'],
+      [2, types.string, 'Ally'],
+      [4, types.compressedLong, 4123],
+      [5, types.compressedLong, 1]
+    ]));
+    const silver = command(6, eventBody(278, [
+      [0, types.compressedLong, 502],
+      [1, types.string, 'Chest'],
+      [2, types.string, 'Hero'],
+      [3, types.boolean, true],
+      [5, types.compressedLong, 100]
+    ]));
+    captureProc.stdout.write(record(t0, packet([join], { challenge: 9 })));
+    captureProc.stdout.write(record(t0 + 100, packet([own, ally, silver], { challenge: 9 })));
+    await delay(20);
+
+    assert.equal(lootEvents.length, 1);
+    assert.equal(lootEvents[0].looter, 'Hero');
+    assert.equal(lootEvents[0].lootedFrom, 'Chest');
+    assert.equal(lootEvents[0].itemId, 'T4_BAG');
+    assert.equal(lootEvents[0].itemIndex, 1841);
+    assert.equal(lootEvents[0].quantity, 2);
+    assert.equal(typeof lootEvents[0].id, 'number');
   } finally {
     service.destroy();
   }

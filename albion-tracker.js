@@ -5,6 +5,7 @@ export const EVENTS = {
   LEAVE: 1,
   HEALTH_UPDATE: 6,
   HEALTH_UPDATES: 7,
+  ACTIVE_SPELL_EFFECTS_UPDATE: 11,
   NEW_CHARACTER: 29,
   UPDATE_FAME: 82,
   UPDATE_RESPEC_POINTS: 84,
@@ -13,6 +14,12 @@ export const EVENTS = {
   KILLED_PLAYER: 163,
   DIED: 164,
   KNOCKED_DOWN: 165,
+  INVITATION_PLAYER_TRADE: 175,
+  PLAYER_TRADE_START: 176,
+  PLAYER_TRADE_CANCEL: 177,
+  PLAYER_TRADE_UPDATE: 178,
+  PLAYER_TRADE_FINISHED: 179,
+  PLAYER_TRADE_ACCEPT_CHANGE: 180,
   PARTY_JOINED: 230,
   PARTY_DISBANDED: 231,
   PARTY_PLAYER_JOINED: 232,
@@ -22,7 +29,7 @@ export const EVENTS = {
   MIGHT_AND_FAVOR: 496
 };
 
-export const OPS = { JOIN: 2 };
+export const OPS = { JOIN: 2, INVITE_TO_PLAYER_TRADE: 161 };
 
 const ENCOUNTER_GAP_MS = 8000;
 const MAX_LOOT_ROWS = 5000;
@@ -33,6 +40,9 @@ const MAX_CACHED_NAMES = 3000;
 const MAX_CACHED_GUIDS = 3000;
 const MAX_LOOT_BODIES = 600;
 const MAX_DPS_ROWS = 60;
+const MAX_BUFFS = 24;
+const MAX_PENDING_BUFFS = 8;
+const MAX_TRADE_SESSIONS = 32;
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
@@ -81,6 +91,61 @@ function listOfNames(value) {
   return [];
 }
 
+function parseSpellRegs(reg) {
+  if (typeof reg !== 'string' || !reg.length || reg.length % 2) return [];
+  const out = [];
+  for (let i = 0; i < reg.length; i += 2) {
+    const value = Number.parseInt(reg.slice(i, i + 2), 16);
+    if (!Number.isFinite(value)) return [];
+    out.push(value);
+  }
+  return out;
+}
+
+const listAt = (list, index) => list && typeof list.length === 'number' ? list[index] : undefined;
+
+function tradeKey(value) {
+  const key = idKey(value);
+  return /^\d{1,20}$/.test(key) && !/^0+$/.test(key) ? key : '';
+}
+
+function tradeIntList(params, key) {
+  const value = params ? params[key] : undefined;
+  if (value == null || typeof value === 'string') return [];
+  if (Array.isArray(value)) return value.map(item => num(item, 0));
+  if (ArrayBuffer.isView(value) && typeof value.length === 'number') {
+    return Array.from(value, item => num(item, 0));
+  }
+  return [];
+}
+
+function tradeSilver(value) {
+  const amount = fixPoint(value);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
+function buildTradeItems(indexes, quantities, itemIndex) {
+  const count = Math.max(indexes.length, quantities.length);
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const index = Math.trunc(num(indexes[i], 0));
+    if (!(index > 0)) continue;
+    const quantity = Math.trunc(num(quantities[i], 0));
+    items.push({
+      itemIndex: index,
+      itemId: itemIndex && itemIndex[String(index)] ? String(itemIndex[String(index)]) : '',
+      quantity: quantity > 0 ? quantity : 1
+    });
+  }
+  return items;
+}
+
+function readBit(bytes, position) {
+  const value = Number(listAt(bytes, position >> 3));
+  if (!Number.isFinite(value)) return 0;
+  return (value >> (position & 7)) & 1;
+}
+
 export function guidHex(value) {
   if (!value) return '';
   if (typeof value === 'string') {
@@ -115,10 +180,14 @@ function guidList(value) {
 }
 
 export class AlbionTracker {
-  constructor({ itemIndex = {}, now = Date.now } = {}) {
+  constructor({ itemIndex = {}, now = Date.now, spellEffects = null } = {}) {
     this.itemIndex = itemIndex;
     this.now = now;
     this.seq = 0;
+    this.spellRegs = parseSpellRegs(spellEffects && spellEffects.reg);
+    this.spellBuffs = spellEffects && spellEffects.buffs && typeof spellEffects.buffs === 'object' ? spellEffects.buffs : {};
+    this.activeBuffs = new Map();
+    this.pendingBuffs = new Map();
     this.entities = new Map();
     this.guidNames = new Map();
     this.lootBodies = new Map();
@@ -133,6 +202,8 @@ export class AlbionTracker {
     this.loadingNames = false;
     this.namesDirty = false;
     this.onNamesChanged = null;
+    this.tradeSessions = new Map();
+    this.onTrade = null;
   }
 
   reset(scope = 'all') {
@@ -146,12 +217,18 @@ export class AlbionTracker {
     if (scope === 'stats' || scope === 'all') {
       this.stats = emptyStats();
     }
+    if (scope === 'all') {
+      this.activeBuffs.clear();
+      this.tradeSessions.clear();
+    }
   }
 
   handleClusterChange() {
     this.meter = null;
     this.entities.clear();
     this.lootBodies.clear();
+    this.activeBuffs.clear();
+    this.tradeSessions.clear();
   }
 
   markNamesChanged() {
@@ -264,7 +341,12 @@ export class AlbionTracker {
     }
     if (objectId !== undefined) {
       const key = idKey(objectId);
+      const changedId = key !== this.local.objectId;
       this.local.objectId = key;
+      if (changedId) {
+        this.activeBuffs.clear();
+        this.applyPendingBuffs();
+      }
       const existing = key ? this.entities.get(key) : null;
       if (existing) {
         if (existing.guid) this.local.guid = existing.guid;
@@ -297,8 +379,13 @@ export class AlbionTracker {
   bindLocal(entity, fromGuid = false) {
     if (!entity) return;
     if (!fromGuid && this.local.objectId && this.local.objectId !== entity.id) return;
+    const previousId = this.local.objectId;
     const changed = this.local.objectId !== entity.id || (!!entity.guid && this.local.guid !== entity.guid);
     this.local.objectId = entity.id;
+    if (previousId !== entity.id) {
+      this.activeBuffs.clear();
+      this.applyPendingBuffs();
+    }
     if (entity.guid) this.local.guid = entity.guid;
     if (!this.local.guild && entity.guild) this.local.guild = entity.guild;
     if (!this.local.alliance && entity.alliance) this.local.alliance = entity.alliance;
@@ -377,7 +464,11 @@ export class AlbionTracker {
     else if (message.kind === 'response') this.handleResponse(message.code, message.returnCode, message.params || {}, ts);
   }
 
-  handleResponse(code, returnCode, params) {
+  handleResponse(code, returnCode, params, ts = this.now()) {
+    if (code === OPS.INVITE_TO_PLAYER_TRADE) {
+      if (returnCode === 0 || returnCode === undefined) this.handleTradeInvitation(params, ts);
+      return;
+    }
     if (code !== OPS.JOIN || (returnCode !== 0 && returnCode !== undefined)) return;
     const guid = guidHex(params[1]);
     const name = typeof params[2] === 'string' ? params[2].trim() : '';
@@ -395,6 +486,7 @@ export class AlbionTracker {
       });
     }
     this.refreshLocalEntity();
+    if (objectId) this.applyPendingBuffs();
   }
 
   handleEvent(code, params, ts) {
@@ -502,6 +594,27 @@ export class AlbionTracker {
       }
       case EVENTS.HEALTH_UPDATES: {
         this.handleHealthUpdates(params, ts);
+        break;
+      }
+      case EVENTS.ACTIVE_SPELL_EFFECTS_UPDATE: {
+        this.handleActiveSpellEffects(params, ts);
+        break;
+      }
+      case EVENTS.INVITATION_PLAYER_TRADE: {
+        this.handleTradeInvitation(params, ts);
+        break;
+      }
+      case EVENTS.PLAYER_TRADE_CANCEL: {
+        const tradeId = tradeKey(params[0]);
+        if (tradeId) this.tradeSessions.delete(tradeId);
+        break;
+      }
+      case EVENTS.PLAYER_TRADE_UPDATE: {
+        this.handleTradeUpdate(params, ts);
+        break;
+      }
+      case EVENTS.PLAYER_TRADE_FINISHED: {
+        this.handleTradeFinished(params, ts);
         break;
       }
       case EVENTS.UPDATE_FAME: {
@@ -666,6 +779,23 @@ export class AlbionTracker {
     total.count++;
     if (!total.itemId && itemId) total.itemId = itemId;
     this.lootTotals.items.set(key, total);
+  }
+
+  lootSince(afterId = 0, { ownOnly = true, ownName = this.local.name, limit = 20 } = {}) {
+    const after = Number(afterId);
+    const since = Number.isFinite(after) ? after : 0;
+    const own = typeof ownName === 'string' ? cleanName(ownName) : '';
+    const cap = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20;
+    const rows = [];
+    for (let i = this.loot.length - 1; i >= 0; i--) {
+      const row = this.loot[i];
+      if (row.id <= since) break;
+      if (ownOnly && own && !sameName(row.looter, own)) continue;
+      rows.push(row);
+      if (rows.length >= cap) break;
+    }
+    rows.reverse();
+    return rows.map(row => ({ ...row }));
   }
 
   // OtherGrabbedLoot carries the looter's character ObjectId only for direct loot events
@@ -889,6 +1019,195 @@ export class AlbionTracker {
     this.stats.lastAt = ts;
   }
 
+  tradeSession(tradeId, ts) {
+    let session = this.tradeSessions.get(tradeId);
+    if (!session) {
+      if (this.tradeSessions.size >= MAX_TRADE_SESSIONS) {
+        this.tradeSessions.delete(this.tradeSessions.keys().next().value);
+      }
+      session = {
+        tradeId,
+        partner: { objectId: '', name: '', guild: '' },
+        startedAt: ts,
+        updatedAt: ts,
+        revision: null,
+        hasUpdate: false,
+        localSilver: 0,
+        partnerSilver: 0,
+        localItems: [],
+        partnerItems: []
+      };
+      this.tradeSessions.set(tradeId, session);
+    }
+    return session;
+  }
+
+  handleTradeInvitation(params, ts) {
+    const tradeId = tradeKey(params[6]);
+    if (!tradeId) return;
+    const session = this.tradeSession(tradeId, ts);
+    const partnerId = tradeKey(params[0]);
+    if (partnerId) session.partner.objectId = partnerId;
+    const name = cleanName(params[1]);
+    if (name) session.partner.name = name;
+    const guild = cleanName(params[2]);
+    if (guild) session.partner.guild = guild;
+    if (!session.hasUpdate && ts < session.startedAt) session.startedAt = ts;
+  }
+
+  handleTradeUpdate(params, ts) {
+    const tradeId = tradeKey(params[0]);
+    if (!tradeId) return;
+    const session = this.tradeSession(tradeId, ts);
+    const revision = Math.trunc(num(params[1], 0));
+    if (session.revision !== null && revision < session.revision) return;
+    session.revision = revision;
+    session.hasUpdate = true;
+    session.updatedAt = ts;
+    session.localSilver = tradeSilver(params[2]);
+    session.partnerSilver = tradeSilver(params[4]);
+    session.localItems = buildTradeItems(tradeIntList(params, 8), tradeIntList(params, 15), this.itemIndex);
+    session.partnerItems = buildTradeItems(tradeIntList(params, 18), tradeIntList(params, 25), this.itemIndex);
+  }
+
+  resolveTradePartner(session) {
+    const partner = {
+      objectId: session.partner.objectId || '',
+      name: session.partner.name || '',
+      guild: session.partner.guild || ''
+    };
+    if (partner.objectId && partner.objectId === this.local.objectId) partner.name = '';
+    const entity = partner.objectId ? this.entities.get(partner.objectId) : null;
+    if (!partner.name && entity?.name) partner.name = entity.name;
+    if (!partner.guild && entity?.guild) partner.guild = entity.guild;
+    if (sameName(partner.name, this.local.name) || sameName(partner.name, this.local.autoName) || sameName(partner.name, this.local.manualName)) {
+      partner.name = '';
+    }
+    return partner;
+  }
+
+  handleTradeFinished(params, ts) {
+    const tradeId = tradeKey(params[0]);
+    if (!tradeId) return;
+    const session = this.tradeSessions.get(tradeId);
+    if (!session) return;
+    this.tradeSessions.delete(tradeId);
+    if (!session.hasUpdate) return;
+    const outgoingItems = session.localItems.map(item => ({ ...item }));
+    const incomingItems = session.partnerItems.map(item => ({ ...item }));
+    if (!outgoingItems.length && !incomingItems.length && !session.localSilver && !session.partnerSilver) return;
+    const trade = {
+      tradeId,
+      ts,
+      startedAt: session.startedAt || ts,
+      partner: this.resolveTradePartner(session),
+      outgoing: { silver: session.localSilver, items: outgoingItems },
+      incoming: { silver: session.partnerSilver, items: incomingItems }
+    };
+    if (typeof this.onTrade === 'function') {
+      try { this.onTrade(trade); } catch {}
+    }
+  }
+
+  handleActiveSpellEffects(params, ts) {
+    const unit = idKey(params?.[0]);
+    if (!unit || unit === '0') return;
+    if (!this.local.objectId) {
+      if (this.pendingBuffs.size >= MAX_PENDING_BUFFS) {
+        this.pendingBuffs.delete(this.pendingBuffs.keys().next().value);
+      }
+      this.pendingBuffs.set(unit, { params, ts });
+      return;
+    }
+    if (unit !== this.local.objectId) return;
+    this.applyActiveSpellEffects(unit, params, ts);
+  }
+
+  applyPendingBuffs() {
+    const unit = this.local.objectId;
+    if (!unit) return;
+    const pending = this.pendingBuffs.get(unit);
+    if (!pending) return;
+    this.pendingBuffs.delete(unit);
+    this.applyActiveSpellEffects(unit, pending.params, pending.ts);
+  }
+
+  applyActiveSpellEffects(unit, params, rawTs) {
+    const ts = num(rawTs, this.now());
+    const ids = params?.[1];
+    const count = ids && typeof ids.length === 'number' ? ids.length : 0;
+    if (!count) {
+      this.activeBuffs.clear();
+      return;
+    }
+    if (!this.spellRegs.length) return;
+    const bits = params[7];
+    if (bits == null || typeof bits.length !== 'number') return;
+    const durations = params[8];
+    const stacks = params[5];
+    const starts = params[4];
+    const casterBits = params[9];
+    const casters = params[10];
+    const next = new Map();
+    let bitPos = 0;
+    let durationIndex = 0;
+    let casterIndex = 0;
+    for (let i = 0; i < count; i++) {
+      const spellId = Math.trunc(num(listAt(ids, i), -1));
+      if (spellId < 0 || spellId >= this.spellRegs.length) return;
+      const slots = this.spellRegs[spellId];
+      let durationMs = 0;
+      for (let slot = 0; slot < slots; slot++) {
+        const value = readBit(bits, bitPos) | (readBit(bits, bitPos + 1) << 1) | (readBit(bits, bitPos + 2) << 2);
+        bitPos += 3;
+        if (value & 2) {
+          const duration = Math.max(0, Math.trunc(num(listAt(durations, durationIndex), 0)));
+          durationIndex++;
+          if ((value & 1) && duration > durationMs) durationMs = duration;
+        }
+      }
+      let casterKey = unit;
+      if (readBit(casterBits, i)) {
+        casterKey = idKey(listAt(casters, casterIndex)) || '0';
+        casterIndex++;
+      }
+      const name = this.spellBuffs[String(spellId)];
+      if (!name || !(durationMs > 0)) continue;
+      const startKey = idKey(listAt(starts, i));
+      const key = spellId + '|' + startKey + '|' + casterKey;
+      const existing = this.activeBuffs.get(key);
+      const startedAt = existing && existing.endsAt > ts ? existing.startedAt : ts;
+      const endsAt = startedAt + durationMs;
+      if (!(endsAt > ts)) continue;
+      const stackCount = Math.max(1, Math.trunc(num(listAt(stacks, i), 1)) || 1);
+      next.set(key, { id: spellId, name, stacks: stackCount, durationMs, startedAt, endsAt });
+    }
+    this.activeBuffs = next;
+  }
+
+  buffs(now = this.now()) {
+    const bySpell = new Map();
+    for (const buff of this.activeBuffs.values()) {
+      if (!(buff.endsAt > now)) continue;
+      const current = bySpell.get(buff.id);
+      if (!current || buff.endsAt > current.endsAt || (buff.endsAt === current.endsAt && buff.stacks > current.stacks)) {
+        bySpell.set(buff.id, buff);
+      }
+    }
+    return [...bySpell.values()]
+      .sort((a, b) => a.endsAt - b.endsAt || a.id - b.id)
+      .slice(0, MAX_BUFFS)
+      .map(buff => ({
+        id: buff.id,
+        name: buff.name,
+        stacks: buff.stacks,
+        durationMs: buff.durationMs,
+        remainingMs: Math.max(0, buff.endsAt - now),
+        endsAt: buff.endsAt,
+        startedAt: buff.startedAt
+      }));
+  }
+
   snapshot({ now = this.now() } = {}) {
     const lootItems = [...this.lootTotals.items.values()]
       .sort((a, b) => b.quantity - a.quantity)
@@ -911,6 +1230,7 @@ export class AlbionTracker {
       },
       party: [...this.partyMemberNames()],
       partyKnown: this.partyKnown(),
+      buffs: this.buffs(now),
       stats: {
         pveFame: roundStat(this.stats.pveFame),
         fameCredits: roundStat(this.stats.fameCredits),

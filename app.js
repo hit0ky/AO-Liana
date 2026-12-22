@@ -7,6 +7,8 @@ import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, av
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
 import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
+import { tradeHistoryBody } from './trade-view.js';
+import { killDetailHtml } from './kill-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -43,10 +45,14 @@ const icons = {
   spark:'<path d="M11 2c.8 4.7 3.3 7.2 8 8-4.7.8-7.2 3.3-8 8-.8-4.7-3.3-7.2-8-8 4.7-.8 7.2-3.3 8-8z M19 15c.4 2 1 2.6 3 3-2 .4-2.6 1-3 3-.4-2-1-2.6-3-3 2-.4 2.6-1 3-3z"/>',
   might:'<path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M12 8l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z"/>',
   favor:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
+  buffs:'<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.4 1.8 M9 3h6"/>',
   heart:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
   overlay:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18 M14 13h4v4h-4z"/>',
+  trade:'<path d="M4 8h14l-3-3 M20 16H6l3 3"/>',
+  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
   stealth:'<path d="M3 3l18 18 M10.6 5.2A9.6 9.6 0 0 1 12 5c5 0 9 4 9 7 0 1.2-.5 2.4-1.3 3.5 M6.4 7.4C4.3 8.8 3 10.7 3 12c0 3 4 7 9 7 1.5 0 2.9-.4 4.1-1 M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   move:'<path d="M12 3v18 M3 12h18 M12 3 9 6 M12 3l3 3 M12 21l-3-3 M12 21l3-3 M3 12l3-3 M3 12l3 3 M21 12l-3-3 M21 12l-3 3"/>',
+  resize:'<path d="M4 20h16 M4 20V4 M8 16l8-8 M12 16h4v-4"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
   collapse:'<path d="m6 15 6-6 6 6"/>',
   expand:'<path d="m6 9 6 6 6-6"/>',
@@ -78,6 +84,7 @@ let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
 let lastAutoPriceKey='',priceRequest=0;
 let eventFilter='all';
+let killDetails=new Map(),killDetailRequests=new Map();
 let valuationPeriod='day';
 try{const p=localStorage.getItem('avalon-valuation-period');if(p==='day'||p==='week')valuationPeriod=p;}catch{}
 let valuationRequest=0;
@@ -86,8 +93,9 @@ let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
 let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,timer:null,polling:false,needsFullRender:false};
-let overlayState={config:null,loading:false,error:'',move:false};
-const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['portal','portal','Портал']];
+let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
+let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0};
+const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
@@ -108,7 +116,7 @@ async function json(url){const r=await fetch(url);const d=await r.json();if(!r.o
 function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
 function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['overlay','overlay','Оверлей']];
+  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['overlay','overlay','Оверлей']];
   const navView=view==='compare'?'stats':view;
   const current=nav.find(n=>n[0]===navView)[2];
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
@@ -119,7 +127,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.0.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.4.0 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
@@ -351,7 +359,7 @@ function setValuationPeriod(period){
   renderStats();
 }
 function rememberHistory(s){
-  const key='avalon-kill-history:'+region+':'+s.profile.Id;
+  const key='avalon-kill-history:'+(s.region||region)+':'+s.profile.Id;
   let previous={};
   try{previous=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
   const history=mergeHistory(previous,s.kills||[],s.deaths||[]);
@@ -359,7 +367,7 @@ function rememberHistory(s){
   s.history=history;
 }
 async function loadValuation(s){
-  const request=++valuationRequest,server=region;
+  const request=++valuationRequest,server=s.region||region;
   const events=valuationEvents(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[]);
   s.valuation={loading:true};
   const ids=[...new Set(events.flatMap(e=>e.items.map(i=>i.id)))],marketRows=[];
@@ -395,6 +403,50 @@ function qualityName(quality){
   const names={1:'Обычное',2:'Хорошее',3:'Выдающееся',4:'Отличное',5:'Шедевр'};
   return names[Number(quality)]||'';
 }
+const killKey=(server,eventId)=>server+':'+String(eventId);
+const killHelpers=()=>({I,itemImage,itemLabel,tierLabel,qualityLabel:qualityName});
+function killStateFor(server,eventId){return killDetails.get(killKey(server,eventId))||{status:'idle'};}
+function refreshKillDetailCards(server,eventId){
+  const state=killStateFor(server,eventId);
+  document.querySelectorAll('.event-card[data-kill-event]').forEach(card=>{
+    if(card.dataset.killRegion!==server||String(card.dataset.killEvent)!==String(eventId))return;
+    const box=card.querySelector('[data-kill-detail]');if(!box)return;
+    box.innerHTML=killDetailHtml(state,language,killHelpers());
+    localize(box,language);
+  });
+}
+async function loadKillDetails(server,eventId,force=false){
+  if(!server||eventId==null)return;
+  const key=killKey(server,eventId),existing=killDetails.get(key);
+  if(killDetailRequests.has(key))return killDetailRequests.get(key);
+  if(!force){
+    if(existing?.status==='ready'||existing?.status==='loading')return;
+    if(existing?.status==='pending'&&Number(existing.retryAt)>Date.now())return;
+    if(existing?.status==='error'&&Date.now()-Number(existing.failedAt||0)<8000)return;
+  }
+  killDetails.set(key,{status:'loading'});
+  refreshKillDetailCards(server,eventId);
+  const task=(async()=>{
+    try{
+      const data=await json('/api/event/'+encodeURIComponent(eventId)+'?region='+encodeURIComponent(server));
+      if(data?.status==='pending'){
+        const minutes=Math.max(1,Math.round(Number(data.retryMinutes)||5));
+        killDetails.set(key,{status:'pending',retryMinutes:minutes,retryAt:Date.now()+minutes*60000,killboardUrl:data.killboardUrl||''});
+      }else if(data?.status==='ready'){
+        killDetails.set(key,{status:'ready',victim:data.victim||{name:'',inventory:[]},killboardUrl:data.killboardUrl||''});
+      }else{
+        killDetails.set(key,{status:'error',failedAt:Date.now()});
+      }
+    }catch(e){
+      killDetails.set(key,{status:'error',failedAt:Date.now(),message:e?.message||''});
+    }finally{
+      killDetailRequests.delete(key);
+      refreshKillDetailCards(server,eventId);
+    }
+  })();
+  killDetailRequests.set(key,task);
+  return task;
+}
 function buildCard(title,player){
   if(!player)return '';
   const items=Object.values(player.Equipment||{}).filter(item=>item&&typeof item.Type==='string');
@@ -410,6 +462,7 @@ function buildCard(title,player){
 }
 function eventPanel(s){
   const entries=recentEventEntries(eventEntries(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[],s.topKills||[],eventFilter));
+  const serverRegion=s.region||region;
   const filters=[['all','Все'],['kills','Убийства'],['deaths','Смерти'],['top','Лучшие убийства']];
   return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('clock')+'История событий</div><span class="muted">За последнюю неделю</span></div><div class="event-filters">'+
     filters.map(([id,label])=>'<button class="btn small '+(id===eventFilter?'primary':'')+'" data-event-filter="'+id+'">'+label+'</button>').join('')+'</div>'+
@@ -417,7 +470,7 @@ function eventPanel(s){
       entries.length?'<div class="event-list">'+entries.map(({e,kind})=>{
         const opponent=kind==='kill'?e.Victim:e.Killer;
         const count=e.numberOfParticipants??e.NumberOfParticipants;
-        return '<details class="event-card"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?I('swords'):I('skull'))+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
+        return '<details class="event-card" data-kill-region="'+esc(serverRegion)+'" data-kill-event="'+esc(e.EventId)+'"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?I('swords'):I('skull'))+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
           '<b>'+esc(opponent?.Name||'—')+'</b><span class="event-fame">'+I('spark')+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
           '<div class="stat-lines">'+(opponent?.GuildName?'<div class="detail-row"><span>Гильдия</span><b>'+esc(opponent.GuildName)+'</b></div>':'')+
           (opponent?.AllianceName?'<div class="detail-row"><span>Альянс</span><b>'+esc(opponent.AllianceName)+'</b></div>':'')+
@@ -426,7 +479,9 @@ function eventPanel(s){
             (s.valuation.events[kind+':'+e.EventId].value?fmt(s.valuation.events[kind+':'+e.EventId].value):'—')+'</b></div>':'')+
           (count!=null?'<div class="detail-row"><span>Участники</span><b>'+fmt(count)+'</b></div>':'')+
           (e.EventId!=null?'<div class="detail-row"><span>ID события</span><b>'+esc(e.EventId)+'</b></div>':'')+
-          buildCard('Билд убийцы',e.Killer)+buildCard('Билд убитого',e.Victim)+'</div></details>';
+          buildCard('Билд убийцы',e.Killer)+buildCard('Билд убитого',e.Victim)+
+          (e.EventId!=null?'<div data-kill-detail>'+killDetailHtml(killStateFor(serverRegion,e.EventId),language,killHelpers())+'</div>':'')+
+          '</div></details>';
       }).join('')+'</div>':'<div class="empty">За последнюю неделю событий нет.</div>')+'</section>';
 }
 async function searchPlayers(q){
@@ -436,9 +491,9 @@ async function searchPlayers(q){
   if(view==='stats')renderStats();
 }
 async function playerProfile(id){
-  const q=statsState.query;eventFilter='all';statsState={query:q,loading:true};renderStats();
-  try{const d=await json('/api/player/'+encodeURIComponent(id)+'?region='+region);statsState={query:q,...d};}
-  catch(e){statsState={query:q,error:e.message};}
+  const q=statsState.query,server=region;eventFilter='all';statsState={query:q,server,loading:true};renderStats();
+  try{const d=await json('/api/player/'+encodeURIComponent(id)+'?region='+server);if(region!==server)return;statsState={query:q,server,...d};}
+  catch(e){if(region!==server)return;statsState={query:q,server,error:e.message};}
   if(view==='stats')renderStats();
   if(statsState.profile){rememberHistory(statsState);loadValuation(statsState);}
 }
@@ -848,7 +903,10 @@ function exportCaptureLoot(){
 async function ensureOverlay(){
   if(overlayState.config||overlayState.loading)return;
   overlayState.loading=true;
-  try{const [cfg,mv]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move')]);overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.error='';}
+  try{
+    const [cfg,mv,le]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move'),json('/api/overlay/loot-edit')]);
+    overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.lootEdit=le?.active===true;overlayState.error='';
+  }
   catch{overlayState.error='Не удалось загрузить настройки оверлея';}
   overlayState.loading=false;
 }
@@ -857,10 +915,20 @@ async function setOverlayMove(active){
     const res=await apiPost('/api/overlay/move',{active});
     overlayState.move=res?.active===true;
     if(view==='overlay')renderOverlay();
-    if(active&&overlayState.move)toast('Перетащите окошко мышью в удобное место');
-    else if(!active&&!overlayState.move)toast('Перемещение оверлея завершено');
+    if(active&&overlayState.move)toast('Перетащите окошко мышью, а за уголок измените размер');
+    else if(!active&&!overlayState.move)toast('Настройка оверлея завершена');
     return overlayState.move;
   }catch{toast('Не удалось изменить режим перемещения');return false;}
+}
+async function setOverlayLootEdit(active){
+  try{
+    const res=await apiPost('/api/overlay/loot-edit',{active});
+    overlayState.lootEdit=res?.active===true;
+    if(view==='overlay')renderOverlay();
+    if(active&&overlayState.lootEdit)toast('Перетащите окошко предметов мышью, а за уголок измените размер');
+    else if(!active&&!overlayState.lootEdit)toast('Настройка оверлея предметов завершена');
+    return overlayState.lootEdit;
+  }catch{toast('Не удалось изменить режим настройки');return false;}
 }
 async function toggleOverlayCollapsed(){
   const c=overlayState.config;if(!c)return false;
@@ -871,49 +939,87 @@ async function toggleOverlayCollapsed(){
     return true;
   }catch{toast('Не удалось сохранить настройки оверлея');return false;}
 }
-async function saveOverlay(patch,silent=false){
+async function saveOverlay(patch,silent=false,noRender=false){
   try{
     overlayState.config=await apiPost('/api/overlay/config',patch);overlayState.error='';
     if(!overlayState.config.enabled)overlayState.move=false;
-    if(view==='overlay')renderOverlay();
+    if(!overlayState.config.loot?.enabled)overlayState.lootEdit=false;
+    if(view==='overlay'&&!noRender)renderOverlay();
     if(!silent)toast(overlayState.config.enabled?'Оверлей включён':'Оверлей выключен');
     return true;
-  }catch{toast('Не удалось сохранить настройки оверлея');return false;}
-}
-function overlayScalePercent(c){const value=Number(c?.scale);return Number.isFinite(value)?Math.max(50,Math.min(200,Math.round(value*100))):100;}
-async function changeOverlayScale(direction){
-  const c=overlayState.config;if(!c)return;
-  const current=overlayScalePercent(c);
-  const next=Math.max(50,Math.min(200,current+direction*5))/100;
-  if(next===current/100)return;
-  if(await saveOverlay({scale:next},true)){
-    const pct=overlayScalePercent(overlayState.config);
-    toast((language==='en'?'Overlay scale: ':'Масштаб оверлея: ')+pct+'%');
-  }
+  }catch{toast('Не удалось сохранить настройки оверлея');if(noRender&&view==='overlay')renderOverlay();return false;}
 }
 function overlayWidgetChecks(selected){
   return overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-widget="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
 }
+function lootOverlayOn(c){return c?.loot?.enabled===true;}
+function lootOverlayCorner(c){const corner=c?.loot?.corner;return ['tr','tl','br','bl'].includes(corner)?corner:'br';}
+function lootOverlayPositioned(c){return typeof c?.loot?.x==='number'&&typeof c?.loot?.y==='number';}
+async function saveOverlayLoot(patch,silent=true,noRender=false){
+  const c=overlayState.config;if(!c)return false;
+  return saveOverlay({loot:{...(c.loot||{}),...patch}},silent,noRender);
+}
+async function toggleOverlayLoot(enabled){
+  if(await saveOverlayLoot({enabled},true))toast(enabled?'Оверлей предметов включён':'Оверлей предметов выключен');
+}
+async function toggleOverlayLootCollapsed(){
+  const c=overlayState.config;if(!c)return false;
+  const next=c.loot?.collapsed!==true;
+  if(await saveOverlayLoot({collapsed:next},true)){toast(next?'Оверлей предметов свёрнут в полоску':'Оверлей предметов развёрнут');return true;}
+  return false;
+}
+async function changeOverlayLootCorner(corner){
+  if(!['tr','tl','br','bl'].includes(corner))return;
+  if(await saveOverlayLoot({corner,x:null,y:null},true))toast('Положение оверлея предметов сохранено');
+}
+async function changeOverlayLootRows(rows){
+  const value=Math.min(5,Math.max(1,Math.round(Number(rows)||5)));
+  if(await saveOverlayLoot({rows:value},true))toast('Количество строк сохранено');
+}
+function overlayOpacityControl(attr,value){
+  const pct=Math.round(Math.min(100,Math.max(20,Number(value)*100||85)));
+  return '<label class="overlay-opacity"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"></label>';
+}
 function renderOverlay(){
   const c=overlayState.config;
-  const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика и портал без альт-таба.');
+  const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика, баффы и портал без альт-таба.');
   if(!c){
     shell(head+(overlayState.error?'<div class="notice">'+esc(overlayState.error)+'</div>':'<div class="empty">Загрузка…</div>'));
     return;
   }
+  const lootOn=lootOverlayOn(c),lootCorner=lootOverlayCorner(c),lootEdit=lootOn&&overlayState.lootEdit,lootPositioned=lootOverlayPositioned(c),lootCollapsed=c?.loot?.collapsed===true;
+  const lootRows=Math.min(5,Math.max(1,Math.round(Number(c?.loot?.rows)||5)));
+  const lootRowsOptions=[1,2,3,4,5].map(n=>'<option value="'+n+'"'+(n===lootRows?' selected':'')+'>'+n+'</option>').join('');
+  const lootCornerOptions=(lootPositioned?[['custom','Своё положение']]:[]).concat([['br','Снизу справа'],['bl','Снизу слева'],['tr','Сверху справа'],['tl','Сверху слева']])
+    .map(([id,label])=>'<option value="'+id+'"'+((lootPositioned?id==='custom':lootCorner===id)?' selected'+(id==='custom'?' disabled':''):'')+'>'+label+'</option>').join('');
   shell(head+'<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Что показывать в окошке</div></div>'+
     '<div class="pad stack" id="overlay-settings">'+
     '<div class="overlay-checks">'+overlayWidgetChecks(c.widgets||[])+'</div>'+
+    '</div></section>'+
+    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('diamond')+'Подбираемые предметы</div></div><div class="pad stack">'+
+    '<p class="muted overlay-loot-note">Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.</p>'+
+    '<label class="field overlay-loot-field"><span>Строк на экране</span><select data-overlay-loot-rows>'+lootRowsOptions+'</select></label>'+
+    '<label class="field overlay-loot-field"><span>Угол экрана</span><select data-overlay-loot-corner>'+lootCornerOptions+'</select></label>'+
     '</div></section></div><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Мини-панель</div></div><div class="pad stack">'+
     (c.enabled
       ?(overlayState.move
-        ?'<div class="notice overlay-move">Перемещение включено: перетащите окошко мышью в удобное место и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
-        :'<div class="notice overlay-on">Оверлей включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Переместить оверлей','move','overlay-move','full'))
+        ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
+        :'<div class="notice overlay-on">Оверлей включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Настроить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
-    '<div class="overlay-scale"><span class="overlay-scale-label">Масштаб оверлея</span><div class="overlay-scale-ctl"><button class="btn overlay-scale-btn" type="button" data-action="overlay-scale-down" title="Уменьшить оверлей" aria-label="Уменьшить оверлей"'+(overlayScalePercent(c)<=50?' disabled':'')+'>−</button><b class="overlay-scale-value">'+overlayScalePercent(c)+'%</b><button class="btn overlay-scale-btn" type="button" data-action="overlay-scale-up" title="Увеличить оверлей" aria-label="Увеличить оверлей"'+(overlayScalePercent(c)>=200?' disabled':'')+'>+</button></div></div>'+
+    overlayOpacityControl('overlay-opacity',c.opacity)+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label></div>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
+    '</div></section>'+
+    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('diamond')+'Оверлей предметов</div></div><div class="pad stack">'+
+    (lootOn
+      ?(lootEdit
+        ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-loot-edit','full')
+        :'<div class="notice overlay-on">Оверлей предметов включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Настроить оверлей','move','overlay-loot-edit','full'))
+      :'<p class="muted">Оверлей предметов выключен.</p>')+
+    overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity)+
+    (lootOn?button(lootCollapsed?'Развернуть оверлей':'Свернуть в полоску',lootCollapsed?'expand':'collapse','overlay-loot-collapse','full'):'')+
+    button(lootOn?'Выключить оверлей':'Включить оверлей',lootOn?'close':'play','overlay-loot-toggle',lootOn?'danger full':'primary full')+
     '</div></section></div></div>');
 }
 function overlaySetupModal(){
@@ -926,12 +1032,49 @@ function overlaySetupModal(){
     '<p class="muted">Зону портала оверлей определяет сам — просто наведите курсор на портал в игре.</p>'+
     actions('Показать окошко'),'overlay-setup');
 }
+function tradeHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
+function renderTrades(){
+  if(tradesState.data){shell(tradeHistoryBody(tradesState.data,language,tradeHelpers()));return;}
+  const body=heading('trades','История трейдов','')+(tradesState.error?'<div class="notice">'+esc(translate(tradesState.error,language))+'</div>':'<div class="empty">Загрузка…</div>');
+  shell(body);
+}
+async function refreshTrades(){
+  if(tradesState.polling||tradesState.busy)return;
+  const seq=++tradesState.seq;
+  tradesState.polling=true;
+  try{
+    const next=await json('/api/trades');
+    if(seq!==tradesState.seq)return;
+    const raw=JSON.stringify(next);
+    const changed=raw!==tradesState.raw;
+    tradesState.data=next;tradesState.raw=raw;tradesState.error='';
+    if(view==='trades'&&changed&&canRefreshView())renderTrades();
+  }catch(e){
+    if(seq!==tradesState.seq)return;
+    tradesState.error=e.message||'Не удалось загрузить историю трейдов';
+    if(view==='trades'&&!tradesState.data&&canRefreshView())renderTrades();
+  }finally{tradesState.polling=false;}
+}
+function startTradesPolling(){if(tradesState.timer)return;tradesState.timer=setInterval(()=>{if(view==='trades')void refreshTrades();},2000);}
+async function toggleTradeFavorite(id,favorite){
+  if(tradesState.busy||!id)return;
+  const seq=++tradesState.seq;
+  tradesState.busy=true;
+  try{
+    const data=await apiPost('/api/trades/favorite',{id,favorite});
+    if(seq!==tradesState.seq)return;
+    tradesState.data=data;tradesState.raw=JSON.stringify(data);tradesState.error='';
+    if(view==='trades')renderTrades();
+    toast(favorite?'Трейд добавлен в избранное':'Трейд убран из избранного');
+  }catch{if(seq===tradesState.seq)toast('Не удалось изменить избранное');}
+  finally{tradesState.busy=false;}
+}
 function updateSplit(){const el=$('#split-result');if(el)el.innerHTML=splitResult(splitState,language,splitLimit);}
 function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='overlay')renderOverlay();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='overlay')renderOverlay();else renderCraft();}
 function go(action){
   if(action==='close'){closeModal();return;}
   if(action==='capture-start'){void captureStart();return;}
@@ -946,9 +1089,10 @@ function go(action){
     void saveOverlay({enabled:true});return;
   }
   if(action==='overlay-move'){void setOverlayMove(!overlayState.move);return;}
+  if(action==='overlay-loot-edit'){void setOverlayLootEdit(!overlayState.lootEdit);return;}
+  if(action==='overlay-loot-toggle'){const c=overlayState.config;if(!c)return;void toggleOverlayLoot(!lootOverlayOn(c));return;}
+  if(action==='overlay-loot-collapse'){void toggleOverlayLootCollapsed();return;}
   if(action==='overlay-collapse'){void toggleOverlayCollapsed();return;}
-  if(action==='overlay-scale-down'){void changeOverlayScale(-1);return;}
-  if(action==='overlay-scale-up'){void changeOverlayScale(1);return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
@@ -1040,24 +1184,38 @@ function go(action){
 }
 let pendingImport=null;
 let pendingCraftDelete='';
+document.addEventListener('toggle',e=>{
+  const card=e.target;
+  if(card?.matches?.('.event-card[open]')&&card.dataset.killEvent){
+    void loadKillDetails(card.dataset.killRegion,card.dataset.killEvent,false);
+  }
+},true);
 document.addEventListener('click',e=>{
   const closePreview=e.target.closest('[data-close-preview]');
   if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
+  const killRetry=e.target.closest('[data-kill-retry]');
+  if(killRetry){const card=killRetry.closest('.event-card');if(card?.dataset.killEvent)void loadKillDetails(card.dataset.killRegion,card.dataset.killEvent,true);return;}
   const filter=e.target.closest('[data-event-filter]');if(filter){eventFilter=filter.dataset.eventFilter;renderStats();return;}
   const period=e.target.closest('[data-valuation-period]');if(period){setValuationPeriod(period.dataset.valuationPeriod);return;}
   const zone=e.target.closest('[data-select-zone]');if(zone){selected=zone.dataset.selectZone;renderMap();return;}
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
+  const fav=e.target.closest('[data-trade-favorite]');if(fav){void toggleTradeFavorite(fav.dataset.tradeFavorite,fav.dataset.favorite!=='true');return;}
   const nav=e.target.closest('[data-view]');if(nav){
     const leavingOverlay=view==='overlay'&&nav.dataset.view!=='overlay';
     if(leavingOverlay&&overlayState.move){overlayState.move=false;apiPost('/api/overlay/move',{active:false}).catch(()=>{});}
+    if(leavingOverlay&&overlayState.lootEdit){overlayState.lootEdit=false;apiPost('/api/overlay/loot-edit',{active:false}).catch(()=>{});}
     if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';
     view=nav.dataset.view;closeModal();render();
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
+    if(view==='trades'){startTradesPolling();void refreshTrades();}
     if(view==='overlay'){
       if(overlayState.config)renderOverlay();else void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
-      json('/api/overlay/move').then(mv=>{const active=mv?.active===true;if(view==='overlay'&&overlayState.config&&active!==overlayState.move){overlayState.move=active;renderOverlay();}}).catch(()=>{});
+      Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit')]).then(([mv,le])=>{
+        const active=mv?.active===true,lootActive=le?.active===true;
+        if(view==='overlay'&&overlayState.config&&(active!==overlayState.move||lootActive!==overlayState.lootEdit)){overlayState.move=active;overlayState.lootEdit=lootActive;renderOverlay();}
+      }).catch(()=>{});
     }
     return;
   }
@@ -1081,6 +1239,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.dataset.overlayOpacity!==undefined||t.dataset.overlayLootOpacity!==undefined){const out=t.closest('.overlay-opacity')?.querySelector('.overlay-opacity-head b');if(out)out.textContent=t.value+'%';return;}
   if(t.dataset.split){
     splitState[t.dataset.split]=t.value;splitLimit=200;persistSplit();updateSplit();return;
   }
@@ -1094,6 +1253,10 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}
+  if(t.dataset.overlayLootOpacity!==undefined){void saveOverlayLoot({opacity:Number(t.value)/100},true,true);return;}
+  if(t.dataset.overlayLootRows!==undefined){void changeOverlayLootRows(Number(t.value));return;}
+  if(t.dataset.overlayLootCorner!==undefined){void changeOverlayLootCorner(t.value);return;}
   if(t.dataset.overlayStealth!==undefined){
     const c=overlayState.config;if(!c)return;
     void saveOverlay({hidden:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Скрытие включено':'Скрытие выключено');});
@@ -1292,13 +1455,16 @@ init();
 setInterval(()=>void pollSync(),30000);
 setInterval(()=>{
   if(view!=='overlay'||!overlayState.config)return;
-  Promise.all([json('/api/overlay/move'),json('/api/overlay/config')]).then(([mv,cfg])=>{
+  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{
     if(view!=='overlay'||!overlayState.config)return;
     const active=mv?.active===true;
+    const lootActive=le?.active===true;
     const shape=x=>JSON.stringify({...x,x:0,y:0});
-    const changed=(cfg.enabled?active:false)!==overlayState.move||shape(cfg)!==shape(overlayState.config);
+    const nextMove=cfg.enabled?active:false,nextLootEdit=cfg.loot?.enabled?lootActive:false;
+    const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config);
     overlayState.config=cfg;
-    overlayState.move=cfg.enabled?active:false;
+    overlayState.move=nextMove;
+    overlayState.lootEdit=nextLootEdit;
     if(changed)renderOverlay();
   }).catch(()=>{});
 },1000);

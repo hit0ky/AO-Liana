@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, overlayBody } from './overlay-view.js';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, DEFAULT_LOOT_OVERLAY, formatBuffTime, overlayBody } from './overlay-view.js';
 
 const zone = {
   name: 'Test Zone <b>',
@@ -11,7 +11,8 @@ const zone = {
 
 test('overlay defaults cover expected widgets and position', () => {
   assert.deepEqual(OVERLAY_CORNERS, ['tr', 'tl', 'br', 'bl']);
-  assert.deepEqual(OVERLAY_WIDGETS, ['pveFame', 'fameCredits', 'might', 'favor', 'portal']);
+  assert.deepEqual(OVERLAY_WIDGETS, ['pveFame', 'fameCredits', 'might', 'favor', 'buffs', 'portal']);
+  assert.deepEqual(DEFAULT_OVERLAY.widgets, ['pveFame', 'fameCredits', 'might', 'favor', 'portal']);
   assert.equal(DEFAULT_OVERLAY.enabled, false);
   assert.equal(DEFAULT_OVERLAY.configured, false);
   assert.equal(DEFAULT_OVERLAY.collapsed, false);
@@ -19,7 +20,14 @@ test('overlay defaults cover expected widgets and position', () => {
   assert.equal(DEFAULT_OVERLAY.corner, 'tr');
   assert.equal(DEFAULT_OVERLAY.x, null);
   assert.equal(DEFAULT_OVERLAY.y, null);
-  assert.equal(DEFAULT_OVERLAY.scale, 1);
+  assert.equal(DEFAULT_OVERLAY.opacity, 0.85);
+  assert.equal(DEFAULT_OVERLAY.scaleX, 1);
+  assert.equal(DEFAULT_OVERLAY.scaleY, 1);
+  assert.equal('scale' in DEFAULT_OVERLAY, false);
+  const expectedLoot = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 };
+  assert.deepEqual(DEFAULT_LOOT_OVERLAY, expectedLoot);
+  assert.deepEqual(DEFAULT_OVERLAY.loot, expectedLoot);
+  assert.notEqual(DEFAULT_OVERLAY.loot, DEFAULT_LOOT_OVERLAY);
   assert.equal('zone' in DEFAULT_OVERLAY, false);
 });
 
@@ -110,4 +118,55 @@ test('overlay translates to English', () => {
   assert.match(html, /Green/);
   const waiting = overlayBody({}, { widgets: ['portal'] }, null, 'en');
   assert.match(waiting, /Hover the cursor over a portal in the game/);
+});
+
+test('buff timer formats remaining time compactly', () => {
+  assert.equal(formatBuffTime(0), '0:00');
+  assert.equal(formatBuffTime(-50), '0:00');
+  assert.equal(formatBuffTime(1000), '0:01');
+  assert.equal(formatBuffTime(59999), '1:00');
+  assert.equal(formatBuffTime(90000), '1:30');
+  assert.equal(formatBuffTime(3600000), '1:00:00');
+  assert.equal(formatBuffTime(3661001), '1:01:02');
+});
+
+test('overlay renders active buffs with icons, stacks, timer and warning state', () => {
+  const state = {
+    status: 'running',
+    buffs: [
+      { id: 4092, name: 'SPRINT', stacks: 1, durationMs: 60000, remainingMs: 45000, endsAt: 500000 },
+      { id: 4222, name: 'FOOD_HEALTH_REG_P1', stacks: 3, durationMs: 1800000, remainingMs: 8000, endsAt: 800000 },
+      { id: 7, name: 'EXPIRED', stacks: 1, durationMs: 5000, remainingMs: 0, endsAt: 1000 }
+    ]
+  };
+  const html = overlayBody(state, { ...DEFAULT_OVERLAY, widgets: ['buffs'] }, null, 'ru');
+  assert.match(html, /Баффы/);
+  assert.match(html, /class="ov-buffs"/);
+  assert.match(html, /src="\/spell-image\/SPRINT"/);
+  assert.match(html, /<i>S<\/i>/);
+  assert.match(html, /data-buff-id="4092"/);
+  assert.match(html, /data-buff-ends="500000"/);
+  assert.match(html, /data-buff-dur="60000"/);
+  assert.match(html, /0:45/);
+  assert.match(html, /src="\/spell-image\/FOOD_HEALTH_REG_P1"/);
+  assert.match(html, /×3/);
+  assert.match(html, /class="ov-buff warn"[^>]*data-buff-id="4222"/);
+  assert.match(html, /0:08/);
+  assert.match(html, /class="ov-buff expired"[^>]*data-buff-id="7"/);
+  assert.equal(html.includes('Нет активных баффов'), false);
+});
+
+test('overlay shows buff empty state, translates and escapes names', () => {
+  const empty = overlayBody({ status: 'running', buffs: [] }, { widgets: ['buffs'] }, null, 'ru');
+  assert.match(empty, /Баффы/);
+  assert.match(empty, /Нет активных баффов/);
+  const english = overlayBody({ status: 'running', buffs: [] }, { widgets: ['buffs'] }, null, 'en');
+  assert.match(english, /Buffs/);
+  assert.match(english, /No active buffs/);
+  const escaped = overlayBody({ buffs: [{ id: '1"><x>', name: 'BAD"><img src=x>', stacks: 2, durationMs: 20000, remainingMs: 20000 }] }, { widgets: ['buffs'] }, null, 'en');
+  assert.match(escaped, /data-buff-id="1&quot;&gt;&lt;x&gt;"/);
+  assert.match(escaped, /BAD%22%3E%3Cimg%20src%3Dx%3E/);
+  assert.equal(escaped.includes('<img src=x>'), false);
+  const noWidget = overlayBody({ buffs: [{ id: 1, name: 'SPRINT', durationMs: 1000, remainingMs: 1000 }] }, { widgets: ['pveFame'] }, null, 'ru');
+  assert.equal(noWidget.includes('ov-buffs'), false);
 });

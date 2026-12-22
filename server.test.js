@@ -23,10 +23,19 @@ test('local application serves data and validates requests', async () => {
     assert.ok(Object.keys(zones).length > 100);
     const recipes = await (await fetch(address + '/data/recipes.json')).json();
     assert.ok(recipes.some(r => r.uniquename === 'T4_BAG'));
+    const spells = await (await fetch(address + '/data/spells.json')).json();
+    assert.equal(spells.version, 1);
+    assert.equal(spells.buffs['4092'], 'SPRINT');
     assert.equal((await fetch(address + '/assets/T4_BAG.png')).status, 200);
     assert.equal((await fetch(address + '/api/search?q=x')).status, 400);
     assert.equal((await fetch(address + '/api/prices?ids=bad')).status, 400);
     assert.equal((await fetch(address + '/api/search?region=unknown&q=test')).status, 400);
+    assert.equal((await fetch(address + '/api/event/bad')).status, 404);
+    assert.equal((await fetch(address + '/api/event/123?region=unknown')).status, 400);
+    const killView = await fetch(address + '/kill-view.js');
+    assert.equal(killView.status, 200);
+    assert.match(killView.headers.get('content-type'), /text\/javascript/);
+    assert.match(await killView.text(), /export function killDetailHtml/);
     assert.equal((await fetch(address + '/missing')).status, 404);
   } finally { child.kill(); }
 });

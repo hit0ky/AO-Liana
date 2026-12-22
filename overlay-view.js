@@ -1,10 +1,18 @@
 import { translate } from './i18n.js';
 
-export const OVERLAY_WIDGETS = ['pveFame', 'fameCredits', 'might', 'favor', 'portal'];
+export const OVERLAY_WIDGETS = ['pveFame', 'fameCredits', 'might', 'favor', 'buffs', 'portal'];
 export const OVERLAY_CORNERS = ['tr', 'tl', 'br', 'bl'];
 export const OVERLAY_SCALE_MIN = 0.5;
 export const OVERLAY_SCALE_MAX = 2;
-export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null, scale: 1 };
+export const OVERLAY_OPACITY_MIN = 0.2;
+export const OVERLAY_OPACITY_MAX = 1;
+export const OVERLAY_OPACITY_DEFAULT = 0.85;
+export const LOOT_OPACITY_DEFAULT = 0.94;
+export const LOOT_ROWS_MIN = 1;
+export const LOOT_ROWS_MAX = 5;
+export const LOOT_ROWS_DEFAULT = 5;
+export const DEFAULT_LOOT_OVERLAY = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: LOOT_ROWS_DEFAULT, opacity: LOOT_OPACITY_DEFAULT, scaleX: 1, scaleY: 1 };
+export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null, opacity: OVERLAY_OPACITY_DEFAULT, scaleX: 1, scaleY: 1, loot: { ...DEFAULT_LOOT_OVERLAY } };
 
 const icons = {
   sword: '<path d="M21 3 10 14 M21 3l-1 5-7 7-3-3 7-7z M6 13l5 5 M4 20l4-4"/>',
@@ -13,6 +21,7 @@ const icons = {
   favor: '<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
   chest: '<path d="M3 10V7l3-3h12l3 3v3 M3 10h18v10H3z M3 13h18 M10 11h4v5h-4z"/>',
   portal: '<path d="M12 2 21 7v10l-9 5-9-5V7z M12 6l5 3v6l-5 3-5-3V9z M12 9v6"/>',
+  buffs: '<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.4 1.8 M9 3h6"/>',
   collapse: '<path d="m6 15 6-6 6 6"/>',
   expand: '<path d="m6 9 6 6 6-6"/>'
 };
@@ -26,6 +35,33 @@ const typeLabel = (type, t) => String(type || '').split(',').map(part => {
 
 function block(icon, title, content) {
   return '<section class="ov-block"><div class="ov-block-title">' + I(icon) + '<span>' + esc(title) + '</span></div>' + content + '</section>';
+}
+
+export function formatBuffTime(ms) {
+  const total = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours > 0 ? hours + ':' + String(minutes).padStart(2, '0') + ':' + seconds : minutes + ':' + seconds;
+}
+
+function buffTile(buff) {
+  const hasRemaining = buff.remainingMs !== undefined && buff.remainingMs !== null && Number.isFinite(Number(buff.remainingMs));
+  const duration = Math.max(0, Number(buff.durationMs || (hasRemaining ? buff.remainingMs : 0)) || 0);
+  const remaining = Math.max(0, hasRemaining ? Number(buff.remainingMs) : duration);
+  const expired = hasRemaining && remaining <= 0;
+  const warn = !expired && remaining > 0 && remaining <= 10000;
+  const percent = duration > 0 ? Math.max(0, Math.min(100, Math.round(remaining / duration * 100))) : 0;
+  const stacks = Math.max(1, Math.trunc(Number(buff.stacks) || 1));
+  const name = typeof buff.name === 'string' ? buff.name : '';
+  const initial = name.replace(/^[^A-Za-z0-9]+/, '').slice(0, 1).toUpperCase() || '?';
+  const endsAt = Number(buff.endsAt);
+  const ends = Number.isFinite(endsAt) && endsAt > 0 ? Math.round(endsAt) : 0;
+  const image = name ? '<img src="/spell-image/' + encodeURIComponent(name) + '" alt="" decoding="async">' : '';
+  return '<div class="ov-buff' + (warn ? ' warn' : '') + (expired ? ' expired' : '') + '" data-buff-id="' + esc(buff.id) + '" data-buff-ends="' + ends + '" data-buff-dur="' + Math.round(duration) + '">' +
+    '<span class="ov-buff-icon">' + image + '<i>' + esc(initial) + '</i>' + (stacks > 1 ? '<em>×' + stacks + '</em>' : '') + '</span>' +
+    '<span class="ov-buff-time">' + esc(formatBuffTime(remaining)) + '</span>' +
+    '<span class="ov-buff-bar"><i style="width:' + percent + '%"></i></span></div>';
 }
 
 export function overlayBody(state, config, zone, lang = 'ru') {
@@ -51,6 +87,14 @@ export function overlayBody(state, config, zone, lang = 'ru') {
   ].filter(item => widgets.includes(item[0]));
   if (stats.length) {
     html.push('<div class="ov-stats">' + stats.map(item => '<div class="ov-stat">' + I(item[1]) + '<div><b>' + item[3] + '</b><span>' + esc(t(item[2])) + '</span></div></div>').join('') + '</div>');
+  }
+
+  if (widgets.includes('buffs')) {
+    const buffs = Array.isArray(state?.buffs) ? state.buffs.filter(buff => buff && typeof buff.name === 'string' && buff.name) : [];
+    const content = buffs.length
+      ? '<div class="ov-buffs">' + buffs.map(buffTile).join('') + '</div>'
+      : '<div class="ov-muted">' + esc(t('Нет активных баффов')) + '</div>';
+    html.push(block('buffs', t('Баффы'), content));
   }
 
   if (widgets.includes('portal')) {

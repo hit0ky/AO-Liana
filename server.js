@@ -6,12 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
 import { createCaptureService } from './capture-service.js';
 import { createOverlayService } from './overlay-service.js';
+import { createTradeHistory } from './trade-history.js';
+import { createKillDetailService } from './kill-detail.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
 const localDataDir=process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'capture-names.json'));
-const capture=createCaptureService({rootDir:root,namesCachePath});
+const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'trade-history.json'));
+const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
+const capture=createCaptureService({rootDir:root,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
 const overlay=createOverlayService({
   configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
   onSignal: line => console.log('AO-OVERLAY:' + line)
@@ -25,6 +29,11 @@ const regions = {
   west: { game: 'https://gameinfo.albiononline.com/api/gameinfo', market: 'https://west.albion-online-data.com/api/v2' },
   east: { game: 'https://gameinfo-sgp.albiononline.com/api/gameinfo', market: 'https://east.albion-online-data.com/api/v2' }
 };
+const killDetail=createKillDetailService({
+  regions,
+  killboardBase: process.env.AO_LIANA_KILLBOARD_BASE || 'https://killboard-1.com',
+  waitMinutes: 5
+});
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -37,9 +46,13 @@ const files = new Map([
   ['/loot-split.js', ['loot-split.js', 'text/javascript; charset=utf-8']],
   ['/split-view.js', ['split-view.js', 'text/javascript; charset=utf-8']],
   ['/capture-view.js', ['capture-view.js', 'text/javascript; charset=utf-8']],
+  ['/trade-view.js', ['trade-view.js', 'text/javascript; charset=utf-8']],
+  ['/kill-view.js', ['kill-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
+  ['/loot-overlay', ['loot-overlay.html', 'text/html; charset=utf-8']],
+  ['/loot-overlay.js', ['loot-overlay.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/data/zones.json', ['zones.json', 'application/json']],
   ['/data/recipes.json', ['recipes-source.json', 'application/json']],
@@ -47,6 +60,7 @@ const files = new Map([
   ['/data/item-names.json', ['item-names.json', 'application/json']],
   ['/data/dragon.json', ['dragon-data.json', 'application/json']]
   ,['/data/city-bonuses.json', ['city-bonuses.json', 'application/json']]
+  ,['/data/spells.json', ['spell-effects.json', 'application/json']]
 ]);
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -81,8 +95,9 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const isCapture = url.pathname.startsWith('/api/capture/');
     const isOverlay = url.pathname.startsWith('/api/overlay/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay) {
+    const isTrades = url.pathname === '/api/trades' || url.pathname.startsWith('/api/trades/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -90,32 +105,42 @@ const server = http.createServer(async (req, res) => {
           return send(res, 415, { error: 'Нужен application/json' });
         }
       }
-      if (isOverlay) {
-        if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
-        if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, overlay.live());
-        if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
-        let body = {};
-        if (req.method === 'POST') {
-          try { body = await readJsonBody(req); }
-          catch (error) { return send(res, 400, { error: error.message }); }
-        }
-        if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
-          const wasEnabled = overlay.get().enabled;
-          const next = overlay.update(body);
-          if (next.enabled && !wasEnabled) ensureCapture();
-          return send(res, 200, next);
-        }
-        if (req.method === 'POST' && url.pathname === '/api/overlay/detected') return send(res, 200, overlay.setDetected(body.zone));
-        if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
-        return send(res, 404, { error: 'Маршрут не найден' });
-      }
-      if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, capture.state());
-      if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, await capture.adapters());
       let body = {};
       if (req.method === 'POST') {
         try { body = await readJsonBody(req); }
         catch (error) { return send(res, 400, { error: error.message }); }
       }
+      if (isTrades) {
+        if (req.method === 'GET' && url.pathname === '/api/trades') return send(res, 200, tradeHistory.list());
+        if (req.method === 'POST' && url.pathname === '/api/trades/favorite') {
+          const id = typeof body.id === 'string' ? body.id.trim().slice(0, 80) : '';
+          const favorite = typeof body.favorite === 'boolean' ? body.favorite : null;
+          if (!id || favorite === null) return send(res, 400, { error: 'Некорректные параметры' });
+          if (!tradeHistory.setFavorite(id, favorite)) return send(res, 404, { error: 'Трейд не найден' });
+          return send(res, 200, tradeHistory.list());
+        }
+        return send(res, 404, { error: 'Маршрут не найден' });
+      }
+      if (isOverlay) {
+        if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs() });
+        if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.lootEdit());
+        if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
+          const before = overlay.get();
+          const wasEnabled = before.enabled;
+          const wasLootEnabled = before.loot.enabled;
+          const next = overlay.update(body);
+          if ((next.enabled && !wasEnabled) || (next.loot.enabled && !wasLootEnabled)) ensureCapture();
+          return send(res, 200, next);
+        }
+        if (req.method === 'POST' && url.pathname === '/api/overlay/detected') return send(res, 200, overlay.setDetected(body.zone));
+        if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
+        if (req.method === 'POST' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.setLootEdit(body.active));
+        return send(res, 404, { error: 'Маршрут не найден' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, capture.state());
+      if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, await capture.adapters());
       if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, await capture.start(typeof body.adapter === 'string' ? body.adapter : ''));
       if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, capture.stop());
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, capture.reset(typeof body.scope === 'string' ? body.scope : 'all'));
@@ -146,6 +171,10 @@ const server = http.createServer(async (req, res) => {
         ]);
         return send(res, 200, { profile, kills, deaths, topKills });
       }
+      const event = url.pathname.match(/^\/api\/event\/(\d{1,20})$/);
+      if (event) {
+        return send(res, 200, await killDetail.detail(url.searchParams.get('region') || 'eu', event[1]));
+      }
       if (url.pathname === '/api/prices') {
         const ids = (url.searchParams.get('ids') || '').split(',');
         const city = url.searchParams.get('city') || 'Caerleon';
@@ -159,6 +188,14 @@ const server = http.createServer(async (req, res) => {
     const imageId = url.pathname.match(/^\/item-image\/([A-Z0-9_@.-]{2,100})$/);
     if (imageId) {
       const response = await fetch('https://render.albiononline.com/v1/item/' + encodeURIComponent(imageId[1]) + '.png?quality=1', { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
+      const body = Buffer.from(await response.arrayBuffer());
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(body);
+    }
+    const spellName = url.pathname.match(/^\/spell-image\/([A-Za-z0-9_]{2,80})$/);
+    if (spellName) {
+      const response = await fetch('https://render.albiononline.com/v1/spell/' + encodeURIComponent(spellName[1]) + '.png', { signal: AbortSignal.timeout(15000) });
       if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
       const body = Buffer.from(await response.arrayBuffer());
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
@@ -186,6 +223,6 @@ server.listen(port, '127.0.0.1', () => {
   sync.start();
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
-  if (overlay.get().enabled) ensureCapture();
+  if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture();
 });
 server.on('close',()=>{sync.stop();capture.destroy();});

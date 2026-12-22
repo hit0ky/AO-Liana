@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { AlbionTracker, EVENTS, OPS, idKey, guidHex } from './albion-tracker.js';
 
 const ev = (code, params, ts) => ({ kind: 'event', code, params, timestamp: ts });
@@ -588,6 +589,33 @@ test('stats trackers use the real wire event codes', () => {
   assert.equal(snap.stats.lastAt, 300);
 });
 
+test('lootSince returns new loot rows for the local character and keeps ids monotonic', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' } });
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 500, 1: 'Chest', 2: 'Hero', 4: 1841, 5: 1 }, 100));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 500, 1: 'Chest', 2: 'Ally', 4: 4123, 5: 2 }, 200));
+  assert.deepEqual(tracker.lootSince(0).map(r => r.id), [1, 2]);
+  assert.deepEqual(tracker.lootSince(0, { ownName: 'Hero' }).map(r => r.id), [1]);
+  tracker.setIdentity({ name: 'Hero' });
+  assert.deepEqual(tracker.lootSince(0).map(r => r.looter), ['Hero']);
+  assert.deepEqual(tracker.lootSince(0, { ownOnly: false }).map(r => r.id), [1, 2]);
+
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 501, 1: 'Chest', 2: 'HERO', 4: 4123, 5: 3 }, 300));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 501, 1: 'Chest', 2: 'Ally', 4: 1841, 5: 1 }, 400));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 501, 1: 'Chest', 2: 'Hero', 4: 1841, 5: 4 }, 500));
+  const newer = tracker.lootSince(2);
+  assert.deepEqual(newer.map(r => r.id), [3, 5]);
+  assert.equal(newer[0].itemId, 'T5_SWORD');
+  assert.equal(newer[1].quantity, 4);
+  assert.deepEqual(tracker.lootSince(0, { limit: 1 }).map(r => r.id), [5]);
+
+  tracker.reset('loot');
+  assert.deepEqual(tracker.lootSince(0), []);
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 502, 1: 'Chest', 2: 'Hero', 4: 1841, 5: 1 }, 600));
+  const afterReset = tracker.lootSince(0);
+  assert.equal(afterReset.length, 1);
+  assert.equal(afterReset[0].id, 6);
+});
+
 test('stats reset scope clears only player stats unless scope is all', () => {
   const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
@@ -607,4 +635,138 @@ test('stats reset scope clears only player stats unless scope is all', () => {
   snap = tracker.snapshot({ now: 700 });
   assert.equal(snap.stats.pveFame, 0);
   assert.equal(snap.loot.totalEvents, 0);
+});
+
+const spellData = JSON.parse(readFileSync(new URL('./spell-effects.json', import.meta.url), 'utf8'));
+
+function packTriplets(values) {
+  const bytes = Buffer.alloc(Math.ceil(values.length * 3 / 8));
+  let bit = 0;
+  for (const value of values) {
+    for (let k = 0; k < 3; k++) {
+      if ((value >> k) & 1) bytes[bit >> 3] |= 1 << (bit & 7);
+      bit++;
+    }
+  }
+  return bytes;
+}
+
+test('parses ActiveSpellEffectsUpdate triples into visible local buff timers', () => {
+  assert.equal(EVENTS.ACTIVE_SPELL_EFFECTS_UPDATE, 11);
+  assert.equal(packTriplets([3, 3, 3, 3, 3, 3, 3, 1, 3]).toString('hex'), 'dbb62d03');
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 10));
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [1033, 549, 3],
+    2: [], 3: [],
+    4: [1000, 1001, 1002],
+    5: Buffer.from([1, 1, 1]),
+    7: Buffer.from('dbb62d03', 'hex'),
+    8: [60000, 60000, 60000, 60000, 60000, 60000, 60000, 15000],
+    9: Buffer.from([0]),
+    10: []
+  }, 100000));
+
+  let snap = tracker.snapshot({ now: 100000 });
+  assert.deepEqual(snap.buffs, [
+    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 115000, startedAt: 100000 },
+    { id: 1033, name: 'SPAWN_BUFFIMMUNITY', stacks: 1, durationMs: 60000, remainingMs: 60000, endsAt: 160000, startedAt: 100000 }
+  ]);
+  assert.equal(tracker.snapshot({ now: 110000 }).buffs[0].remainingMs, 5000);
+  assert.deepEqual(tracker.snapshot({ now: 160000 }).buffs, []);
+
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [1033, 3],
+    2: [], 3: [],
+    4: [1000, 1002],
+    5: Buffer.from([2, 1]),
+    7: packTriplets([3, 3, 3, 3, 3, 3, 3, 3]),
+    8: [60000, 60000, 60000, 60000, 60000, 60000, 60000, 15000],
+    9: Buffer.from([0])
+  }, 130000));
+  snap = tracker.snapshot({ now: 130000 });
+  assert.deepEqual(snap.buffs, [
+    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 145000, startedAt: 130000 },
+    { id: 1033, name: 'SPAWN_BUFFIMMUNITY', stacks: 2, durationMs: 60000, remainingMs: 30000, endsAt: 160000, startedAt: 100000 }
+  ]);
+
+  tracker.handleMessage(ev(11, { 0: 100 }, 135000));
+  assert.deepEqual(tracker.snapshot({ now: 135000 }).buffs, []);
+});
+
+test('buff updates handle casters, pending events, invalid entries and cluster changes', () => {
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [4092, 3],
+    2: [], 3: [],
+    4: [10, 11],
+    5: Buffer.from([4, 1]),
+    7: packTriplets([3, 3]),
+    8: [20000, 15000],
+    9: Buffer.from([1]),
+    10: [777]
+  }, 50000));
+  assert.deepEqual(tracker.snapshot({ now: 50000 }).buffs, []);
+
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 51000));
+  let snap = tracker.snapshot({ now: 52000 });
+  assert.deepEqual(snap.buffs, [
+    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 13000, endsAt: 65000, startedAt: 50000 },
+    { id: 4092, name: 'SPRINT', stacks: 4, durationMs: 20000, remainingMs: 18000, endsAt: 70000, startedAt: 50000 }
+  ]);
+
+  tracker.handleMessage(ev(11, {
+    0: 999, 1: [4092], 7: packTriplets([3]), 8: [60000], 5: Buffer.from([1])
+  }, 53000));
+  tracker.handleMessage(ev(11, {
+    0: 100, 1: [99999], 7: packTriplets([3]), 8: [60000], 5: Buffer.from([1])
+  }, 53000));
+  tracker.handleMessage(ev(11, { 0: 100, 1: [4092], 8: [60000] }, 53000));
+  snap = tracker.snapshot({ now: 53000 });
+  assert.equal(snap.buffs.length, 2);
+  assert.equal(snap.buffs[1].endsAt, 70000);
+
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [4092, 3],
+    2: [], 3: [],
+    4: [20, 21],
+    5: Buffer.from([1, 1]),
+    7: packTriplets([3, 3]),
+    8: [10000, 12000],
+    9: Buffer.from([2]),
+    10: [888]
+  }, 60000));
+  snap = tracker.snapshot({ now: 60000 });
+  assert.deepEqual(snap.buffs, [
+    { id: 4092, name: 'SPRINT', stacks: 1, durationMs: 10000, remainingMs: 10000, endsAt: 70000, startedAt: 60000 },
+    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 12000, remainingMs: 12000, endsAt: 72000, startedAt: 60000 }
+  ]);
+
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [4092, 4092],
+    2: [], 3: [],
+    4: [1, 2],
+    5: Buffer.from([1, 1]),
+    7: packTriplets([3, 3]),
+    8: [5000, 20000],
+    9: Buffer.from([0])
+  }, 100000));
+  assert.deepEqual(tracker.snapshot({ now: 100000 }).buffs.map(buff => [buff.id, buff.remainingMs]), [[4092, 20000]]);
+
+  tracker.reset('stats');
+  assert.equal(tracker.snapshot({ now: 100000 }).buffs.length, 1);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 101, 1: guid(0x11), 2: 'Hero' }, 110000));
+  assert.deepEqual(tracker.snapshot({ now: 110000 }).buffs, []);
+
+  tracker.handleMessage(ev(11, {
+    0: 101, 1: [4092], 7: packTriplets([3]), 8: [10000], 5: Buffer.from([1])
+  }, 115000));
+  assert.equal(tracker.snapshot({ now: 115000 }).buffs.length, 1);
+  tracker.reset('all');
+  assert.deepEqual(tracker.snapshot({ now: 115000 }).buffs, []);
 });
