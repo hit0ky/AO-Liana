@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, NPCAP_INSTALL_URL } from './capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -38,6 +38,27 @@ test('captureStatus renders state, traffic and localized errors', () => {
   assert.match(failed, /capture-dot err/);
   assert.match(failed, /Npcap не установлен/);
   assert.match(failed, /&lt;wpcap\.dll&gt;/);
+  assert.match(failed, new RegExp('href="' + NPCAP_INSTALL_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
+  assert.match(failed, /target="_blank"/);
+  assert.match(failed, /Установить Npcap/);
+});
+
+test('npcapBanner renders install notice and link only for Npcap errors', () => {
+  assert.equal(npcapBanner(''), '');
+  assert.equal(npcapBanner('helper_missing'), '');
+  const missing = npcapBanner('npcap_missing');
+  assert.match(missing, /class="npcap-banner"/);
+  assert.match(missing, /Npcap не установлен/);
+  assert.match(missing, /Лут-логер, DPS-метр и оверлей/);
+  assert.match(missing, /href="https:\/\/npcap\.com\/"/);
+  assert.match(missing, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(missing, /Установить Npcap/);
+  assert.match(missing, /data-action="npcap-dismiss"/);
+  assert.match(missing, /aria-label="Скрыть"/);
+  const badArch = npcapBanner('npcap_bad_arch');
+  assert.match(badArch, /несовместима/);
+  assert.match(badArch, /href="https:\/\/npcap\.com\/"/);
+  assert.match(badArch, /Установить Npcap/);
 });
 
 test('captureShell builds controls, adapter options and start/stop buttons', () => {
@@ -70,6 +91,9 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
 
   const error = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'no_adapter' });
   assert.match(error, /Не найдено активное сетевое подключение/);
+  const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing' });
+  assert.match(npcap, /href="https:\/\/npcap\.com\/"/);
+  assert.match(npcap, /Установить Npcap/);
 });
 
 test('lootCsv exports chronological item rows with quoting', () => {

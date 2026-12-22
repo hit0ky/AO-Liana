@@ -6,7 +6,7 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.4.3 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.3/AO-Liana-2.4.3-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.4.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.4/AO-Liana-2.4.4-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
 ## Features
 
@@ -28,22 +28,22 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.4.3-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.3/AO-Liana-2.4.3-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.4.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.4/AO-Liana-2.4.4-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. For capture features, install **Npcap** from [npcap.com](https://npcap.com/) ("Install Npcap in WinPcap API-compatible Mode") and restart AO Liana.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
 
 ### Checksums (SHA-256)
 
-For the **v2.4.3** release archives:
+For the **v2.4.4** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.4.3-Windows-x64.zip` | 37,549,251 bytes | `99E3FED05900B83219FA1604910042A07CD43E31E866A31C365E16B1752DA670` |
-| `AO-Liana-2.4.3-Source.zip` | 2,945,517 bytes | `C0344395417F79F6AED3489799A0483E405ABCCB16BA08716AEDFDB8E1DDAC85` |
+| `AO-Liana-2.4.4-Windows-x64.zip` | 37,550,599 bytes | `DF35BDFA3448BDFAA57933C41D875528A73F35C62D63A63F5FFCC9138B421935` |
+| `AO-Liana-2.4.4-Source.zip` | 2,947,349 bytes | `C72B38C00AC1342FF2D3269794F38A1491583E9ABC1A2617476FED7E49FCAD90` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.4.3-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.4.4-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -60,7 +60,7 @@ Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project,
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.4.3 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.3/AO-Liana-2.4.3-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.4.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.4/AO-Liana-2.4.4-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
 ## Возможности
 
@@ -82,22 +82,22 @@ Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project,
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.4.3-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.3/AO-Liana-2.4.3-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.4.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.4.4/AO-Liana-2.4.4-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом установите **Npcap** с [npcap.com](https://npcap.com/) («Install Npcap in WinPcap API-compatible Mode») и перезапустите AO Liana.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.4.3**:
+Для архивов релиза **v2.4.4**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.4.3-Windows-x64.zip` | 37 549 251 байт | `99E3FED05900B83219FA1604910042A07CD43E31E866A31C365E16B1752DA670` |
-| `AO-Liana-2.4.3-Source.zip` | 2 945 517 байт | `C0344395417F79F6AED3489799A0483E405ABCCB16BA08716AEDFDB8E1DDAC85` |
+| `AO-Liana-2.4.4-Windows-x64.zip` | 37 550 599 байт | `DF35BDFA3448BDFAA57933C41D875528A73F35C62D63A63F5FFCC9138B421935` |
+| `AO-Liana-2.4.4-Source.zip` | 2 947 349 байт | `C72B38C00AC1342FF2D3269794F38A1491583E9ABC1A2617476FED7E49FCAD90` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.4.3-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.4.4-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

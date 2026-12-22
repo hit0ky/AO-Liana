@@ -311,7 +311,7 @@ internal sealed class PortalDetector : IDisposable
             if (ReferenceEquals(current, worker)) DisposeWorker();
             return;
         }
-        string found = MatchZone(words, bounds.Value, Screen.PrimaryScreen.Bounds);
+        string found = MatchZone(words, bounds.Value);
         PortalLog.Write("ocr words=" + words.Count + " found=" + found);
         if (found != null && found != currentZone)
         {
@@ -415,7 +415,7 @@ internal sealed class PortalDetector : IDisposable
         public int MaxHeight;
     }
 
-    private string MatchZone(List<OcrWord> words, Rectangle overlay, Rectangle screen)
+    private string MatchZone(List<OcrWord> words, Rectangle overlay)
     {
         if (words.Count == 0 || matcher.Count == 0) return null;
         var map = new SortedDictionary<int, List<OcrWord>>();
@@ -452,19 +452,16 @@ internal sealed class PortalDetector : IDisposable
             info.Bottom = bottom;
             lines.Add(info);
         }
-        // The HUD zone label near the minimap is tiny and has no header above it, so a match is only
-        // trusted when it looks like the portal tooltip: a bold zone line under an "Avalon path" header
-        // or, as a fallback for other UI languages, text much larger than HUD labels.
-        string fallback = null;
+        // Only the portal tooltip counts: a bold zone line under a localized "Avalon path" header.
+        // Current-zone banners and the minimap HUD label have no such header and must be ignored.
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
             string hit = matcher.MatchLine(line.Texts);
             if (hit == null) continue;
             if (HasTooltipHeader(lines, i)) return hit;
-            if (fallback == null && HasLargeText(line, screen) && !HasAvalonWord(line)) fallback = hit;
         }
-        return fallback;
+        return null;
     }
 
     private static bool HasTooltipHeader(List<OcrLine> lines, int index)
@@ -500,11 +497,6 @@ internal sealed class PortalDetector : IDisposable
             if (letters[0] == 'a') return true;
         }
         return false;
-    }
-
-    private static bool HasLargeText(OcrLine line, Rectangle screen)
-    {
-        return line.MaxHeight >= screen.Height * 0.021;
     }
 
     private void LoadZones()

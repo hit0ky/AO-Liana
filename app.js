@@ -6,7 +6,7 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -110,6 +110,7 @@ let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
+let npcapDismissed=false;
 let uninstallState={busy:false,error:'',timer:null};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
@@ -138,13 +139,20 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.3 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div class="content">'+tabs+body+'</div></main></div>';
+    '<div class="side-foot">AO Liana · v2.4.4 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
+  updateNpcapNotice();
   updateSyncIndicator();
   updateUpdateIndicator();
   updateTopStats();
+}
+function updateNpcapNotice(){
+  const slot=$('#npcap-banner-slot');if(!slot)return;
+  const html=npcapDismissed?'':npcapBanner(capture.adaptersError);
+  slot.innerHTML=html;
+  if(html)localize(slot,language);
 }
 let lastTopStats='',lastTopStatsEl=null;
 function topStatsMarkup(stats){return topStats(stats,language,I,label=>translate(label,language));}
@@ -841,6 +849,7 @@ async function refreshCaptureAdapters(force=false,rerender=true){
   try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
   catch{capture.adapters=[];capture.adaptersError='helper_failed';}
   capture.adaptersLoading=false;
+  updateNpcapNotice();
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
 }
 async function pollCapture(){
@@ -1114,6 +1123,7 @@ function updateInProgress(u=updateState.data){return ['downloading','verifying',
 function updatePillMarkup(){
   const u=updateState.data;if(!u)return '';
   const v=u.latestVersion?' v'+esc(u.latestVersion):'';
+  if(u.status==='checking')return '<span class="update-pill-spin" aria-hidden="true"></span><span>'+esc(translate('Проверяем обновления…',language))+'</span>';
   if(u.status==='available'&&u.updateAvailable)return I('download')+'<span>'+esc(translate('Доступно обновление',language))+v+'</span>';
   if(u.status==='ready')return I('download')+'<span>'+esc(translate('Обновление готово',language))+v+'</span>';
   if(['downloading','verifying','extracting'].includes(u.status))return '<span class="update-pill-spin" aria-hidden="true"></span><span>'+esc(translate('Обновление',language))+' '+Math.round(Number(u.progress)||0)+'%</span>';
@@ -1137,7 +1147,8 @@ function renderUpdatePanel(){
   updateUpdateIndicator();
 }
 function ensureUpdatePolling(){
-  if(updateInProgress()){if(!updateState.timer)updateState.timer=setInterval(()=>void pollUpdate(),800);}
+  const active=updateInProgress()||(updateState.data?.status==='checking'&&!updateState.busy);
+  if(active){if(!updateState.timer)updateState.timer=setInterval(()=>void pollUpdate(),800);}
   else if(updateState.timer){clearInterval(updateState.timer);updateState.timer=null;}
 }
 async function refreshUpdateState(){
@@ -1314,6 +1325,7 @@ function go(action){
   if(action==='overlay-collapse'){void toggleOverlayCollapsed();return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
+  if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
   if(action==='split-reset'){splitState=defaultSplit();splitLimit=200;persistSplit();renderSplit();return;}
   if(action==='split-calculate'){
@@ -1635,6 +1647,8 @@ async function requestSync(){
 }
 async function init(){
   app.innerHTML='<div class="empty">'+esc(translate('Загрузка AO Liana…',language))+'</div>';
+  void refreshUpdateState().then(()=>void checkUpdates(true));
+  void refreshCaptureAdapters(true,false);
   try{
     await loadStaticData();
     markViewEnter();
@@ -1642,7 +1656,6 @@ async function init(){
     if(!$('#modal-root')?.children.length&&!welcomeSeen())showWelcomeModal();
     startCapturePolling();void pollCapture();
     startTradesPolling();void refreshTrades();
-    void refreshUpdateState().then(()=>void checkUpdates(false));
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTradesNow();});
