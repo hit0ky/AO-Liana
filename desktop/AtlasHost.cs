@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -9,6 +10,715 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+
+internal static class PortalLog
+{
+    private static readonly string path = Environment.GetEnvironmentVariable("AO_LIANA_PORTAL_DEBUG");
+    public static void Write(string message)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        try { File.AppendAllText(path, DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine); } catch { }
+    }
+}
+
+internal static class NativeInput
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X; public int Y; }
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")] public static extern int GetWindowLongPtr(IntPtr window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] public static extern int SetWindowLongPtr(IntPtr window, int index, int value);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, StringBuilder name, int maxCount);
+    public delegate bool EnumWindowProc(IntPtr window, IntPtr param);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr param);
+}
+
+internal struct OcrWord
+{
+    public int Line;
+    public int X;
+    public int Y;
+    public int Width;
+    public int Height;
+    public string Text;
+}
+
+internal sealed class OcrWorker : IDisposable
+{
+    private readonly string scriptPath;
+    private readonly object sync = new object();
+    private Process process;
+    private StreamWriter input;
+    private volatile bool ready;
+    private volatile bool dead;
+    private int requestId;
+    private readonly List<OcrWord> pending = new List<OcrWord>();
+    private bool done;
+    private bool ok;
+    private int originX;
+    private int originY;
+
+    public OcrWorker(string scriptPath) { this.scriptPath = scriptPath; }
+
+    public bool Ready { get { return ready && !dead; } }
+    public bool Dead { get { return dead; } }
+
+    public void Start()
+    {
+        try
+        {
+            string powerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
+            if (!File.Exists(powerShell)) powerShell = "powershell.exe";
+            var info = new ProcessStartInfo(powerShell,
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\"");
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            info.RedirectStandardInput = true;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.WorkingDirectory = Path.GetDirectoryName(scriptPath);
+            process = new Process();
+            process.StartInfo = info;
+            if (!process.Start()) { dead = true; return; }
+            input = process.StandardInput;
+            process.ErrorDataReceived += delegate { };
+            process.BeginErrorReadLine();
+            var reader = new Thread(ReadLoop);
+            reader.IsBackground = true;
+            reader.Start();
+        }
+        catch (Exception error) { PortalLog.Write("worker start failed: " + error.Message); dead = true; }
+    }
+
+    private void ReadLoop()
+    {
+        try
+        {
+            StreamReader output = process.StandardOutput;
+            string line;
+            while ((line = output.ReadLine()) != null)
+            {
+                if (line.StartsWith("READY", StringComparison.Ordinal))
+                {
+                    ready = true;
+                    PortalLog.Write("worker ready");
+                    lock (sync) { Monitor.PulseAll(sync); }
+                    continue;
+                }
+                if (line.StartsWith("FATAL", StringComparison.Ordinal))
+                {
+                    PortalLog.Write("worker fatal: " + line);
+                    dead = true;
+                    lock (sync) { done = true; Monitor.PulseAll(sync); }
+                    continue;
+                }
+                string[] parts = line.Split(' ');
+                if (parts.Length >= 3 && parts[0] == "R")
+                {
+                    int id;
+                    if (!int.TryParse(parts[1], out id)) continue;
+                    lock (sync)
+                    {
+                        if (id != requestId) continue;
+                        if (parts[2] == "OK")
+                        {
+                            ok = true;
+                            if (parts.Length >= 5)
+                            {
+                                int.TryParse(parts[3], out originX);
+                                int.TryParse(parts[4], out originY);
+                            }
+                        }
+                        else if (parts[2] == "END")
+                        {
+                            done = true;
+                            Monitor.PulseAll(sync);
+                        }
+                        else if (parts[2] == "ERR")
+                        {
+                            PortalLog.Write("worker err: " + line);
+                            done = true;
+                            ok = false;
+                            Monitor.PulseAll(sync);
+                        }
+                    }
+                    continue;
+                }
+                if (parts.Length >= 8 && parts[0] == "W")
+                {
+                    int id, lineIndex, x, y, w, h;
+                    if (!int.TryParse(parts[1], out id) || !int.TryParse(parts[2], out lineIndex) ||
+                        !int.TryParse(parts[3], out x) || !int.TryParse(parts[4], out y) ||
+                        !int.TryParse(parts[5], out w) || !int.TryParse(parts[6], out h)) continue;
+                    string text;
+                    try { text = Encoding.UTF8.GetString(Convert.FromBase64String(parts[7])); }
+                    catch { continue; }
+                    lock (sync)
+                    {
+                        if (id != requestId || done) continue;
+                        pending.Add(new OcrWord { Line = lineIndex, X = x + originX, Y = y + originY, Width = w, Height = h, Text = text });
+                    }
+                }
+            }
+        }
+        catch (Exception error) { PortalLog.Write("worker read failed: " + error.Message); }
+        dead = true;
+        lock (sync) { done = true; Monitor.PulseAll(sync); }
+    }
+
+    public List<OcrWord> Recognize(Rectangle screenRect)
+    {
+        lock (sync)
+        {
+            if (dead || !ready || process == null || input == null) return null;
+            requestId++;
+            int id = requestId;
+            pending.Clear();
+            done = false;
+            ok = false;
+            originX = screenRect.X;
+            originY = screenRect.Y;
+            try
+            {
+                input.WriteLine("rect " + id + " " + screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height);
+                input.Flush();
+            }
+            catch { dead = true; return null; }
+            int deadline = Environment.TickCount + 5000;
+            while (!done && !dead)
+            {
+                int wait = unchecked(deadline - Environment.TickCount);
+                if (wait <= 0) break;
+                Monitor.Wait(sync, wait);
+            }
+            if (!done)
+            {
+                dead = true;
+                try { if (process != null && !process.HasExited) process.Kill(); } catch { }
+                return null;
+            }
+            if (!ok) return new List<OcrWord>();
+            return new List<OcrWord>(pending);
+        }
+    }
+
+    public void Dispose()
+    {
+        dead = true;
+        try { if (input != null) { input.WriteLine("quit"); input.Flush(); } } catch { }
+        try { if (process != null) process.WaitForExit(250); } catch { }
+        try { if (process != null && !process.HasExited) process.Kill(); } catch { }
+        try { if (input != null) input.Close(); } catch { }
+        try { if (process != null) process.Dispose(); } catch { }
+        input = null;
+        process = null;
+        lock (sync) { done = true; Monitor.PulseAll(sync); }
+    }
+}
+
+internal sealed class PortalDetector : IDisposable
+{
+    private readonly Func<Rectangle?> overlayBounds;
+    private readonly string scriptPath;
+    private readonly string zonesPath;
+    private readonly int port;
+    private readonly object gate = new object();
+    private readonly ZoneMatcher matcher = new ZoneMatcher();
+    private Thread thread;
+    private OcrWorker worker;
+    private volatile bool running = true;
+    private string currentZone = "";
+    private string postedZone = "";
+    private int lastOcrTick;
+    private int cursorX = int.MinValue;
+    private int cursorY = int.MinValue;
+    private int lastMoveTick;
+    private uint cachedPid;
+    private string loggedState = "";
+
+    public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, int port)
+    {
+        this.overlayBounds = overlayBounds;
+        this.scriptPath = scriptPath;
+        this.zonesPath = zonesPath;
+        this.port = port;
+        LoadZones();
+        PortalLog.Write("detector start zones=" + matcher.Count + " script=" + File.Exists(scriptPath));
+        thread = new Thread(Loop);
+        thread.IsBackground = true;
+        thread.Start();
+    }
+
+    private void Loop()
+    {
+        while (running)
+        {
+            Thread.Sleep(80);
+            try { Tick(); } catch { }
+        }
+        DisposeWorker();
+    }
+
+    private void Tick()
+    {
+        Rectangle? bounds = overlayBounds();
+        if (!bounds.HasValue) { LogState("overlay-inactive"); ResetSession(); return; }
+        if (!IsGameForeground(NativeInput.GetForegroundWindow())) { LogState("not-game-foreground"); ResetSession(); return; }
+        LogState("game-foreground");
+        NativeInput.POINT point;
+        if (!NativeInput.GetCursorPos(out point)) return;
+        int now = Environment.TickCount;
+        int moved = cursorX == int.MinValue ? 9999 : Math.Abs(point.X - cursorX) + Math.Abs(point.Y - cursorY);
+        if (moved > 3 || cursorX == int.MinValue)
+        {
+            cursorX = point.X;
+            cursorY = point.Y;
+            lastMoveTick = now;
+            return;
+        }
+        if (bounds.Value.Contains(point.X, point.Y)) return;
+        if (unchecked(now - lastMoveTick) < 240) return;
+        if (unchecked(now - lastOcrTick) < 380) return;
+        lastOcrTick = now;
+        PortalLog.Write("ocr tick cursor=" + point.X + "," + point.Y + " overlay=" + bounds.Value);
+        OcrWorker current;
+        lock (gate) { current = worker; }
+        if (current == null)
+        {
+            if (!File.Exists(scriptPath)) return;
+            PortalLog.Write("starting worker");
+            current = new OcrWorker(scriptPath);
+            lock (gate) { worker = current; }
+            current.Start();
+            return;
+        }
+        if (current.Dead)
+        {
+            PortalLog.Write("worker dead");
+            if (ReferenceEquals(current, worker)) DisposeWorker();
+            return;
+        }
+        if (!current.Ready) return;
+        Rectangle capture = CaptureArea(point.X, point.Y, Screen.PrimaryScreen.Bounds);
+        List<OcrWord> words = current.Recognize(capture);
+        if (words == null)
+        {
+            PortalLog.Write("ocr null");
+            if (ReferenceEquals(current, worker)) DisposeWorker();
+            return;
+        }
+        string found = MatchZone(words, bounds.Value);
+        PortalLog.Write("ocr words=" + words.Count + " found=" + found);
+        if (found != null && found != currentZone)
+        {
+            currentZone = found;
+            PublishIfChanged();
+        }
+    }
+
+    private void LogState(string state)
+    {
+        if (loggedState == state) return;
+        loggedState = state;
+        PortalLog.Write("state=" + state);
+    }
+
+    private void ResetSession()
+    {
+        DisposeWorker();
+        cursorX = int.MinValue;
+        cursorY = int.MinValue;
+    }
+
+    private void PublishIfChanged()
+    {
+        if (currentZone == postedZone) return;
+        try
+        {
+            string body = "{\"zone\":\"" + currentZone.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}";
+            var request = System.Net.WebRequest.Create("http://127.0.0.1:" + port + "/api/overlay/detected");
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Timeout = 800;
+            byte[] data = Encoding.UTF8.GetBytes(body);
+            request.ContentLength = data.Length;
+            using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+            using (var response = request.GetResponse()) { }
+            postedZone = currentZone;
+            PortalLog.Write("posted zone=[" + currentZone + "]");
+        }
+        catch (Exception error) { PortalLog.Write("post failed: " + error.Message); }
+    }
+
+    private void DisposeWorker()
+    {
+        OcrWorker current;
+        lock (gate) { current = worker; worker = null; }
+        if (current != null)
+        {
+            try { current.Dispose(); } catch { }
+        }
+    }
+
+    private static Rectangle CaptureArea(int cursorX, int cursorY, Rectangle screen)
+    {
+        // Crop follows the cursor anywhere on screen; the tooltip usually opens above-left of the
+        // hovered marker but flips right/below near screen edges, so the crop reaches both ways and
+        // gets clamped into the screen bounds.
+        int width = Math.Min(760, screen.Width);
+        int height = Math.Min(620, screen.Height);
+        int left = cursorX - 400;
+        int top = cursorY - 220;
+        if (left + width > screen.Right) left = screen.Right - width;
+        if (top + height > screen.Bottom) top = screen.Bottom - height;
+        left = Math.Max(screen.Left, left);
+        top = Math.Max(screen.Top, top);
+        return new Rectangle(left, top, width, height);
+    }
+
+    private bool IsGameForeground(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return false;
+        uint pid;
+        NativeInput.GetWindowThreadProcessId(window, out pid);
+        if (pid == 0) return false;
+        if (pid == cachedPid) return true;
+        try
+        {
+            using (Process process = Process.GetProcessById((int)pid))
+            {
+                string name = process.ProcessName.ToLowerInvariant();
+                if (name.Contains("albion") && !name.Contains("liana"))
+                {
+                    cachedPid = pid;
+                    return true;
+                }
+            }
+        }
+        catch { }
+        cachedPid = 0;
+        return false;
+    }
+
+    private string MatchZone(List<OcrWord> words, Rectangle overlay)
+    {
+        if (words.Count == 0 || matcher.Count == 0) return null;
+        var lines = new SortedDictionary<int, List<OcrWord>>();
+        foreach (OcrWord word in words)
+        {
+            int cx = word.X + word.Width / 2;
+            int cy = word.Y + word.Height / 2;
+            if (cx >= overlay.Left - 2 && cx <= overlay.Right + 2 && cy >= overlay.Top - 2 && cy <= overlay.Bottom + 2) continue;
+            List<OcrWord> line;
+            if (!lines.TryGetValue(word.Line, out line)) { line = new List<OcrWord>(); lines.Add(word.Line, line); }
+            line.Add(word);
+        }
+        var tokens = new List<List<string>>();
+        foreach (KeyValuePair<int, List<OcrWord>> entry in lines)
+        {
+            List<OcrWord> line = entry.Value;
+            line.Sort(delegate(OcrWord a, OcrWord b) { return a.X.CompareTo(b.X); });
+            var texts = new List<string>();
+            foreach (OcrWord word in line) texts.Add(word.Text);
+            tokens.Add(texts);
+        }
+        return matcher.Match(tokens);
+    }
+
+    private void LoadZones()
+    {
+        try
+        {
+            if (!File.Exists(zonesPath)) return;
+            string json = File.ReadAllText(zonesPath, Encoding.UTF8);
+            int i = 0;
+            SkipWhitespace(json, ref i);
+            if (i >= json.Length || json[i] != '{') return;
+            i++;
+            while (i < json.Length)
+            {
+                SkipWhitespace(json, ref i);
+                if (i >= json.Length || json[i] == '}') break;
+                if (json[i] != '"') break;
+                string key = ReadJsonString(json, ref i);
+                if (key == null) break;
+                SkipWhitespace(json, ref i);
+                if (i >= json.Length || json[i] != ':') break;
+                i++;
+                matcher.Add(key);
+                SkipJsonValue(json, ref i);
+                SkipWhitespace(json, ref i);
+                if (i < json.Length && json[i] == ',') i++;
+            }
+        }
+        catch { }
+    }
+
+    private static void SkipWhitespace(string text, ref int index)
+    {
+        while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
+    }
+
+    private static string ReadJsonString(string text, ref int index)
+    {
+        if (index >= text.Length || text[index] != '"') return null;
+        index++;
+        var builder = new StringBuilder();
+        while (index < text.Length)
+        {
+            char c = text[index++];
+            if (c == '"') return builder.ToString();
+            if (c != '\\') { builder.Append(c); continue; }
+            if (index >= text.Length) break;
+            char escape = text[index++];
+            if (escape == 'u' && index + 4 <= text.Length)
+            {
+                int code;
+                if (int.TryParse(text.Substring(index, 4), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out code))
+                    builder.Append((char)code);
+                index += 4;
+            }
+            else if (escape == 'n') builder.Append('\n');
+            else if (escape == 't') builder.Append('\t');
+            else if (escape == 'r') builder.Append('\r');
+            else builder.Append(escape);
+        }
+        return null;
+    }
+
+    private static void SkipJsonValue(string text, ref int index)
+    {
+        SkipWhitespace(text, ref index);
+        if (index >= text.Length) return;
+        char c = text[index];
+        if (c == '"') { ReadJsonString(text, ref index); return; }
+        if (c == '{' || c == '[')
+        {
+            int depth = 0;
+            while (index < text.Length)
+            {
+                char current = text[index];
+                if (current == '"') { ReadJsonString(text, ref index); continue; }
+                index++;
+                if (current == '{' || current == '[') depth++;
+                else if (current == '}' || current == ']')
+                {
+                    depth--;
+                    if (depth == 0) return;
+                }
+            }
+            return;
+        }
+        while (index < text.Length && text[index] != ',' && text[index] != '}' && text[index] != ']' && !char.IsWhiteSpace(text[index])) index++;
+    }
+
+    public void Dispose()
+    {
+        running = false;
+        Thread joinThread = thread;
+        thread = null;
+        if (joinThread != null)
+        {
+            try { joinThread.Join(700); } catch { }
+        }
+        DisposeWorker();
+    }
+}
+
+internal sealed class ZoneMatcher
+{
+    private const int MinCandidateLength = 10;
+    private const int MaxCandidateLength = 16;
+    private readonly Dictionary<string, string> exactZones = new Dictionary<string, string>();
+    private readonly List<KeyValuePair<string, string>> zoneList = new List<KeyValuePair<string, string>>();
+
+    public int Count { get { return exactZones.Count; } }
+
+    public void Add(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        string normalized = Normalize(name);
+        if (normalized.Length < 4 || exactZones.ContainsKey(normalized)) return;
+        exactZones[normalized] = name;
+        zoneList.Add(new KeyValuePair<string, string>(normalized, name));
+    }
+
+    public string Match(List<List<string>> lines)
+    {
+        if (lines == null || lines.Count == 0 || zoneList.Count == 0) return null;
+        string exact = null;
+        string fuzzyZone = null;
+        int fuzzyDistance = int.MaxValue;
+        int fuzzyGap = int.MaxValue;
+        for (int l = 0; l < lines.Count; l++)
+        {
+            List<string> line = lines[l];
+            if (line == null) continue;
+            for (int i = 0; i < line.Count; i++)
+            {
+                StringBuilder raw = new StringBuilder();
+                for (int span = 1; span <= 3 && i + span <= line.Count; span++)
+                {
+                    raw.Append(line[i + span - 1]);
+                    string text = TrimEdges(raw.ToString());
+                    string normalized = Normalize(text);
+                    if (normalized.Length < MinCandidateLength || normalized.Length > MaxCandidateLength) continue;
+                    string hit;
+                    if (exactZones.TryGetValue(normalized, out hit))
+                    {
+                        if (exact == null) exact = hit;
+                        continue;
+                    }
+                    if (exact != null || !PlausibleName(text, normalized)) continue;
+                    string zone;
+                    int distance, gap;
+                    if (!FindClosest(normalized, out zone, out distance, out gap)) continue;
+                    if (distance < fuzzyDistance || (distance == fuzzyDistance && gap < fuzzyGap))
+                    {
+                        fuzzyDistance = distance;
+                        fuzzyGap = gap;
+                        fuzzyZone = zone;
+                    }
+                }
+            }
+        }
+        return exact != null ? exact : fuzzyZone;
+    }
+
+    private bool FindClosest(string candidate, out string zone, out int distance, out int gap)
+    {
+        zone = null;
+        distance = int.MaxValue;
+        gap = int.MaxValue;
+        int bestKeyLength = 0;
+        int runnerUp = int.MaxValue;
+        int maxDistance = candidate.Length >= 12 ? 10 : 6;
+        for (int i = 0; i < zoneList.Count; i++)
+        {
+            string key = zoneList[i].Key;
+            if (Math.Abs(key.Length - candidate.Length) * 2 > maxDistance) continue;
+            int d = EditDistance(candidate, key, maxDistance);
+            if (d < 0) continue;
+            if (d < distance)
+            {
+                runnerUp = distance;
+                distance = d;
+                zone = zoneList[i].Value;
+                bestKeyLength = key.Length;
+            }
+            else if (d < runnerUp) runnerUp = d;
+        }
+        if (zone == null || distance >= runnerUp || (distance >= 8 && runnerUp < distance + 2))
+        {
+            zone = null;
+            distance = int.MaxValue;
+            gap = int.MaxValue;
+            return false;
+        }
+        gap = Math.Abs(bestKeyLength - candidate.Length);
+        return true;
+    }
+
+    private static bool[,] BuildConfusion()
+    {
+        string[] pairs = { "il", "i1", "l1", "i!", "l!", "1!", "i?", "l?", "1?", "i|", "l|", "1|", "o0", "s5", "s$", "a4", "e3", "b6", "b8", "g9", "z2", "vw", "uw", "ij", "jl", "os", "oc" };
+        var map = new bool[128, 128];
+        for (int p = 0; p < pairs.Length; p++)
+        {
+            char a = pairs[p][0], b = pairs[p][1];
+            map[a, b] = true;
+            map[b, a] = true;
+        }
+        return map;
+    }
+
+    private static readonly bool[,] Confusion = BuildConfusion();
+
+    private static bool IsConfusable(char a, char b)
+    {
+        if (a >= 128 || b >= 128) return false;
+        return Confusion[a, b];
+    }
+
+    private static bool PlausibleName(string text, string normalized)
+    {
+        if (text.Length < 9 || text.Length > 22) return false;
+        int letters = 0, digits = 0, separators = 0, junk = 0, run = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { letters++; run++; }
+            else if (c >= '0' && c <= '9') { digits++; run++; }
+            else if (IsSeparator(c))
+            {
+                if (run == 0) return false;
+                separators++;
+                run = 0;
+            }
+            else junk++;
+        }
+        if (run == 0 || separators < 1 || separators > 2) return false;
+        if (digits > 2 || junk > 2) return false;
+        if (letters < 9 || letters > 16) return false;
+        return letters + digits == normalized.Length;
+    }
+
+    private static bool IsSeparator(char c)
+    {
+        return c == '-' || c == '\u2010' || c == '\u2011' || c == '\u2012' || c == '\u2013' || c == '\u2014' || c == '\u2015' || c == '_' || c == '~' || c == '=';
+    }
+
+    private static string TrimEdges(string text)
+    {
+        int start = 0;
+        int end = text.Length;
+        while (start < end && !char.IsLetterOrDigit(text[start])) start++;
+        while (end > start && !char.IsLetterOrDigit(text[end - 1])) end--;
+        return start >= end ? "" : text.Substring(start, end - start);
+    }
+
+    private static int EditDistance(string a, string b, int limit)
+    {
+        if (Math.Abs(a.Length - b.Length) * 2 > limit) return -1;
+        int[] previous = new int[b.Length + 1];
+        int[] current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) previous[j] = j * 2;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            current[0] = i * 2;
+            int rowMin = current[0];
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : IsConfusable(a[i - 1], b[j - 1]) ? 1 : 2;
+                int value = Math.Min(Math.Min(previous[j] + 2, current[j - 1] + 2), previous[j - 1] + cost);
+                current[j] = value;
+                if (value < rowMin) rowMin = value;
+            }
+            if (rowMin > limit) return -1;
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        int result = previous[b.Length];
+        return result <= limit ? result : -1;
+    }
+
+    private static string Normalize(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var builder = new StringBuilder(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c >= 'A' && c <= 'Z') builder.Append((char)(c + 32));
+            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) builder.Append(c);
+        }
+        return builder.ToString();
+    }
+}
 
 internal static class Program
 {
@@ -50,8 +760,16 @@ internal sealed class AtlasWindow : Form
     private readonly WebView2 web;
     private readonly Label status;
     private Process server;
+    private CoreWebView2Environment environment;
+    private volatile OverlayWindow overlay;
+    private PortalDetector detector;
+    private string pendingCorner;
+    private bool pendingMove;
+    private bool pendingHidden;
+    private int? pendingX;
+    private int? pendingY;
     private bool closing;
-    private const int Port = 4179;
+    internal const int Port = 4179;
 
     public AtlasWindow()
     {
@@ -70,7 +788,13 @@ internal sealed class AtlasWindow : Form
         Controls.Add(web);
         Controls.Add(status);
         Shown += async delegate { await InitializeAsync(); };
-        FormClosing += delegate { closing = true; StopServer(); };
+        FormClosing += delegate
+        {
+            closing = true;
+            if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
+            if (overlay != null) { try { overlay.Close(); } catch { } }
+            StopServer();
+        };
     }
 
     private async Task InitializeAsync()
@@ -81,9 +805,37 @@ internal sealed class AtlasWindow : Form
             if (closing) return;
             string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "WebView2");
             Directory.CreateDirectory(profile);
-            CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, profile);
+            CoreWebView2Environment created = await CoreWebView2Environment.CreateAsync(null, profile);
+            environment = created;
             await web.EnsureCoreWebView2Async(environment);
             if (closing) return;
+            CoreWebView2 mainCore = web.CoreWebView2;
+            mainCore.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs args)
+            {
+                args.Handled = true;
+                OpenExternal(args.Uri);
+            };
+            mainCore.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs args)
+            {
+                string uri = args.Uri ?? "";
+                if (uri.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://127.0.0.1:", StringComparison.OrdinalIgnoreCase)) return;
+                if (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    args.Cancel = true;
+                    OpenExternal(uri);
+                }
+            };
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            detector = new PortalDetector(
+                delegate
+                {
+                    OverlayWindow current = overlay;
+                    return current != null && current.IsActive ? (Rectangle?)current.BoundsSnapshot : (Rectangle?)null;
+                },
+                Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
+                Path.Combine(baseDir, "app", "zones.json"),
+                Port);
+            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden);
             web.Source = new Uri("http://127.0.0.1:" + Port + "/");
             status.Visible = false;
             web.Visible = true;
@@ -117,7 +869,15 @@ internal sealed class AtlasWindow : Form
         server = new Process { StartInfo = start, EnableRaisingEvents = true };
         server.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
         {
-            if (e.Data != null && e.Data.Contains("AO Liana: http://")) ready.TrySetResult(true);
+            if (e.Data == null) return;
+            if (e.Data.Contains("AO Liana: http://")) ready.TrySetResult(true);
+            const string marker = "AO-OVERLAY:";
+            int index = e.Data.IndexOf(marker, StringComparison.Ordinal);
+            if (index >= 0)
+            {
+                string signal = e.Data.Substring(index + marker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleOverlaySignal), signal); } catch { }
+            }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
         {
@@ -135,11 +895,477 @@ internal sealed class AtlasWindow : Form
         await ready.Task;
     }
 
+    private void HandleOverlaySignal(string signal)
+    {
+        if (closing || string.IsNullOrEmpty(signal)) return;
+        if (signal == "hide")
+        {
+            pendingCorner = null;
+            pendingX = null;
+            pendingY = null;
+            pendingMove = false;
+            pendingHidden = false;
+            if (overlay != null) overlay.HideOverlay();
+            return;
+        }
+        if (!signal.StartsWith("show:", StringComparison.Ordinal)) return;
+        string payload = signal.Substring(5).Trim();
+        string[] parts = payload.Split(':');
+        string corner = parts.Length > 0 && parts[0].Length > 0 ? parts[0] : "tr";
+        int x = 0, y = 0;
+        bool hasPos = parts.Length >= 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out y);
+        bool move = false, hidden = false;
+        for (int i = 3; i < parts.Length; i++)
+        {
+            if (parts[i] == "move") move = true;
+            else if (parts[i] == "hidden") hidden = true;
+        }
+        pendingCorner = corner;
+        pendingX = hasPos ? x : (int?)null;
+        pendingY = hasPos ? y : (int?)null;
+        pendingMove = move;
+        pendingHidden = hidden;
+        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden);
+    }
+
+    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden)
+    {
+        if (closing || environment == null) return;
+        if (overlay == null || overlay.IsDisposed)
+            overlay = new OverlayWindow(environment);
+        overlay.ShowCorner(corner, x, y, move, hidden);
+    }
+
+    private static void OpenExternal(string uri)
+    {
+        try
+        {
+            Uri parsed;
+            if (!Uri.TryCreate(uri, UriKind.Absolute, out parsed)) return;
+            if (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) return;
+            Process.Start(new ProcessStartInfo(parsed.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
     private void StopServer()
     {
         if (server == null) return;
         try { if (!server.HasExited) server.Kill(); } catch { }
         try { server.Dispose(); } catch { }
         server = null;
+    }
+}
+
+internal sealed class OverlayWindow : Form
+{
+    private readonly CoreWebView2Environment environment;
+    private readonly WebView2 web;
+    private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
+    private readonly Stopwatch animClock = new Stopwatch();
+    private readonly System.Windows.Forms.Timer hoverTimer = new System.Windows.Forms.Timer();
+    private string corner = "tr";
+    private int panelHeight = 170;
+    private int? savedX;
+    private int? savedY;
+    private int postedX;
+    private int postedY;
+    private double animX;
+    private double animY;
+    private double targetX;
+    private double targetY;
+    private bool animating;
+    private bool persistPending;
+    private bool moveMode;
+    private bool hidden;
+    private bool hoverHot;
+    private float dpiScale = 1f;
+    private bool initialized;
+    private readonly object boundsGate = new object();
+    private Rectangle boundsSnapshot;
+    private volatile bool active;
+    private const int PanelWidth = 296;
+    private const int Gap = 12;
+    private const int HotspotWidth = 68;
+    private const int HotspotHeight = 40;
+    private const double OpacityLevel = 0.85;
+    private const double HiddenOpacityLevel = 0.1;
+    private const double FollowTau = 0.038;
+    private const string RenderHostClass = "Chrome_RenderWidgetHostHWND";
+    private const int GwlExStyle = -20;
+    private const int WsExTransparent = 0x00000020;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x00000080 | 0x08000000;
+            return cp;
+        }
+    }
+
+    public OverlayWindow(CoreWebView2Environment environment)
+    {
+        this.environment = environment;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.FromArgb(13, 17, 23);
+        Opacity = OpacityLevel;
+        Size = new Size(PanelWidth, panelHeight);
+        web = new WebView2 { Dock = DockStyle.Fill };
+        Controls.Add(web);
+        animTimer.Interval = 15;
+        animTimer.Tick += delegate { OnAnimTick(); };
+        hoverTimer.Interval = 90;
+        hoverTimer.Tick += delegate { OnHoverTick(); };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyClickThrough(!moveMode && !hoverHot);
+    }
+
+    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden)
+    {
+        corner = string.IsNullOrEmpty(nextCorner) ? "tr" : nextCorner;
+        moveMode = move;
+        this.hidden = hidden;
+        if (animating)
+        {
+            savedX = null;
+            savedY = null;
+        }
+        else
+        {
+            savedX = x;
+            savedY = y;
+        }
+        Place();
+        if (!Visible) Show();
+        active = true;
+        hoverHot = !moveMode && CursorOverToggle();
+        SyncClickThrough();
+        ApplyOpacity();
+        hoverTimer.Start();
+        if (!initialized)
+        {
+            initialized = true;
+            BeginInit();
+        }
+    }
+
+    private void ApplyOpacity()
+    {
+        double next = hidden && !moveMode && !hoverHot ? HiddenOpacityLevel : OpacityLevel;
+        if (Math.Abs(Opacity - next) > 0.001) Opacity = next;
+    }
+
+    public void HideOverlay()
+    {
+        active = false;
+        moveMode = false;
+        hoverHot = false;
+        hoverTimer.Stop();
+        StopAnimation();
+        ApplyClickThrough(true);
+        if (!IsDisposed && Visible) Hide();
+    }
+
+    public bool IsActive { get { return active; } }
+
+    public Rectangle BoundsSnapshot
+    {
+        get { lock (boundsGate) { return boundsSnapshot; } }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        active = false;
+        hoverTimer.Stop();
+        animTimer.Stop();
+        base.OnFormClosed(e);
+    }
+
+    private async void BeginInit()
+    {
+        try
+        {
+            await web.EnsureCoreWebView2Async(environment);
+            if (IsDisposed) return;
+            CoreWebView2 core = web.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.WebMessageReceived += OnMessage;
+            core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs args)
+            {
+                SyncClickThrough();
+                if (!args.IsSuccess) PortalLog.Write("overlay navigation failed " + args.WebErrorStatus);
+            };
+            core.ProcessFailed += delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
+            {
+                PortalLog.Write("overlay process failed " + args.ProcessFailedKind);
+                if (IsDisposed) return;
+                try { BeginInvoke((Action)delegate { if (!IsDisposed) core.Reload(); }); } catch { }
+            };
+            SyncClickThrough();
+            core.Navigate("http://127.0.0.1:4179/overlay");
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("overlay init failed " + error.Message);
+            initialized = false;
+            if (IsDisposed || !active) return;
+            System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer();
+            retry.Interval = 1500;
+            retry.Tick += delegate
+            {
+                retry.Stop();
+                retry.Dispose();
+                if (IsDisposed || !active || initialized) return;
+                initialized = true;
+                BeginInit();
+            };
+            retry.Start();
+        }
+    }
+
+    private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string text = null;
+        try { text = e.TryGetWebMessageAsString(); } catch { }
+        if (text == null) return;
+        if (text.StartsWith("h:", StringComparison.Ordinal))
+        {
+            int height;
+            if (!int.TryParse(text.Substring(2), out height)) return;
+            int next = Math.Max(40, Math.Min(720, height));
+            if (next == panelHeight) return;
+            panelHeight = next;
+            Place();
+            return;
+        }
+        if (!text.StartsWith("d:", StringComparison.Ordinal)) return;
+        string payload = text.Substring(2);
+        if (payload == "end")
+        {
+            EndDrag();
+            return;
+        }
+        string[] parts = payload.Split(':');
+        int dx, dy;
+        if (parts.Length == 2 && int.TryParse(parts[0], out dx) && int.TryParse(parts[1], out dy)) Drag(dx, dy);
+    }
+
+    private void ApplyClickThrough(bool passThrough)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        SetClickThroughFlag(Handle, passThrough);
+        NativeInput.EnumChildWindows(Handle, delegate(IntPtr child, IntPtr param)
+        {
+            // Clearing WS_EX_TRANSPARENT on the legacy render-host window blanks WebView2 content, so it stays transparent.
+            SetClickThroughFlag(child, passThrough || IsRenderHost(child));
+            return true;
+        }, IntPtr.Zero);
+        NativeInput.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+    }
+
+    private static bool IsRenderHost(IntPtr window)
+    {
+        StringBuilder name = new StringBuilder(64);
+        NativeInput.GetClassName(window, name, name.Capacity);
+        return name.ToString() == RenderHostClass;
+    }
+
+    private static void SetClickThroughFlag(IntPtr window, bool passThrough)
+    {
+        int style = NativeInput.GetWindowLongPtr(window, GwlExStyle);
+        int next = passThrough ? (style | WsExTransparent) : (style & ~WsExTransparent);
+        if (next != style) NativeInput.SetWindowLongPtr(window, GwlExStyle, next);
+    }
+
+    private void SyncClickThrough()
+    {
+        ApplyClickThrough(!moveMode && !hoverHot);
+    }
+
+    private bool CursorOverToggle()
+    {
+        if (!Visible) return false;
+        NativeInput.POINT point;
+        if (!NativeInput.GetCursorPos(out point)) return false;
+        int width = (int)Math.Round(HotspotWidth * dpiScale);
+        int height = (int)Math.Round(HotspotHeight * dpiScale);
+        Rectangle bounds = Bounds;
+        return point.X >= bounds.Right - width && point.X < bounds.Right && point.Y >= bounds.Top && point.Y < bounds.Top + height;
+    }
+
+    private void OnHoverTick()
+    {
+        if (!active || moveMode || IsDisposed || !Visible) return;
+        bool hot = CursorOverToggle();
+        if (hot == hoverHot) return;
+        hoverHot = hot;
+        ApplyClickThrough(!hot);
+        ApplyOpacity();
+    }
+
+    private void StopAnimation()
+    {
+        animating = false;
+        animTimer.Stop();
+        animClock.Stop();
+    }
+
+    private void Drag(int dx, int dy)
+    {
+        if (!moveMode) return;
+        float scale = Scale();
+        if (!animating)
+        {
+            animX = Bounds.X;
+            animY = Bounds.Y;
+            targetX = animX;
+            targetY = animY;
+        }
+        targetX += dx * scale;
+        targetY += dy * scale;
+        ClampTarget();
+        persistPending = true;
+        if (!animating)
+        {
+            animating = true;
+            animClock.Restart();
+            animTimer.Start();
+        }
+    }
+
+    private void ClampTarget()
+    {
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        Size size = Bounds.Size;
+        targetX = Math.Max(area.Left, Math.Min(area.Right - size.Width, targetX));
+        targetY = Math.Max(area.Top, Math.Min(area.Bottom - size.Height, targetY));
+    }
+
+    private void OnAnimTick()
+    {
+        if (!animating || IsDisposed) { StopAnimation(); return; }
+        double elapsed = animClock.Elapsed.TotalSeconds;
+        animClock.Restart();
+        if (elapsed <= 0) elapsed = 0.015;
+        if (elapsed > 0.1) elapsed = 0.1;
+        double k = 1.0 - Math.Exp(-elapsed / FollowTau);
+        double nx = animX + (targetX - animX) * k;
+        double ny = animY + (targetY - animY) * k;
+        bool done = Math.Abs(targetX - nx) < 0.6 && Math.Abs(targetY - ny) < 0.6;
+        if (done) { nx = targetX; ny = targetY; }
+        animX = nx;
+        animY = ny;
+        MoveWindowTo((int)Math.Round(nx), (int)Math.Round(ny));
+        if (done)
+        {
+            StopAnimation();
+            if (persistPending) { persistPending = false; PersistPosition(); }
+        }
+    }
+
+    private void MoveWindowTo(int x, int y)
+    {
+        if (IsDisposed) return;
+        Size size = Bounds.Size;
+        if (Bounds.X == x && Bounds.Y == y) return;
+        NativeInput.SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        lock (boundsGate) { boundsSnapshot = new Rectangle(x, y, size.Width, size.Height); }
+    }
+
+    private void EndDrag()
+    {
+        if (!persistPending || animating) return;
+        persistPending = false;
+        PersistPosition();
+    }
+
+    private void PersistPosition()
+    {
+        int x = (int)Math.Round(targetX);
+        int y = (int)Math.Round(targetY);
+        savedX = x;
+        savedY = y;
+        if (x == postedX && y == postedY) return;
+        postedX = x;
+        postedY = y;
+        string body = "{\"x\":" + x + ",\"y\":" + y + "}";
+        Task.Run(delegate
+        {
+            try
+            {
+                var request = System.Net.WebRequest.Create("http://127.0.0.1:" + AtlasWindow.Port + "/api/overlay/config");
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Timeout = 2000;
+                byte[] data = Encoding.UTF8.GetBytes(body);
+                request.ContentLength = data.Length;
+                using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var response = request.GetResponse()) { }
+            }
+            catch { }
+        });
+    }
+
+    private static float Scale()
+    {
+        using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+        {
+            float scale = graphics.DpiX / 96f;
+            return scale > 0f ? scale : 1f;
+        }
+    }
+
+    private void Place()
+    {
+        bool settle = false;
+        if (animating)
+        {
+            savedX = (int)Math.Round(targetX);
+            savedY = (int)Math.Round(targetY);
+            persistPending = true;
+            settle = true;
+        }
+        StopAnimation();
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        float scale = Scale();
+        dpiScale = scale;
+        int width = (int)Math.Round(PanelWidth * scale);
+        int height = (int)Math.Round(panelHeight * scale);
+        int gap = (int)Math.Round(Gap * scale);
+        int x, y;
+        if (savedX.HasValue && savedY.HasValue)
+        {
+            x = Math.Max(area.Left, Math.Min(area.Right - width, savedX.Value));
+            y = Math.Max(area.Top, Math.Min(area.Bottom - height, savedY.Value));
+        }
+        else
+        {
+            x = corner.EndsWith("l", StringComparison.Ordinal) ? area.Left + gap : area.Right - width - gap;
+            y = corner.StartsWith("b", StringComparison.Ordinal) ? area.Bottom - height - gap : area.Top + gap;
+        }
+        Bounds = new Rectangle(x, y, width, height);
+        lock (boundsGate) { boundsSnapshot = Bounds; }
+        if (settle && persistPending)
+        {
+            persistPending = false;
+            PersistPosition();
+        }
     }
 }

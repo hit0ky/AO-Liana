@@ -2,11 +2,11 @@ import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, c
 import { translate, localize, cityLabel } from './i18n.js';
 import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
-import { statisticGroups, eventEntries, comparisonRows } from './player-stats.js';
-import { estimateValue, valuationEvents, mergeHistory, averageMarketPrices } from './valuation.js';
+import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from './player-stats.js';
+import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, lootCsv } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -44,6 +44,12 @@ const icons = {
   might:'<path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M12 8l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z"/>',
   favor:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
   heart:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
+  overlay:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18 M14 13h4v4h-4z"/>',
+  stealth:'<path d="M3 3l18 18 M10.6 5.2A9.6 9.6 0 0 1 12 5c5 0 9 4 9 7 0 1.2-.5 2.4-1.3 3.5 M6.4 7.4C4.3 8.8 3 10.7 3 12c0 3 4 7 9 7 1.5 0 2.9-.4 4.1-1 M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  move:'<path d="M12 3v18 M3 12h18 M12 3 9 6 M12 3l3 3 M12 21l-3-3 M12 21l3-3 M3 12l3-3 M3 12l3 3 M21 12l-3-3 M21 12l-3 3"/>',
+  check:'<path d="m5 12 5 5 9-10"/>',
+  collapse:'<path d="m6 15 6-6 6 6"/>',
+  expand:'<path d="m6 9 6 6 6-6"/>',
   discord:'<path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0c-.164-.393-.406-.875-.618-1.25a.077.077 0 0 0-.078-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.028C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>'
 };
 const I = (name, cls='icon') => '<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>';
@@ -72,12 +78,16 @@ let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
 let lastAutoPriceKey='',priceRequest=0;
 let eventFilter='all';
+let valuationPeriod='day';
+try{const p=localStorage.getItem('avalon-valuation-period');if(p==='day'||p==='week')valuationPeriod=p;}catch{}
 let valuationRequest=0;
 let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:false,error:''};
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
 let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,timer:null,polling:false,needsFullRender:false};
+let overlayState={config:null,loading:false,error:'',move:false};
+const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
@@ -98,7 +108,7 @@ async function json(url){const r=await fetch(url);const d=await r.json();if(!r.o
 function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
 function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр']];
+  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['overlay','overlay','Оверлей']];
   const navView=view==='compare'?'stats':view;
   const current=nav.find(n=>n[0]===navView)[2];
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
@@ -107,11 +117,21 @@ function shell(body){
   app.innerHTML='<div class="shell"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
-    '<button class="discord-id" data-action="copy-discord" title="Скопировать Discord" aria-label="Скопировать Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Нажмите, чтобы скопировать</small></span></button></div>'+
-    '<div class="side-foot">AO Liana · v1.4.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
+    '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
+    '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
+    '<div class="side-foot">AO Liana · v2.0.0 <span class="side-author">by hit0ky</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
+  updateTopStats();
+}
+let lastTopStats='',lastTopStatsEl=null;
+function topStatsMarkup(stats){return topStats(stats,language,I,label=>translate(label,language));}
+function updateTopStats(){
+  const el=$('#top-stats');if(!el)return;
+  const html=topStatsMarkup(capture.data?.stats);
+  if(el===lastTopStatsEl&&html===lastTopStats)return;
+  lastTopStatsEl=el;lastTopStats=html;el.innerHTML=html;
 }
 function updateSyncIndicator(){
   const el=$('#sync-status');if(!el)return;
@@ -306,18 +326,29 @@ function renderStats(){
 }
 function valuationPanel(s){
   const v=s.valuation;
+  const periods=[['day','За день'],['week','За неделю']];
+  const switchHtml='<div class="period-switch">'+periods.map(([id,label])=>'<button class="btn small '+(id===valuationPeriod?'primary':'')+'" data-valuation-period="'+id+'">'+label+'</button>').join('')+'</div>';
   let content='<div class="muted">Загрузка цен…</div>';
   if(v?.error)content='<div class="notice">Не удалось загрузить цены.</div>';
   else if(v&&!v.loading){
-    const net=v.gained-v.lost;
-    content='<div class="stat-grid">'+statBox('coins',v.killItems?fmt(v.gained):'—','Стоимость жертв','win')+
-      statBox('coins',v.deathItems?fmt(v.lost):'—','Общая сумма потерь','loss')+
-      statBox('scale',v.killItems||v.deathItems?fmt(net):'—','Баланс',net<0?'loss':net>0?'win':'neutral')+'</div>'+
-      '<div class="muted">Убийств · '+fmt(v.kills)+' · Смертей · '+fmt(v.deaths)+
-      (v.missing?' · <span class="warning">Без цены: '+fmt(v.missing)+'</span>':'')+'</div>';
+    const sum=summarizeValuation(v.entries,valuationPeriod);
+    const net=sum.gained-sum.lost;
+    const range=sum.from===null?'':sum.from===sum.to?' · '+dateTime(sum.from):' · '+dateTime(sum.from)+' — '+dateTime(sum.to);
+    content='<div class="stat-grid">'+statBox('coins',sum.killItems?fmt(sum.gained):'—','Стоимость жертв','win')+
+      statBox('coins',sum.deathItems?fmt(sum.lost):'—','Общая сумма потерь','loss')+
+      statBox('scale',sum.killItems||sum.deathItems?fmt(net):'—','Баланс',net<0?'loss':net>0?'win':'neutral')+'</div>'+
+      '<div class="muted">Убийств · '+fmt(sum.kills)+' · Смертей · '+fmt(sum.deaths)+
+      (sum.missing?' · <span class="warning">Без цены: '+fmt(sum.missing)+'</span>':'')+'</div>'+
+      '<div class="muted">'+(valuationPeriod==='week'?'За последние 7 дней':'За последние 24 часа')+(sum.from===null?' · событий нет':range)+'</div>';
   }
-  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Финансы PvP</div></div><div class="pad stack">'+content+
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Финансы PvP</div>'+switchHtml+'</div><div class="pad stack">'+content+
     '<small class="muted">Средние цены по городам · Оценка до дележа</small></div></section>';
+}
+function setValuationPeriod(period){
+  if(period!=='day'&&period!=='week')return;
+  valuationPeriod=period;
+  try{localStorage.setItem('avalon-valuation-period',period);}catch{}
+  renderStats();
 }
 function rememberHistory(s){
   const key='avalon-kill-history:'+region+':'+s.profile.Id;
@@ -340,15 +371,8 @@ async function loadValuation(s){
     }
     if(request!==valuationRequest||statsState!==s)return;
     const prices=averageMarketPrices(marketRows,cities);
-    const totals={gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,events:{}};
-    for(const {event,kind,items} of events){
-      const result=estimateValue(items,prices);
-      totals.events[kind+':'+event.EventId]=result;
-      totals.missing+=result.missing;
-      if(kind==='kill'){totals.kills++;totals.gained+=result.value;totals.killItems+=items.length-result.missing;}
-      else{totals.deaths++;totals.lost+=result.value;totals.deathItems+=items.length-result.missing;}
-    }
-    s.valuation=totals;
+    const entries=valuationEntries(events,prices);
+    s.valuation={loading:false,entries,events:Object.fromEntries(entries.map(e=>[e.kind+':'+e.id,{value:e.value,missing:e.missing}]))};
   }catch{if(request!==valuationRequest||statsState!==s)return;s.valuation={error:true};}
   if(view==='stats'&&canRefreshView())renderStats();
 }
@@ -360,16 +384,34 @@ function dateTime(value){
 function lifetimePanel(lifetime){
   const groups=statisticGroups(lifetime,language);
   if(!groups.length)return '<div class="notice">Пожизненная статистика недоступна.</div>';
+  const details=groups.map(group=>({group,rows:statisticDetailRows(group,language)})).filter(x=>x.rows.some(r=>r.path.length));
   return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Пожизненная статистика</div></div><div class="pad stack">'+
     '<div class="stat-grid">'+groups.filter(g=>g.total!==undefined).map(g=>statBox(statGroupIcon(g.key),fmt(g.total),esc(g.label))).join('')+'</div>'+
-    '<div class="stat-details">'+groups.filter(g=>g.rows.some(r=>r.path.length)).map(g=>'<details><summary><span class="stat-summary">'+I(statGroupIcon(g.key))+esc(g.label)+'</span></summary>'+
-      '<div class="stat-lines">'+g.rows.map(r=>'<div class="detail-row"><span>'+esc(r.path.join(' / ')||g.label)+'</span><b>'+esc(typeof r.value==='number'?fmt(r.value):r.value)+'</b></div>').join('')+'</div></details>').join('')+'</div>'+
+    '<div class="stat-details">'+details.map(({group:g,rows})=>'<details><summary><span class="stat-summary">'+I(statGroupIcon(g.key))+esc(g.label)+'</span></summary>'+
+      '<div class="stat-lines">'+rows.map(r=>'<div class="detail-row"><span>'+esc(r.path.join(' / ')||g.label)+'</span><b>'+esc(typeof r.value==='number'?fmt(r.value):r.value)+'</b></div>').join('')+'</div></details>').join('')+'</div>'+
     (lifetime?.Timestamp?'<div class="muted">Обновлено · '+esc(dateTime(lifetime.Timestamp))+'</div>':'')+'</div></section>';
 }
+function qualityName(quality){
+  const names={1:'Обычное',2:'Хорошее',3:'Выдающееся',4:'Отличное',5:'Шедевр'};
+  return names[Number(quality)]||'';
+}
+function buildCard(title,player){
+  if(!player)return '';
+  const items=Object.values(player.Equipment||{}).filter(item=>item&&typeof item.Type==='string');
+  if(!items.length)return '';
+  const power=Number(player.AverageItemPower);
+  return '<div class="loadout-card event-build"><div class="loadout-head"><span>'+esc(title)+(player.Name?' · <b>'+esc(player.Name)+'</b>':'')+'</span>'+
+    (power>0?'<strong>'+esc(fmt(Math.round(power))+' IP')+'</strong>':'')+'</div><div class="loadout-items">'+
+    items.map(item=>{
+      const quality=Number(item.Quality);
+      const meta=[tierLabel(item.Type),quality>1?qualityName(quality):''].filter(Boolean).join(' · ');
+      return '<div class="loadout-item">'+itemImage(item.Type)+'<div><b>'+esc(itemLabel(item.Type))+'</b>'+(meta?'<small>'+esc(meta)+'</small>':'')+'</div></div>';
+    }).join('')+'</div></div>';
+}
 function eventPanel(s){
-  const entries=eventEntries(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[],s.topKills||[],eventFilter);
+  const entries=recentEventEntries(eventEntries(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[],s.topKills||[],eventFilter));
   const filters=[['all','Все'],['kills','Убийства'],['deaths','Смерти'],['top','Лучшие убийства']];
-  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('clock')+'История событий</div></div><div class="event-filters">'+
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('clock')+'История событий</div><span class="muted">За последнюю неделю</span></div><div class="event-filters">'+
     filters.map(([id,label])=>'<button class="btn small '+(id===eventFilter?'primary':'')+'" data-event-filter="'+id+'">'+label+'</button>').join('')+'</div>'+
     (eventFilter==='top'&&s.topKills===null?'<div class="empty">Список лучших убийств недоступен.</div>':
       entries.length?'<div class="event-list">'+entries.map(({e,kind})=>{
@@ -383,8 +425,9 @@ function eventPanel(s){
           (s.valuation?.events?.[kind+':'+e.EventId]?'<div class="detail-row"><span>Оценка стоимости</span><b>'+
             (s.valuation.events[kind+':'+e.EventId].value?fmt(s.valuation.events[kind+':'+e.EventId].value):'—')+'</b></div>':'')+
           (count!=null?'<div class="detail-row"><span>Участники</span><b>'+fmt(count)+'</b></div>':'')+
-          (e.EventId!=null?'<div class="detail-row"><span>ID события</span><b>'+esc(e.EventId)+'</b></div>':'')+'</div></details>';
-      }).join('')+'</div>':'<div class="empty">Событий пока нет.</div>')+'</section>';
+          (e.EventId!=null?'<div class="detail-row"><span>ID события</span><b>'+esc(e.EventId)+'</b></div>':'')+
+          buildCard('Билд убийцы',e.Killer)+buildCard('Билд убитого',e.Victim)+'</div></details>';
+      }).join('')+'</div>':'<div class="empty">За последнюю неделю событий нет.</div>')+'</section>';
 }
 async function searchPlayers(q){
   statsState={query:q,loading:true};renderStats();
@@ -725,6 +768,7 @@ async function pollCapture(){
   try{
     const next=await json('/api/capture/state');
     const prev=capture.data;capture.data=next;
+    updateTopStats();
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     if(!(view==='loot'||view==='dps'))return;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'');
@@ -734,7 +778,6 @@ async function pollCapture(){
   finally{capture.polling=false;}
 }
 function startCapturePolling(){if(capture.timer)return;capture.timer=setInterval(()=>void pollCapture(),1000);}
-function stopCapturePolling(){if(capture.timer){clearInterval(capture.timer);capture.timer=null;}}
 async function ensureCapture(){
   if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)await refreshCaptureAdapters(false,false);
   startCapturePolling();
@@ -749,6 +792,7 @@ async function captureStart(){
     if(name){try{localStorage.setItem('avalon-identity-name',name);}catch{} await apiPost('/api/capture/identity',{name});}
     const res=await apiPost('/api/capture/start',{adapter:capture.adapterChoice||''});
     capture.data=res;
+    updateTopStats();
     if(res.status==='error')toast('Захват не запущен');
   }catch{toast('Не удалось запустить захват');}
   capture.busy=false;
@@ -761,13 +805,14 @@ async function captureStop(){
   if(capture.busy)return;
   capture.busy=true;
   if(view==='loot'||view==='dps')renderCapture();
-  try{capture.data=await apiPost('/api/capture/stop',{});}catch{toast('Не удалось остановить захват');}
+  try{capture.data=await apiPost('/api/capture/stop',{});updateTopStats();}catch{toast('Не удалось остановить захват');}
   capture.busy=false;
   if(view==='loot'||view==='dps')renderCapture();
 }
 async function captureReset(scope){
   try{
     capture.data=await apiPost('/api/capture/reset',{scope});
+    updateTopStats();
     if(view==='loot'||view==='dps')renderCapture();
     toast(scope==='loot'?'Лог очищен':scope==='stats'?'Статистика сброшена':'Бой сброшен');
   }catch{toast('Не удалось очистить данные');}
@@ -800,12 +845,81 @@ function exportCaptureLoot(){
   a.href=url;a.download='loot-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.csv';
   a.click();URL.revokeObjectURL(url);toast('Лог экспортирован');
 }
+async function ensureOverlay(){
+  if(overlayState.config||overlayState.loading)return;
+  overlayState.loading=true;
+  try{const [cfg,mv]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move')]);overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.error='';}
+  catch{overlayState.error='Не удалось загрузить настройки оверлея';}
+  overlayState.loading=false;
+}
+async function setOverlayMove(active){
+  try{
+    const res=await apiPost('/api/overlay/move',{active});
+    overlayState.move=res?.active===true;
+    if(view==='overlay')renderOverlay();
+    if(active&&overlayState.move)toast('Перетащите окошко мышью в удобное место');
+    else if(!active&&!overlayState.move)toast('Перемещение оверлея завершено');
+    return overlayState.move;
+  }catch{toast('Не удалось изменить режим перемещения');return false;}
+}
+async function toggleOverlayCollapsed(){
+  const c=overlayState.config;if(!c)return false;
+  try{
+    overlayState.config=await apiPost('/api/overlay/config',{collapsed:!c.collapsed});
+    if(view==='overlay')renderOverlay();
+    toast(overlayState.config.collapsed?'Оверлей свёрнут в полоску':'Оверлей развёрнут');
+    return true;
+  }catch{toast('Не удалось сохранить настройки оверлея');return false;}
+}
+async function saveOverlay(patch,silent=false){
+  try{
+    overlayState.config=await apiPost('/api/overlay/config',patch);overlayState.error='';
+    if(!overlayState.config.enabled)overlayState.move=false;
+    if(view==='overlay')renderOverlay();
+    if(!silent)toast(overlayState.config.enabled?'Оверлей включён':'Оверлей выключен');
+    return true;
+  }catch{toast('Не удалось сохранить настройки оверлея');return false;}
+}
+function overlayWidgetChecks(selected){
+  return overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-widget="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
+}
+function renderOverlay(){
+  const c=overlayState.config;
+  const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика и портал без альт-таба.');
+  if(!c){
+    shell(head+(overlayState.error?'<div class="notice">'+esc(overlayState.error)+'</div>':'<div class="empty">Загрузка…</div>'));
+    return;
+  }
+  shell(head+'<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Что показывать в окошке</div></div>'+
+    '<div class="pad stack" id="overlay-settings">'+
+    '<div class="overlay-checks">'+overlayWidgetChecks(c.widgets||[])+'</div>'+
+    '</div></section></div><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Мини-панель</div></div><div class="pad stack">'+
+    (c.enabled
+      ?(overlayState.move
+        ?'<div class="notice overlay-move">Перемещение включено: перетащите окошко мышью в удобное место и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
+        :'<div class="notice overlay-on">Оверлей включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Переместить оверлей','move','overlay-move','full'))
+      :'<p class="muted">Оверлей выключен.</p>')+
+    '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label></div>'+
+    (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
+    button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
+    '</div></section></div></div>');
+}
+function overlaySetupModal(){
+  const c=overlayState.config||{};
+  const selected=Array.isArray(c.widgets)?c.widgets:['pveFame','fameCredits','might','favor','portal'];
+  const checks=overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" name="widget" value="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
+  modal('Что показывать в окошке?',
+    '<p class="muted">Выберите блоки для мини-панели. Потом их можно изменить в разделе «Оверлей».</p>'+
+    '<div class="overlay-checks">'+checks+'</div>'+
+    '<p class="muted">Зону портала оверлей определяет сам — просто наведите курсор на портал в игре.</p>'+
+    actions('Показать окошко'),'overlay-setup');
+}
 function updateSplit(){const el=$('#split-result');if(el)el.innerHTML=splitResult(splitState,language,splitLimit);}
 function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='overlay')renderOverlay();else renderCraft();}
 function go(action){
   if(action==='close'){closeModal();return;}
   if(action==='capture-start'){void captureStart();return;}
@@ -813,6 +927,14 @@ function go(action){
   if(action==='capture-reset-loot'){void captureReset('loot');return;}
   if(action==='capture-reset-dps'){void captureReset('dps');return;}
   if(action==='capture-reset-stats'){void captureReset('stats');return;}
+  if(action==='overlay-toggle'){
+    const c=overlayState.config;if(!c)return;
+    if(c.enabled){void saveOverlay({enabled:false});return;}
+    if(!c.configured){overlaySetupModal();return;}
+    void saveOverlay({enabled:true});return;
+  }
+  if(action==='overlay-move'){void setOverlayMove(!overlayState.move);return;}
+  if(action==='overlay-collapse'){void toggleOverlayCollapsed();return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
@@ -882,7 +1004,7 @@ function go(action){
   }
   if(action==='copy-discord'){
     const fallback=()=>{try{const ta=document.createElement('textarea');ta.value='hit0ky.';ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}};
-    const done=ok=>toast(ok?'Discord скопирован: hit0ky.':'Не удалось скопировать Discord');
+    const done=ok=>toast(ok?'Ник скопирован: hit0ky.':'Не удалось скопировать ник');
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText('hit0ky.').then(()=>done(true),()=>done(fallback()));
     else done(fallback());
     return;
@@ -908,11 +1030,23 @@ document.addEventListener('click',e=>{
   const closePreview=e.target.closest('[data-close-preview]');
   if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
   const filter=e.target.closest('[data-event-filter]');if(filter){eventFilter=filter.dataset.eventFilter;renderStats();return;}
+  const period=e.target.closest('[data-valuation-period]');if(period){setValuationPeriod(period.dataset.valuationPeriod);return;}
   const zone=e.target.closest('[data-select-zone]');if(zone){selected=zone.dataset.selectZone;renderMap();return;}
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
-  const nav=e.target.closest('[data-view]');if(nav){if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';view=nav.dataset.view;closeModal();render();if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}else stopCapturePolling();return;}
+  const nav=e.target.closest('[data-view]');if(nav){
+    const leavingOverlay=view==='overlay'&&nav.dataset.view!=='overlay';
+    if(leavingOverlay&&overlayState.move){overlayState.move=false;apiPost('/api/overlay/move',{active:false}).catch(()=>{});}
+    if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';
+    view=nav.dataset.view;closeModal();render();
+    if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
+    if(view==='overlay'){
+      if(overlayState.config)renderOverlay();else void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
+      json('/api/overlay/move').then(mv=>{const active=mv?.active===true;if(view==='overlay'&&overlayState.config&&active!==overlayState.move){overlayState.move=active;renderOverlay();}}).catch(()=>{});
+    }
+    return;
+  }
   const a=e.target.closest('[data-action]');if(a){go(a.dataset.action);return;}
   if(e.target.classList.contains('modal-back'))closeModal();
 });
@@ -946,6 +1080,18 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset.overlayStealth!==undefined){
+    const c=overlayState.config;if(!c)return;
+    void saveOverlay({hidden:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Скрытие включено':'Скрытие выключено');});
+    return;
+  }
+  if(t.dataset.overlayWidget!==undefined){
+    const c=overlayState.config;if(!c)return;
+    const set=new Set(c.widgets||[]);if(t.checked)set.add(t.dataset.overlayWidget);else set.delete(t.dataset.overlayWidget);
+    const widgets=overlayWidgets.map(item=>item[0]).filter(id=>set.has(id));
+    if(!widgets.length){t.checked=true;toast('Выберите хотя бы один блок');return;}
+    void saveOverlay({widgets},true);return;
+  }
   if(t.dataset.split==='total'){
     const r=calculateSplit(splitState);
     if(r){splitState.total=r.total.toLocaleString('ru-RU');t.value=splitState.total;persistSplit();}return;
@@ -1000,6 +1146,13 @@ document.addEventListener('focusout',e=>{
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
   if(f.dataset.form==='capture-identity'){saveCaptureIdentity(d.name);return;}
+  if(f.dataset.form==='overlay-setup'){
+    const widgets=[...f.querySelectorAll('input[name="widget"]:checked')].map(input=>input.value);
+    if(!widgets.length){toast('Выберите хотя бы один блок');return;}
+    closeModal();
+    void saveOverlay({enabled:true,configured:true,widgets});
+    return;
+  }
   if(f.dataset.form==='split-save'){
     const name=String(d.name||'').trim();
     if(!name||validateSplit(splitState))return;
@@ -1110,6 +1263,7 @@ async function init(){
     await loadStaticData();
     map=loadMap();if(!validateMap(map))map=seed();
     selected=map.nodes[0]?.id||'';render();void pollSync();
+    startCapturePolling();void pollCapture();
   }catch(e){app.innerHTML='<div class="empty">Не удалось загрузить данные. Перезапустите приложение.</div>';}
 }
 setInterval(()=>{
@@ -1122,3 +1276,15 @@ setInterval(()=>{
 },30000);
 init();
 setInterval(()=>void pollSync(),30000);
+setInterval(()=>{
+  if(view!=='overlay'||!overlayState.config)return;
+  Promise.all([json('/api/overlay/move'),json('/api/overlay/config')]).then(([mv,cfg])=>{
+    if(view!=='overlay'||!overlayState.config)return;
+    const active=mv?.active===true;
+    const shape=x=>JSON.stringify({...x,x:0,y:0});
+    const changed=(cfg.enabled?active:false)!==overlayState.move||shape(cfg)!==shape(overlayState.config);
+    overlayState.config=cfg;
+    overlayState.move=cfg.enabled?active:false;
+    if(changed)renderOverlay();
+  }).catch(()=>{});
+},1000);

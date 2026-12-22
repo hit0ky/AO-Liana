@@ -1,7 +1,7 @@
 ﻿param([switch]$CreateShortcut)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$output = Join-Path $root 'dist/AO Liana 1.4.0'
+$output = Join-Path $root 'dist/AO Liana 2.0.0'
 $app = Join-Path $output 'app'
 $runtime = Join-Path $output 'runtime'
 $vendor = Join-Path $PSScriptRoot 'vendor'
@@ -10,7 +10,7 @@ if (!(Test-Path $csc)) { throw 'Не найден компилятор .NET Fram
 $node = (Get-Command node -ErrorAction Stop).Source
 & (Join-Path $PSScriptRoot 'MakeIcon.ps1')
 New-Item -ItemType Directory -Force -Path $output, $app, $runtime, (Join-Path $app 'assets'), (Join-Path $output 'licenses') | Out-Null
-$sources = @('index.html','app.js','style.css','server.js','data-sync.js','catalog-build.js','production.js','i18n.js','item-search.js','craft-saves.js','player-stats.js','valuation.js','loot-split.js','split-view.js','photon-capture.js','albion-tracker.js','capture-service.js','capture-view.js','dragon-data.json',
+$sources = @('index.html','app.js','style.css','server.js','data-sync.js','catalog-build.js','production.js','i18n.js','item-search.js','craft-saves.js','player-stats.js','valuation.js','loot-split.js','split-view.js','photon-capture.js','albion-tracker.js','capture-service.js','capture-view.js','overlay-view.js','overlay-service.js','overlay.html','overlay.js','overlay-ocr.ps1','dragon-data.json',
     'package.json','zones.json','recipes-source.json','names-source.json','item-names.json','item-index.json','city-bonuses.json')
 foreach ($file in $sources) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination $app -Force }
 Get-ChildItem (Join-Path $root 'assets') -File | Copy-Item -Destination (Join-Path $app 'assets') -Force

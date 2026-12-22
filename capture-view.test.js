@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -217,4 +217,27 @@ test('capture views show live player stats counters with icons in loot and dps v
   assert.match(empty, /Статистика игрока/);
   assert.match(empty, /<b>0<\/b><span>Слава PvE<\/span>/);
   assert.doesNotMatch(empty, /Серебро/);
+});
+
+test('topStats renders header fame counters without the portal', () => {
+  const html = topStats({ pveFame: 1234567, fameCredits: 42, might: 150.5, favor: 12.5 }, 'ru', h.I, x => x);
+  assert.match(html, /data-top-stat="pveFame"/);
+  assert.match(html, /1\s234\s567/);
+  assert.match(html, /Слава PvE/);
+  assert.match(html, /data-top-stat="fameCredits"/);
+  assert.match(html, /Свободка/);
+  assert.match(html, /data-top-stat="might"/);
+  assert.match(html, /Могущество/);
+  assert.match(html, /150,5/);
+  assert.match(html, /data-top-stat="favor"/);
+  assert.match(html, /Благосклонность/);
+  assert.match(html, /12,5/);
+  assert.equal(html.includes('Портал'), false);
+  assert.equal(html.includes('data-top-stat="portal"'), false);
+  const empty = topStats(null, 'en', h.I, x => ({ 'Слава PvE': 'PvE fame', 'Свободка': 'Fame credits', 'Могущество': 'Might', 'Благосклонность': 'Favor' }[x] || x));
+  assert.match(empty, /PvE fame/);
+  assert.match(empty, /data-top-stat="fameCredits"/);
+  assert.match(empty, /Fame credits/);
+  assert.match(empty, /Might/);
+  assert.match(empty, /Favor/);
 });

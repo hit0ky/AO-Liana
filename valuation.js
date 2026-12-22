@@ -42,10 +42,63 @@ export function valuationEvents(kills=[],deaths=[]) {
       return true;
     });
 }
-export function mergeHistory(previous={},kills=[],deaths=[]) {
-  const merge=(old, fresh)=>[...new Map([...old,...fresh].filter(e=>e?.EventId!=null)
-    .map(e=>[String(e.EventId),{EventId:e.EventId,TimeStamp:e.TimeStamp,
-      Victim:{Equipment:e.Victim?.Equipment,Inventory:e.Victim?.Inventory,Tools:e.Victim?.Tools}}])).values()]
-    .sort((a,b)=>(Date.parse(b.TimeStamp)||0)-(Date.parse(a.TimeStamp)||0)).slice(0,500);
+export const VALUATION_PERIODS={day:24*60*60*1000,week:7*24*60*60*1000};
+export function valuationEntries(events=[],prices={}) {
+  return events.map(({event,kind,items})=>{
+    const result=estimateValue(items,prices);
+    return {kind,id:event?.EventId??null,time:event?.TimeStamp??null,items:items.length,value:result.value,missing:result.missing};
+  });
+}
+export function summarizeValuation(entries=[],period='day',now=Date.now()) {
+  const span=VALUATION_PERIODS[period]||VALUATION_PERIODS.day,since=now-span;
+  const totals={gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null};
+  for(const entry of Array.isArray(entries)?entries:[]){
+    const time=Date.parse(entry?.time);
+    if(!Number.isFinite(time)||time<since)continue;
+    totals.missing+=entry.missing;
+    if(entry.kind==='kill'){totals.kills++;totals.gained+=entry.value;totals.killItems+=entry.items-entry.missing;}
+    else{totals.deaths++;totals.lost+=entry.value;totals.deathItems+=entry.items-entry.missing;}
+    if(totals.from===null||time<totals.from)totals.from=time;
+    if(totals.to===null||time>totals.to)totals.to=time;
+  }
+  return totals;
+}
+function historyItem(item) {
+  return item && typeof item.Type === 'string' ? {Type:item.Type,Quality:item.Quality,Count:item.Count} : null;
+}
+function historyItems(value) {
+  const list = Array.isArray(value) ? value : Object.values(value || {});
+  return list.map(historyItem).filter(Boolean);
+}
+function historyPlayer(player, loot) {
+  if (!player || typeof player !== 'object') return null;
+  const result = {Name:player.Name || '',GuildName:player.GuildName || '',AllianceName:player.AllianceName || '',
+    Equipment:{}};
+  for (const [slot, item] of Object.entries(player.Equipment || {})) {
+    const clean = historyItem(item);
+    if (clean) result.Equipment[slot] = clean;
+  }
+  const power = Number(player.AverageItemPower);
+  if (Number.isFinite(power) && power > 0) result.AverageItemPower = power;
+  if (loot) {
+    result.Inventory = historyItems(player.Inventory);
+    result.Tools = historyItems(player.Tools);
+  }
+  return result;
+}
+export function mergeHistory(previous={},kills=[],deaths=[],now=Date.now()) {
+  const since=now-VALUATION_PERIODS.week;
+  const merge=(old, fresh)=>{
+    const entries=new Map();
+    for(const event of [...old,...fresh]){
+      const time=Date.parse(event?.TimeStamp);
+      if(event?.EventId==null||!Number.isFinite(time)||time<since)continue;
+      entries.set(String(event.EventId),{EventId:event.EventId,TimeStamp:event.TimeStamp,
+        TotalVictimKillFame:Number(event.TotalVictimKillFame)||0,
+        numberOfParticipants:event.numberOfParticipants??event.NumberOfParticipants??null,
+        Killer:historyPlayer(event.Killer,false),Victim:historyPlayer(event.Victim,true)});
+    }
+    return [...entries.values()].sort((a,b)=>(Date.parse(b.TimeStamp)||0)-(Date.parse(a.TimeStamp)||0)).slice(0,500);
+  };
   return {kills:merge(previous.kills||[],kills),deaths:merge(previous.deaths||[],deaths)};
 }

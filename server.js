@@ -5,11 +5,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
 import { createCaptureService } from './capture-service.js';
+import { createOverlayService } from './overlay-service.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
-const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'AvalonAtlas', 'capture-names.json'));
+const localDataDir=process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'capture-names.json'));
 const capture=createCaptureService({rootDir:root,namesCachePath});
+const overlay=createOverlayService({
+  configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
+  onSignal: line => console.log('AO-OVERLAY:' + line)
+});
+function ensureCapture() {
+  if (capture.state().status !== 'stopped') return;
+  void capture.start().catch(() => {});
+}
 const regions = {
   eu: { game: 'https://gameinfo-ams.albiononline.com/api/gameinfo', market: 'https://europe.albion-online-data.com/api/v2' },
   west: { game: 'https://gameinfo.albiononline.com/api/gameinfo', market: 'https://west.albion-online-data.com/api/v2' },
@@ -27,6 +37,9 @@ const files = new Map([
   ['/loot-split.js', ['loot-split.js', 'text/javascript; charset=utf-8']],
   ['/split-view.js', ['split-view.js', 'text/javascript; charset=utf-8']],
   ['/capture-view.js', ['capture-view.js', 'text/javascript; charset=utf-8']],
+  ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
+  ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
+  ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/data/zones.json', ['zones.json', 'application/json']],
   ['/data/recipes.json', ['recipes-source.json', 'application/json']],
@@ -67,14 +80,34 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const isCapture = url.pathname.startsWith('/api/capture/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && isCapture)) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture) {
+    const isOverlay = url.pathname.startsWith('/api/overlay/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
           return send(res, 415, { error: 'Нужен application/json' });
         }
+      }
+      if (isOverlay) {
+        if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, overlay.live());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
+        let body = {};
+        if (req.method === 'POST') {
+          try { body = await readJsonBody(req); }
+          catch (error) { return send(res, 400, { error: error.message }); }
+        }
+        if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
+          const wasEnabled = overlay.get().enabled;
+          const next = overlay.update(body);
+          if (next.enabled && !wasEnabled) ensureCapture();
+          return send(res, 200, next);
+        }
+        if (req.method === 'POST' && url.pathname === '/api/overlay/detected') return send(res, 200, overlay.setDetected(body.zone));
+        if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
+        return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, capture.state());
       if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, await capture.adapters());
@@ -152,5 +185,7 @@ const port = Number(process.env.PORT || 4173);
 server.listen(port, '127.0.0.1', () => {
   sync.start();
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
+  overlay.signal();
+  if (overlay.get().enabled) ensureCapture();
 });
 server.on('close',()=>{sync.stop();capture.destroy();});

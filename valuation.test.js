@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { valuationItems, estimateValue, valuationEvents, mergeHistory, averageMarketPrices } from './valuation.js';
+import { valuationItems, estimateValue, valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 test('valuation includes equipped and inventory items with quality and quantity',()=>{
   const items=valuationItems({Equipment:{Head:{Type:'T4_HEAD_CLOTH_SET1',Quality:2},Empty:null},
     Inventory:[{Type:'T4_CLOTH',Count:8}]});
@@ -10,9 +10,44 @@ test('valuation includes equipped and inventory items with quality and quantity'
 });
 test('history and valuation avoid duplicate events',()=>{
   const event={EventId:1,TimeStamp:'2026-01-01T00:00:00Z',Victim:{Equipment:{}}};
-  const history=mergeHistory({deaths:[event]},[],[event]);
+  const history=mergeHistory({deaths:[event]},[],[event],Date.parse('2026-01-02T00:00:00Z'));
   assert.equal(history.deaths.length,1);
   assert.equal(valuationEvents([], [event,event]).length,1);
+});
+test('history keeps a week of events with both builds and loot',()=>{
+  const now=Date.parse('2026-12-22T12:00:00Z'),day=24*60*60*1000;
+  const iso=ms=>new Date(ms).toISOString();
+  const kill={EventId:10,TimeStamp:iso(now-2*day),TotalVictimKillFame:500,numberOfParticipants:3,
+    Killer:{Name:'Self',GuildName:'G',AllianceName:'',AverageItemPower:1500.4,
+      Equipment:{MainHand:{Type:'T6_MAIN_SWORD@1',Quality:4,Count:1,ActiveSpells:['x'],PassiveSpells:[]},OffHand:null},
+      Inventory:[{Type:'T8_PLATE',Quality:5,Count:1}]},
+    Victim:{Name:'Enemy',GuildName:'E',AllianceName:'A',AverageItemPower:1200,
+      Equipment:{Head:{Type:'T4_HEAD_CLOTH_SET1',Quality:2,Count:1},Armor:null},
+      Inventory:[{Type:'T4_CLOTH',Quality:1,Count:8,ActiveSpells:[]}],
+      Tools:{Pickaxe:{Type:'T4_TOOL_PICKAXE',Quality:1,Count:1}}}};
+  const fresh={EventId:11,TimeStamp:iso(now-1*day),Victim:{Equipment:{}}};
+  const tooOld={EventId:12,TimeStamp:iso(now-8*day),Victim:{Equipment:{}}};
+  const badDate={EventId:13,TimeStamp:'not a date',Victim:{Equipment:{}}};
+  const history=mergeHistory({
+    deaths:[{EventId:20,TimeStamp:iso(now-4*day),Victim:{Equipment:{}},Killer:{Name:'Legacy',Equipment:{}}}],
+    kills:[{EventId:10,TimeStamp:iso(now-2*day),TotalVictimKillFame:1,Victim:{Name:'Stale',Equipment:{}}},tooOld]
+  },[kill,fresh,badDate],[{EventId:21,TimeStamp:iso(now-9*day),Victim:{Equipment:{}}}],now);
+  assert.deepEqual(history.kills.map(e=>e.EventId),[11,10]);
+  assert.deepEqual(history.deaths.map(e=>e.EventId),[20]);
+  const stored=history.kills[1];
+  assert.equal(stored.TotalVictimKillFame,500);
+  assert.equal(stored.numberOfParticipants,3);
+  assert.equal(stored.Killer.Name,'Self');
+  assert.equal(stored.Killer.AverageItemPower,1500.4);
+  assert.deepEqual(stored.Killer.Equipment,{MainHand:{Type:'T6_MAIN_SWORD@1',Quality:4,Count:1}});
+  assert.equal(stored.Killer.Inventory,undefined);
+  assert.equal(stored.Victim.Name,'Enemy');
+  assert.deepEqual(stored.Victim.Equipment,{Head:{Type:'T4_HEAD_CLOTH_SET1',Quality:2,Count:1}});
+  assert.deepEqual(stored.Victim.Inventory,[{Type:'T4_CLOTH',Quality:1,Count:8}]);
+  assert.deepEqual(stored.Victim.Tools,[{Type:'T4_TOOL_PICKAXE',Quality:1,Count:1}]);
+  assert.equal(valuationEvents(history.kills,history.deaths).length,3);
+  assert.equal(valuationEvents(history.kills,history.deaths)[1].items.length,3);
+  assert.equal(history.deaths[0].Killer.Name,'Legacy');
 });
 test('market average uses one positive price per city and quality',()=>{
   const rows=[
@@ -22,4 +57,44 @@ test('market average uses one positive price per city and quality',()=>{
     {item_id:'T4_CLOTH',quality:2,city:'A',sell_price_min:500}
   ];
   assert.deepEqual(averageMarketPrices(rows,['A','B','C']),{'T4_CLOTH|1':150,'T4_CLOTH|2':500});
+});
+test('valuation entries and day/week summary filter events by timestamp',()=>{
+  const now=Date.parse('2026-12-22T12:00:00Z');
+  const hour=60*60*1000;
+  const events=valuationEvents([
+    {EventId:1,TimeStamp:new Date(now-2*hour).toISOString(),Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}},
+    {EventId:2,TimeStamp:new Date(now-30*hour).toISOString(),Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}}
+  ],[
+    {EventId:3,TimeStamp:new Date(now-9*24*hour).toISOString(),Victim:{Equipment:{Head:{Type:'T8_HEAD_PLATE_SET1',Quality:1}}}},
+    {EventId:4,TimeStamp:new Date(now-3*24*hour).toISOString(),Victim:{Equipment:{Head:{Type:'T8_HEAD_PLATE_SET1',Quality:1},Bag:{Type:'T4_BAG'}}}}
+  ]);
+  const entries=valuationEntries(events,{'T4_MAIN_SWORD|1':1000,'T8_HEAD_PLATE_SET1|1':500});
+  assert.equal(entries.length,4);
+  assert.deepEqual(entries.map(e=>[e.id,e.value,e.missing]),[[1,1000,0],[2,1000,0],[3,500,0],[4,500,1]]);
+
+  const day=summarizeValuation(entries,'day',now);
+  assert.equal(day.kills,1);
+  assert.equal(day.deaths,0);
+  assert.equal(day.gained,1000);
+  assert.equal(day.lost,0);
+  assert.equal(day.killItems,1);
+  assert.equal(day.deathItems,0);
+  assert.equal(day.missing,0);
+  assert.equal(day.from,now-2*hour);
+  assert.equal(day.to,now-2*hour);
+
+  const week=summarizeValuation(entries,'week',now);
+  assert.equal(week.kills,2);
+  assert.equal(week.deaths,1);
+  assert.equal(week.gained,2000);
+  assert.equal(week.lost,500);
+  assert.equal(week.killItems,2);
+  assert.equal(week.deathItems,1);
+  assert.equal(week.missing,1);
+  assert.equal(week.from,now-3*24*hour);
+  assert.equal(week.to,now-2*hour);
+
+  const empty=summarizeValuation([],'day',now);
+  assert.deepEqual(empty,{gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null});
+  assert.deepEqual(summarizeValuation(null,'week',now),empty);
 });

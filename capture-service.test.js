@@ -113,7 +113,7 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
       [5, types.boolean, true],
       [10, types.compressedLong, 2500000]
     ]));
-    const respec = command(6, eventBody(89, [[2, types.compressedLong, 5000000]]));
+    const respec = command(6, eventBody(84, [[2, types.compressedLong, 5000000]]));
     const favor = command(6, eventBody(496, [
       [1, types.compressedLong, 90000],
       [4, types.compressedLong, 100000]

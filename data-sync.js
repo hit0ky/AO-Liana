@@ -4,9 +4,10 @@ import os from 'node:os';
 import { buildCatalog } from './catalog-build.js';
 
 export const SYNC_INTERVAL=10*60*1000;
+const ZONE_SCHEMA=2;
 const raw='https://raw.githubusercontent.com/';
 const sources={
-  zones:raw+'anuchit-dev/ava-mapper/main/mapData.js',
+  zones:raw+'xxWiFixx/avalon-mapper/main/app/data-static/zone-data.json',
   recipes:raw+'Vader773/Albion-Online-Calculator/main/data/recipes.json',
   names:raw+'Vader773/Albion-Online-Calculator/main/data/item_names.json',
   bonuses:raw+'Vader773/Albion-Online-Calculator/main/data/city_bonuses.json',
@@ -29,14 +30,33 @@ export function validSnapshot(name,data){
   }
   return false;
 }
+function zoneType(z){
+  const t=String(z.tunnel||'');
+  if(t.startsWith('TUNNEL_BLACK_'))return 'black';
+  if(t==='TUNNEL_ROYAL'||t==='TUNNEL_ROYAL_RED')return 'royal';
+  if(t==='TUNNEL_HIDEOUT'||t==='TUNNEL_HIDEOUT_DEEP')return 'ho, tunnel';
+  if(t==='TUNNEL_DEEP_RAID')return 'gold portal, tunnel';
+  if(t==='TUNNEL_LOW'||t==='TUNNEL_MEDIUM'||t==='TUNNEL_HIGH'||t==='TUNNEL_DEEP')return z.brecilien?'tunnel, breci':'tunnel';
+  throw Error('Unknown zone type');
+}
 export function parseZoneData(text){
-  const start=text.indexOf('{'),end=text.lastIndexOf('}');
-  if(start<0||end<=start||!/^\s*const\s+mapData\s*=/.test(text))throw Error('Invalid zone data');
-  const json=text.slice(start,end+1).replace(/^\s*\/\/.*$/gm,'')
-    .replace(/^(\s*)(type|tier|chests)\s*:/gm,'$1"$2":').replace(/,(\s*[}\]])/g,'$1');
-  const data=JSON.parse(json);
-  if(Object.keys(data).length<100||!Object.values(data).every(z=>z&&Number.isFinite(z.tier)&&z.chests))throw Error('Incomplete zone data');
-  return data;
+  const list=JSON.parse(text);
+  if(!Array.isArray(list)||list.length<100)throw Error('Invalid zone data');
+  const data={};
+  for(const z of list){
+    if(!z||typeof z.name!=='string'||!z.name||!Number.isFinite(z.tier)||!z.chests||typeof z.chests!=='object')throw Error('Invalid zone data');
+    const c=z.chests;
+    data[z.name]={type:zoneType(z),tier:z.tier,chests:{
+      'Big Gold Chest':Number(c.goldBig)||0,
+      'Small Gold Chest':Number(c.goldSmall)||0,
+      'Blue Chest':Number(c.blueBig)||0,
+      'Green Chest':Number(c.green)||0
+    }};
+  }
+  const sorted={};
+  for(const name of Object.keys(data).sort())sorted[name]=data[name];
+  if(!validSnapshot('zones.json',sorted))throw Error('Incomplete zone data');
+  return sorted;
 }
 export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
   const dir=directory||path.join(process.env.LOCALAPPDATA||os.homedir(),'.avalon-atlas','data-cache');
@@ -51,7 +71,7 @@ export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
   async function initialize(){
     if(ready)return;
     await mkdir(dir,{recursive:true});
-    try{const saved=JSON.parse(await readFile(metaPath,'utf8'));meta={tags:saved.tags||{},revision:Number(saved.revision)||0};}catch{}
+    try{const saved=JSON.parse(await readFile(metaPath,'utf8'));meta={tags:saved.tags||{},revision:Number(saved.revision)||0};if(saved.schema===ZONE_SCHEMA)meta.schema=ZONE_SCHEMA;}catch{}
     status.revision=meta.revision;ready=true;
   }
   async function request(url,options={}){
@@ -72,6 +92,7 @@ export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
     if(response.status===304)return 'current';
     const data=parse(await body(response));
     await atomic(outputs[key][0],data);
+    if(key==='zones')meta.schema=ZONE_SCHEMA;
     meta.tags[key]=response.headers.get('etag')||null;
     meta.revision=Date.now();return 'updated';
   }
@@ -135,6 +156,7 @@ export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
   }
   async function cached(name){
     if(!allowed.has(name))return null;
+    if(name==='zones.json'&&meta.schema!==ZONE_SCHEMA)return null;
     try{
       const buffer=await readFile(path.join(dir,name));
       return validSnapshot(name,JSON.parse(buffer.toString('utf8')))?buffer:null;

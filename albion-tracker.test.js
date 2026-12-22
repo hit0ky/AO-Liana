@@ -567,6 +567,27 @@ test('tracks PvE fame, fame credits, might and favor from live events', () => {
   assert.equal(snap.loot.silver, undefined);
 });
 
+test('stats trackers use the real wire event codes', () => {
+  assert.equal(EVENTS.UPDATE_FAME, 82);
+  assert.equal(EVENTS.UPDATE_RESPEC_POINTS, 84);
+  assert.equal(EVENTS.MIGHT_AND_FAVOR, 496);
+
+  const tracker = new AlbionTracker({ now: () => 0 });
+  tracker.handleMessage(ev(82, { 1: 100000000, 2: 10000000, 5: true, 10: 2500000 }, 100));
+  tracker.handleMessage(ev(84, { 0: [0, 50000000], 2: 2000000, 3: 300000 }, 200));
+  tracker.handleMessage(ev(496, { 1: 90000, 2: 0, 3: 0, 4: 100000, 5: 0, 6: 0, 7: 100000 }, 300));
+  let snap = tracker.snapshot({ now: 300 });
+  assert.equal(snap.stats.pveFame, 1750);
+  assert.equal(snap.stats.fameCredits, 200);
+  assert.equal(snap.stats.might, 9);
+  assert.equal(snap.stats.favor, 10);
+
+  tracker.handleMessage(ev(89, { 0: [0, 50000000], 2: 2000000, 3: 300000 }, 400));
+  snap = tracker.snapshot({ now: 400 });
+  assert.equal(snap.stats.fameCredits, 200);
+  assert.equal(snap.stats.lastAt, 300);
+});
+
 test('stats reset scope clears only player stats unless scope is all', () => {
   const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });

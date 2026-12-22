@@ -48,6 +48,20 @@ export function statisticGroups(lifetime,language='ru'){
     rows:flatten(value).map(r=>({...r,path:r.path}))
   })).filter(g=>g.rows.length);
 }
+export function statisticDetailRows(group,language='ru'){
+  const rows=group?.rows||[],total=statLabel('Total',language);
+  if(group?.key==='Crafting')return rows.filter(r=>r.path.length===1&&r.path[0]===total);
+  if(group?.key==='Gathering')return rows.filter(r=>r.path.length===2&&r.path[1]===total);
+  return rows;
+}
+export const EVENT_HISTORY_WINDOW=7*24*60*60*1000;
+export function recentEventEntries(entries=[],now=Date.now()){
+  const since=now-EVENT_HISTORY_WINDOW;
+  return entries.filter(({e})=>{
+    const time=Date.parse(e?.TimeStamp);
+    return Number.isFinite(time)&&time>=since;
+  });
+}
 export function eventEntries(kills=[],deaths=[],topKills=[],filter='all'){
   const entries=filter==='top'?topKills.map(e=>({e,kind:'kill'})):
     filter==='kills'?kills.map(e=>({e,kind:'kill'})):

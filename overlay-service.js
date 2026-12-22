@@ -1,0 +1,57 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY } from './overlay-view.js';
+
+const copy = config => ({ ...config, widgets: [...config.widgets] });
+const coord = value => typeof value === 'number' && Number.isFinite(value) ? Math.max(-20000, Math.min(20000, Math.round(value))) : null;
+
+function sanitize(patch, base) {
+  const next = copy(base);
+  if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+  if (typeof patch.configured === 'boolean') next.configured = patch.configured;
+  if (typeof patch.collapsed === 'boolean') next.collapsed = patch.collapsed;
+  if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden;
+  if (typeof patch.corner === 'string' && OVERLAY_CORNERS.includes(patch.corner)) next.corner = patch.corner;
+  if (Array.isArray(patch.widgets)) next.widgets = OVERLAY_WIDGETS.filter(id => patch.widgets.includes(id));
+  if (patch.x === null || typeof patch.x === 'number') next.x = coord(patch.x);
+  if (patch.y === null || typeof patch.y === 'number') next.y = coord(patch.y);
+  return next;
+}
+
+export function createOverlayService({ configPath = '', onSignal = () => {} } = {}) {
+  let config = copy(DEFAULT_OVERLAY);
+  if (configPath) {
+    try { config = sanitize(JSON.parse(readFileSync(configPath, 'utf8')) || {}, config); } catch { }
+  }
+  let live = { zone: '', at: 0 };
+  let moving = false;
+  const cleanZone = zone => typeof zone === 'string' ? zone.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) : '';
+  const signal = () => {
+    if (!config.enabled) { moving = false; return onSignal('hide'); }
+    const coords = config.x === null || config.y === null ? '::' : ':' + config.x + ':' + config.y;
+    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : ''));
+  };
+  return {
+    get: () => copy(config),
+    update(patch = {}) {
+      config = sanitize(patch && typeof patch === 'object' ? patch : {}, config);
+      if (configPath) {
+        try { mkdirSync(path.dirname(configPath), { recursive: true }); writeFileSync(configPath, JSON.stringify(config, null, 2)); } catch { }
+      }
+      signal();
+      return copy(config);
+    },
+    live: () => ({ ...live }),
+    setDetected(zone) {
+      live = { zone: cleanZone(zone), at: Date.now() };
+      return { ...live };
+    },
+    move: () => ({ active: moving }),
+    setMove(active) {
+      const next = active === true && config.enabled;
+      if (next !== moving) { moving = next; signal(); }
+      return { active: moving };
+    },
+    signal
+  };
+}

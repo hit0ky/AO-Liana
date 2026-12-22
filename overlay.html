@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AO Liana — Overlay</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}
+    *{box-sizing:border-box}
+    html,body{margin:0;background:#15101c;color:#f0e9fa;overflow:hidden;user-select:none;touch-action:none}
+    body{padding:10px 10px 12px;cursor:default}
+    body.movable{cursor:grab}
+    body.movable.dragging{cursor:grabbing}
+    #ov-move{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding:6px 6px 6px 10px;border:1px solid #51336e;border-radius:9px;background:#221631;color:#e2d4fa;font-size:11.5px;line-height:1.25;animation:ov-in .18s ease-out}
+    #ov-move[hidden]{display:none}
+    #ov-move button{border:0;border-radius:7px;padding:5px 11px;background:#ae84ff;color:#1a1026;font:inherit;font-weight:700;cursor:pointer;transition:background .12s ease,transform .08s ease}
+    #ov-move button:hover{background:#c1a1ff}
+    #ov-move button:active{transform:scale(.95)}
+    #ov-frame{position:fixed;inset:0;border:2px dashed rgba(174,132,255,.7);border-radius:12px;pointer-events:none;opacity:0;transition:opacity .16s ease}
+    body.movable #ov-frame{opacity:1}
+    @keyframes ov-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+    #overlay-body{display:grid;gap:8px}
+    .ov-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid #372a45}
+    .ov-brand{font-weight:700;font-size:12px;letter-spacing:.4px;color:#c6a7ff;text-transform:uppercase}
+    .ov-right{display:flex;align-items:center;gap:7px;min-width:0}
+    .ov-state{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#a397b3;white-space:nowrap}
+    .ov-state i{width:6px;height:6px;border-radius:50%;background:#a397b3}
+    .ov-state.on i{background:#40d889;box-shadow:0 0 6px #40d889}
+    .ov-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;padding:0;border:1px solid #372a45;border-radius:6px;background:#0f0b15;color:#a397b3;cursor:pointer;transition:color .12s ease,border-color .12s ease,background .12s ease,transform .08s ease}
+    .ov-btn:hover{color:#e2d4fa;border-color:#51336e;background:#221631}
+    .ov-btn:active{transform:scale(.92)}
+    .ov-btn .ov-ico{width:13px;height:13px;stroke-width:2.2}
+    .ov-btn .ov-ico-dot{fill:currentColor;stroke:none}
+    body.movable .ov-move-btn,body.movable .ov-move-btn:hover{color:#1a1026;border-color:#ae84ff;background:#ae84ff}
+    .ov-strip{display:flex;align-items:center;gap:8px;min-width:0}
+    .ov-strip .ov-brand{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ov-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .ov-stat{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 8px;border:1px solid #372a45;border-radius:9px;background:#0b080f}
+    .ov-stat>div{min-width:0}
+    .ov-stat b{display:block;font-size:14px;line-height:1.15;overflow-wrap:anywhere}
+    .ov-stat span{display:block;font-size:9.5px;color:#a397b3;margin-top:1px;overflow-wrap:anywhere}
+    .ov-ico{width:16px;height:16px;flex:none;fill:none;stroke:#ae84ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .ov-block{border:1px solid #372a45;border-radius:10px;background:#0b080f;padding:8px 9px;display:grid;gap:6px}
+    .ov-block-title{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#a397b3}
+    .ov-block-title .ov-ico{width:14px;height:14px}
+    .ov-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .ov-grid>div{min-width:0}
+    .ov-grid b{display:block;font-size:13px}
+    .ov-grid span{display:block;font-size:9.5px;color:#a397b3;margin-bottom:1px}
+    .ov-muted,.ov-empty{color:#a397b3;font-size:11px}
+    .ov-zone{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .ov-zone b{font-size:13px;overflow-wrap:anywhere}
+    .ov-pill{align-self:flex-start;padding:2px 7px;border:1px solid #51336e;border-radius:20px;font-size:10px;color:#c6a7ff}
+    .ov-chests{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+    .ov-chest{display:flex;align-items:center;gap:5px;font-size:10.5px;min-width:0}
+    .ov-chest span{flex:1;min-width:0;overflow-wrap:anywhere;color:#d6cce1}
+    .ov-chest b{font-size:12px}
+    .ov-chest .ov-ico{width:13px;height:13px}
+    .ov-chest.gold .ov-ico{stroke:#f5c451}
+    .ov-chest.blue .ov-ico{stroke:#5fb4ff}
+    .ov-chest.green .ov-ico{stroke:#40d889}
+  </style>
+</head>
+<body>
+  <div id="ov-move" hidden><span id="ov-move-text">Перетащите оверлей мышью</span><button id="ov-move-done" type="button">Готово</button></div>
+  <div id="overlay-body"></div>
+  <div id="ov-frame" aria-hidden="true"></div>
+  <script type="module" src="/overlay.js"></script>
+</body>
+</html>

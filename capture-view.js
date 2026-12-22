@@ -76,7 +76,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
   const title = isLoot ? 'Лут-логер' : 'DPS-метр';
   const subtitle = isLoot
     ? 'Живой журнал добычи из игровых событий: кто, что и откуда забрал.'
-    : 'Урон и исцеление участников боя в реальном времени, без оверлея.';
+    : 'Урон и исцеление участников боя в реальном времени.';
   const actions = isLoot
     ? button('Экспорт CSV', 'download', 'capture-export-loot') + button('Очистить лог', 'trash', 'capture-reset-loot')
     : button('Сбросить бой', 'trash', 'capture-reset-dps');
@@ -117,6 +117,21 @@ export function captureShell(view, data, lang, h, ui = {}) {
 export function captureLive(view, data, lang, h, ui = {}) {
   if (!data) return '<div class="empty">Загрузка…</div>';
   return view === 'loot' ? lootLive(data, lang, h) : dpsLive(data, lang, h);
+}
+
+export function topStats(stats, lang, I, t = value => value) {
+  const s = stats || {};
+  const might = Number(s.might || 0), favor = Number(s.favor || 0);
+  const rows = [
+    ['pveFame', 'sword', 'Слава PvE', numFmt(s.pveFame, lang)],
+    ['fameCredits', 'spark', 'Свободка', numFmt(s.fameCredits, lang)],
+    ['might', 'might', 'Могущество', numFmt(might, lang, might < 1000 ? 1 : 0)],
+    ['favor', 'favor', 'Благосклонность', numFmt(favor, lang, favor < 1000 ? 1 : 0)]
+  ];
+  return rows.map(([id, icon, label, value]) => {
+    const name = escName(t(label));
+    return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b>' + value + '</b><span>' + name + '</span></div></div>';
+  }).join('');
 }
 
 function itemName(id, h) {
