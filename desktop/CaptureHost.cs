@@ -62,6 +62,9 @@ class CaptureHost
     static extern int pcap_setfilter(IntPtr p, ref bpf_program fp);
 
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
+    static extern int pcap_setbuff(IntPtr p, int dim);
+
+    [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern int pcap_next_ex(IntPtr p, out IntPtr pkt_header, out IntPtr pkt_data);
 
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -257,6 +260,7 @@ class CaptureHost
             StatusLine("{\"event\":\"error\",\"code\":\"open_failed\",\"message\":\"" + JsonEscape(errbuf.ToString()) + "\"}");
             return 5;
         }
+        try { pcap_setbuff(handle, 16 * 1024 * 1024); } catch { }
         int linkType = pcap_datalink(handle);
         if (linkType != 1)
         {

@@ -43,6 +43,9 @@ const MAX_DPS_ROWS = 60;
 const MAX_BUFFS = 24;
 const MAX_PENDING_BUFFS = 8;
 const MAX_TRADE_SESSIONS = 32;
+const TRADE_FINISHED_TTL_MS = 120000;
+const TRADE_STALE_TTL_MS = 600000;
+const TRADE_INVITE_TTL_MS = 60000;
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
@@ -203,6 +206,7 @@ export class AlbionTracker {
     this.namesDirty = false;
     this.onNamesChanged = null;
     this.tradeSessions = new Map();
+    this.pendingTradeInvite = null;
     this.onTrade = null;
   }
 
@@ -220,6 +224,7 @@ export class AlbionTracker {
     if (scope === 'all') {
       this.activeBuffs.clear();
       this.tradeSessions.clear();
+      this.pendingTradeInvite = null;
     }
   }
 
@@ -229,6 +234,7 @@ export class AlbionTracker {
     this.lootBodies.clear();
     this.activeBuffs.clear();
     this.tradeSessions.clear();
+    this.pendingTradeInvite = null;
   }
 
   markNamesChanged() {
@@ -462,11 +468,21 @@ export class AlbionTracker {
     const ts = num(message.timestamp, this.now());
     if (message.kind === 'event') this.handleEvent(message.code, message.params || {}, ts);
     else if (message.kind === 'response') this.handleResponse(message.code, message.returnCode, message.params || {}, ts);
+    else if (message.kind === 'request') this.handleRequest(message.code, message.params || {}, ts);
+  }
+
+  handleRequest(code, params, ts = this.now()) {
+    if (code !== OPS.INVITE_TO_PLAYER_TRADE) return;
+    const targetId = tradeKey(params[0]);
+    if (!targetId) return;
+    if (this.local.objectId && targetId === this.local.objectId) return;
+    this.pendingTradeInvite = { objectId: targetId, at: ts };
   }
 
   handleResponse(code, returnCode, params, ts = this.now()) {
     if (code === OPS.INVITE_TO_PLAYER_TRADE) {
       if (returnCode === 0 || returnCode === undefined) this.handleTradeInvitation(params, ts);
+      else this.pendingTradeInvite = null;
       return;
     }
     if (code !== OPS.JOIN || (returnCode !== 0 && returnCode !== undefined)) return;
@@ -605,8 +621,7 @@ export class AlbionTracker {
         break;
       }
       case EVENTS.PLAYER_TRADE_CANCEL: {
-        const tradeId = tradeKey(params[0]);
-        if (tradeId) this.tradeSessions.delete(tradeId);
+        this.handleTradeCancel(params, ts);
         break;
       }
       case EVENTS.PLAYER_TRADE_UPDATE: {
@@ -1019,11 +1034,29 @@ export class AlbionTracker {
     this.stats.lastAt = ts;
   }
 
+  pruneTradeSessions(ts) {
+    if (!Number.isFinite(ts)) return;
+    for (const [key, session] of this.tradeSessions) {
+      const finishedAt = session.finishedAt || 0;
+      if (finishedAt > 0) {
+        if (ts - finishedAt > TRADE_FINISHED_TTL_MS) this.tradeSessions.delete(key);
+      } else if (session.updatedAt > 0 && ts - session.updatedAt > TRADE_STALE_TTL_MS) {
+        this.tradeSessions.delete(key);
+      }
+    }
+  }
+
   tradeSession(tradeId, ts) {
+    this.pruneTradeSessions(ts);
     let session = this.tradeSessions.get(tradeId);
     if (!session) {
       if (this.tradeSessions.size >= MAX_TRADE_SESSIONS) {
-        this.tradeSessions.delete(this.tradeSessions.keys().next().value);
+        let victim = '';
+        for (const [key, value] of this.tradeSessions) {
+          if (value.finishedAt > 0) { victim = key; break; }
+        }
+        if (!victim) victim = this.tradeSessions.keys().next().value;
+        if (victim !== undefined) this.tradeSessions.delete(victim);
       }
       session = {
         tradeId,
@@ -1032,6 +1065,8 @@ export class AlbionTracker {
         updatedAt: ts,
         revision: null,
         hasUpdate: false,
+        finishedAt: 0,
+        lastSignature: '',
         localSilver: 0,
         partnerSilver: 0,
         localItems: [],
@@ -1042,23 +1077,56 @@ export class AlbionTracker {
     return session;
   }
 
+  isSelfName(name) {
+    return sameName(name, this.local.name) || sameName(name, this.local.autoName) || sameName(name, this.local.manualName);
+  }
+
+  assignTradePartner(session, rawId, rawName, rawGuild, ts, usePending = false) {
+    const selfId = this.local.objectId;
+    const rawKey = tradeKey(rawId);
+    const rawIsSelf = !!rawKey && !!selfId && rawKey === selfId;
+    const partnerId = rawIsSelf ? '' : rawKey;
+    const name = rawIsSelf ? '' : cleanName(rawName);
+    const guild = rawIsSelf ? '' : cleanName(rawGuild);
+    if (partnerId) {
+      if (session.partner.objectId !== partnerId) {
+        session.partner = { objectId: partnerId, name: '', guild: '' };
+      }
+      if (name && !this.isSelfName(name)) session.partner.name = name;
+      if (guild) session.partner.guild = guild;
+      if (!(session.finishedAt > 0)) this.pendingTradeInvite = null;
+      return;
+    }
+    if (usePending && !session.partner.objectId) {
+      const pending = this.pendingTradeInvite;
+      if (pending && pending.objectId && pending.objectId !== selfId && ts >= pending.at && ts - pending.at <= TRADE_INVITE_TTL_MS) {
+        session.partner.objectId = pending.objectId;
+        if (!(session.finishedAt > 0)) this.pendingTradeInvite = null;
+        return;
+      }
+    }
+    if (!rawIsSelf && !(name && this.isSelfName(name))) {
+      if (name && !session.partner.name) session.partner.name = name;
+      if (guild && !session.partner.guild) session.partner.guild = guild;
+    }
+  }
+
   handleTradeInvitation(params, ts) {
     const tradeId = tradeKey(params[6]);
     if (!tradeId) return;
     const session = this.tradeSession(tradeId, ts);
-    const partnerId = tradeKey(params[0]);
-    if (partnerId) session.partner.objectId = partnerId;
-    const name = cleanName(params[1]);
-    if (name) session.partner.name = name;
-    const guild = cleanName(params[2]);
-    if (guild) session.partner.guild = guild;
+    this.assignTradePartner(session, params[0], params[1], params[2], ts, true);
     if (!session.hasUpdate && ts < session.startedAt) session.startedAt = ts;
+    this.maybeEmitTrade(session);
   }
 
   handleTradeUpdate(params, ts) {
     const tradeId = tradeKey(params[0]);
     if (!tradeId) return;
+    this.pruneTradeSessions(ts);
+    const existed = this.tradeSessions.has(tradeId);
     const session = this.tradeSession(tradeId, ts);
+    if (!existed) this.assignTradePartner(session, '', '', '', ts, true);
     const revision = Math.trunc(num(params[1], 0));
     if (session.revision !== null && revision < session.revision) return;
     session.revision = revision;
@@ -1068,45 +1136,65 @@ export class AlbionTracker {
     session.partnerSilver = tradeSilver(params[4]);
     session.localItems = buildTradeItems(tradeIntList(params, 8), tradeIntList(params, 15), this.itemIndex);
     session.partnerItems = buildTradeItems(tradeIntList(params, 18), tradeIntList(params, 25), this.itemIndex);
+    this.maybeEmitTrade(session);
   }
 
   resolveTradePartner(session) {
-    const partner = {
+    let partner = {
       objectId: session.partner.objectId || '',
       name: session.partner.name || '',
       guild: session.partner.guild || ''
     };
-    if (partner.objectId && partner.objectId === this.local.objectId) partner.name = '';
-    const entity = partner.objectId ? this.entities.get(partner.objectId) : null;
-    if (!partner.name && entity?.name) partner.name = entity.name;
-    if (!partner.guild && entity?.guild) partner.guild = entity.guild;
-    if (sameName(partner.name, this.local.name) || sameName(partner.name, this.local.autoName) || sameName(partner.name, this.local.manualName)) {
-      partner.name = '';
+    if (partner.objectId && this.local.objectId && partner.objectId === this.local.objectId) {
+      partner = { objectId: '', name: '', guild: '' };
     }
+    if (partner.objectId) {
+      const entity = this.entities.get(partner.objectId);
+      if (!partner.name && entity?.name) partner.name = entity.name;
+      if (!partner.guild && entity?.guild) partner.guild = entity.guild;
+    }
+    if (this.isSelfName(partner.name)) partner.name = '';
     return partner;
+  }
+
+  maybeEmitTrade(session) {
+    if (!session || !(session.finishedAt > 0) || !session.hasUpdate) return;
+    const outgoingItems = session.localItems.map(item => ({ ...item }));
+    const incomingItems = session.partnerItems.map(item => ({ ...item }));
+    if (!outgoingItems.length && !incomingItems.length && !session.localSilver && !session.partnerSilver) return;
+    const trade = {
+      tradeId: session.tradeId,
+      ts: session.finishedAt,
+      startedAt: session.startedAt || session.finishedAt,
+      partner: this.resolveTradePartner(session),
+      outgoing: { silver: session.localSilver, items: outgoingItems },
+      incoming: { silver: session.partnerSilver, items: incomingItems }
+    };
+    const signature = JSON.stringify([trade.ts, trade.startedAt, trade.partner, trade.outgoing, trade.incoming]);
+    if (signature === session.lastSignature) return;
+    session.lastSignature = signature;
+    if (typeof this.onTrade === 'function') {
+      try { this.onTrade(trade); } catch {}
+    }
+  }
+
+  handleTradeCancel(params, ts = this.now()) {
+    const tradeId = tradeKey(params[0]);
+    if (!tradeId) return;
+    const session = this.tradeSessions.get(tradeId);
+    if (session && session.finishedAt > 0) return;
+    this.tradeSessions.delete(tradeId);
   }
 
   handleTradeFinished(params, ts) {
     const tradeId = tradeKey(params[0]);
     if (!tradeId) return;
-    const session = this.tradeSessions.get(tradeId);
-    if (!session) return;
-    this.tradeSessions.delete(tradeId);
-    if (!session.hasUpdate) return;
-    const outgoingItems = session.localItems.map(item => ({ ...item }));
-    const incomingItems = session.partnerItems.map(item => ({ ...item }));
-    if (!outgoingItems.length && !incomingItems.length && !session.localSilver && !session.partnerSilver) return;
-    const trade = {
-      tradeId,
-      ts,
-      startedAt: session.startedAt || ts,
-      partner: this.resolveTradePartner(session),
-      outgoing: { silver: session.localSilver, items: outgoingItems },
-      incoming: { silver: session.partnerSilver, items: incomingItems }
-    };
-    if (typeof this.onTrade === 'function') {
-      try { this.onTrade(trade); } catch {}
-    }
+    this.pruneTradeSessions(ts);
+    const existed = this.tradeSessions.has(tradeId);
+    const session = this.tradeSession(tradeId, ts);
+    if (!existed) this.assignTradePartner(session, '', '', '', ts, true);
+    if (!(session.finishedAt > 0)) session.finishedAt = ts;
+    this.maybeEmitTrade(session);
   }
 
   handleActiveSpellEffects(params, ts) {

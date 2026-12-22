@@ -1,4 +1,4 @@
-AO Liana 2.4.0 for Windows x64
+AO Liana 2.4.1 for Windows x64
 ================================
 
 ENGLISH
@@ -15,8 +15,13 @@ Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
 https://developer.microsoft.com/microsoft-edge/webview2/
 
 The app profile is stored in %LOCALAPPDATA%\AvalonAtlas\WebView2.
-Maps and language are stored separately from your regular browser.
-Use JSON export and import to move your map.
+Data and language are stored separately from your regular browser.
+Interface languages: Русский, English, Deutsch, Español.
+In Settings you can choose language, server region, window theme (dark/light),
+window resolution and autostart with Albion Online (tray icon).
+
+Roads of Avalon: search a portal to see its chests; the last checked portal
+stays on top, and earlier portals are kept in Search history.
 
 Internet access is needed for player statistics, market prices and item icons.
 
@@ -109,7 +114,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.4.0 для Windows x64
+AO Liana 2.4.1 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -123,8 +128,13 @@ Node.js уже входит в комплект.
 https://developer.microsoft.com/microsoft-edge/webview2/
 
 Профиль приложения хранится в %LOCALAPPDATA%\AvalonAtlas\WebView2.
-Карты и язык хранятся отдельно от обычного браузера.
-Для переноса карты используйте экспорт и импорт JSON.
+Данные и язык хранятся отдельно от обычного браузера.
+Языки интерфейса: Русский, English, Deutsch, Español.
+В настройках можно выбрать язык, регион сервера, тему окна (тёмная/светлая),
+разрешение окна и автозапуск с Albion Online (значок в трее).
+
+Дороги Авалона: найдите портал, чтобы увидеть сундуки; последний проверенный
+портал остаётся главным, а предыдущие складываются в «Историю поиска».
 
 Для статистики игроков, рыночных цен и загрузки иконок нужен интернет.
 

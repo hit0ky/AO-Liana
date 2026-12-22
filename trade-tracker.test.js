@@ -4,6 +4,7 @@ import { AlbionTracker, EVENTS, OPS } from './albion-tracker.js';
 
 const ev = (code, params, ts) => ({ kind: 'event', code, params, timestamp: ts });
 const resp = (code, params, ts) => ({ kind: 'response', code, returnCode: 0, params, timestamp: ts });
+const req = (code, params, ts) => ({ kind: 'request', code, params, timestamp: ts });
 const guid = byte => Buffer.alloc(16, byte);
 
 test('trade wire codes match the Photon protocol', () => {
@@ -145,4 +146,114 @@ test('cluster change drops an unfinished trade session', () => {
   tracker.handleMessage(resp(OPS.JOIN, { 0: 101, 1: guid(1), 2: 'Hero' }, 300));
   tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7010 }, 350));
   assert.equal(trades.length, 0);
+});
+
+test('records only the final compacted items when an offered item is removed', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
+  const trades = [];
+  tracker.onTrade = trade => trades.push(trade);
+
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 900, 1: 'Merchant', 2: 'Traders', 6: 7101 }, 100));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7101, 1: 1, 8: [1841, 1841, 1841], 15: [1, 1, 1]
+  }, 200));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7101, 1: 2, 8: [1841, 1841], 15: [1, 1]
+  }, 300));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7101, 1: 1, 8: [1841, 1841, 1841], 15: [1, 1, 1]
+  }, 350));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7101 }, 400));
+
+  assert.equal(trades.length, 1);
+  assert.deepEqual(trades[0].outgoing.items, [
+    { itemIndex: 1841, itemId: 'T4_BAG', quantity: 1 },
+    { itemIndex: 1841, itemId: 'T4_BAG', quantity: 1 }
+  ]);
+});
+
+test('corrects a finished trade when the final update arrives late and keeps the same id', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(1), 2: 'Hero' }, 50));
+  const trades = [];
+  tracker.onTrade = trade => trades.push(trade);
+
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 900, 1: 'Merchant', 6: 7201 }, 100));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7201, 1: 1, 8: [1841, 1841, 1841], 15: [1, 1, 1]
+  }, 200));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7201 }, 500));
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].ts, 500);
+  assert.equal(trades[0].outgoing.items.length, 3);
+
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_CANCEL, { 0: 7201 }, 550));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7201, 1: 2, 8: [1841, 1841], 15: [1, 1]
+  }, 600));
+  assert.equal(trades.length, 2);
+  assert.equal(trades[1].ts, 500);
+  assert.equal(trades[1].outgoing.items.length, 2);
+
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7201, 1: 2, 8: [1841, 1841], 15: [1, 1]
+  }, 650));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7201 }, 700));
+  assert.equal(trades.length, 2);
+});
+
+test('handles finish before update and corrects partner details from a late invitation', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
+  const trades = [];
+  tracker.onTrade = trade => trades.push(trade);
+
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7301 }, 500));
+  assert.equal(trades.length, 0);
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, {
+    0: 7301, 1: 1, 8: [1841], 15: [2]
+  }, 600));
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].ts, 500);
+  assert.deepEqual(trades[0].partner, { objectId: '', name: '', guild: '' });
+
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 900, 1: 'Late', 2: 'GuildL', 6: 7301 }, 700));
+  assert.equal(trades.length, 2);
+  assert.equal(trades[1].ts, 500);
+  assert.deepEqual(trades[1].partner, { objectId: '900', name: 'Late', guild: 'GuildL' });
+
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 900, 1: 'Late', 2: 'GuildL', 6: 7301 }, 750));
+  assert.equal(trades.length, 2);
+});
+
+test('uses the outgoing invite target fallback and never stores the local player as partner', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: {} });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(1), 2: 'Hero' }, 10));
+  const trades = [];
+  tracker.onTrade = trade => trades.push(trade);
+
+  tracker.handleMessage(req(OPS.INVITE_TO_PLAYER_TRADE, { 0: 200 }, 50));
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 100, 1: 'Hero', 2: 'SelfGuild', 6: 7401 }, 60));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, { 0: 7401, 1: 1, 8: [1841], 15: [1] }, 100));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7401 }, 200));
+  assert.equal(trades.length, 1);
+  assert.deepEqual(trades[0].partner, { objectId: '200', name: '', guild: '' });
+
+  tracker.handleMessage(ev(EVENTS.INVITATION_PLAYER_TRADE, { 0: 100, 1: 'Hero', 2: 'SelfGuild', 6: 7402 }, 300));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, { 0: 7402, 1: 1, 2: 10000 }, 350));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7402 }, 400));
+  assert.equal(trades.length, 2);
+  assert.deepEqual(trades[1].partner, { objectId: '', name: '', guild: '' });
+
+  tracker.handleMessage(req(OPS.INVITE_TO_PLAYER_TRADE, { 0: 202 }, 800));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, { 0: 7403, 1: 1, 2: 20000 }, 850));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7403 }, 900));
+  assert.equal(trades.length, 3);
+  assert.deepEqual(trades[2].partner, { objectId: '202', name: '', guild: '' });
+
+  tracker.handleMessage(req(OPS.INVITE_TO_PLAYER_TRADE, { 0: 203 }, 1000));
+  tracker.handleMessage({ kind: 'response', code: OPS.INVITE_TO_PLAYER_TRADE, returnCode: 6441, params: {}, timestamp: 1010 });
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_UPDATE, { 0: 7404, 1: 1, 2: 30000 }, 1050));
+  tracker.handleMessage(ev(EVENTS.PLAYER_TRADE_FINISHED, { 0: 7404 }, 1100));
+  assert.equal(trades.length, 4);
+  assert.deepEqual(trades[3].partner, { objectId: '', name: '', guild: '' });
 });

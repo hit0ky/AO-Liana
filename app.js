@@ -1,5 +1,5 @@
 import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, setProductionReference, dailyRates } from './production.js';
-import { translate, localize, cityLabel } from './i18n.js';
+import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i18n.js';
 import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
 import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from './player-stats.js';
@@ -9,6 +9,7 @@ import { splitBody, splitResult } from './split-view.js';
 import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
+import { settingsBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -49,6 +50,7 @@ const icons = {
   heart:'<path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/>',
   overlay:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18 M14 13h4v4h-4z"/>',
   trade:'<path d="M4 8h14l-3-3 M20 16H6l3 3"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
   stealth:'<path d="M3 3l18 18 M10.6 5.2A9.6 9.6 0 0 1 12 5c5 0 9 4 9 7 0 1.2-.5 2.4-1.3 3.5 M6.4 7.4C4.3 8.8 3 10.7 3 12c0 3 4 7 9 7 1.5 0 2.9-.4 4.1-1 M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   move:'<path d="M12 3v18 M3 12h18 M12 3 9 6 M12 3l3 3 M12 21l-3-3 M12 21l3-3 M3 12l3-3 M3 12l3 3 M21 12l-3-3 M21 12l-3 3"/>',
@@ -64,9 +66,17 @@ function sigil(cls='') {
 }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let language='ru';
-try{if(localStorage.getItem('avalon-language')==='en')language='en';}catch{}
+try{language=normalizeLanguage(localStorage.getItem('avalon-language'));}catch{}
 document.documentElement.lang=language;
-const fmt = n => Number(n||0).toLocaleString(language==='ru'?'ru-RU':'en-US', {maximumFractionDigits:1});
+let theme=DEFAULT_THEME;
+try{const saved=localStorage.getItem('avalon-window-theme');if(THEMES.some(item=>item.id===saved))theme=saved;}catch{}
+function applyTheme(next,save=true){
+  theme=THEMES.some(item=>item.id===next)?next:DEFAULT_THEME;
+  document.documentElement.dataset.theme=theme;
+  if(save){try{localStorage.setItem('avalon-window-theme',theme);}catch{}}
+}
+applyTheme(theme,false);
+const fmt = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractionDigits:1});
 const uid = () => Math.random().toString(36).slice(2,10);
 const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
   breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
@@ -79,7 +89,7 @@ function itemImage(id){
   const src=localIcons.has(id)?'/assets/'+id+'.png':'/item-image/'+id;
   return '<span class="item-frame"><img src="'+esc(src)+'" alt="" loading="lazy"><span class="item-fallback">'+I('diamond')+'</span></span>';
 }
-let zones={}, recipes=[], names={}, localized={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', selected='', map, statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
+let zones={}, recipes=[], names={}, localized={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
 let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
 let lastAutoPriceKey='',priceRequest=0;
@@ -94,29 +104,19 @@ let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
 let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,timer:null,polling:false,needsFullRender:false};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
-let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0};
+let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
+let desktopSettings={data:null,error:'',loading:false};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
-function seed(){
-  const ns=['Cases-Ugumlos','Casitos-Alieam','Ceros-Aeaylum','Casos-Aiagsum','Ceres-Iooinum'];
-  const xy=[[440,200],[154,115],[720,100],[190,325],[700,320]];
-  return {demo:true,nodes:ns.map((name,i)=>({id:String(i),name,x:xy[i][0],y:xy[i][1]})),
-    links:[1,2,3,4].map((n,i)=>({id:'l'+n,a:'0',b:String(n),size:i===1?20:7,expires:Date.now()+[3,5,2,4][i]*3600000}))};
-}
-function save(){try{localStorage.setItem('avalon-atlas-map-v1',JSON.stringify(map));}catch{toast('Не удалось сохранить карту в браузере');}}
-function loadMap(){
-  try {const d=JSON.parse(localStorage.getItem('avalon-atlas-map-v1')); if(d && Array.isArray(d.nodes) && Array.isArray(d.links)) return d;}catch{}
-  return seed();
-}
 function toast(s){const el=$('#toast');el.textContent=translate(s,language);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
 async function json(url){const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');return d;}
 function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
 function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['overlay','overlay','Оверлей']];
+  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['overlay','overlay','Оверлей'],['settings','settings','Настройки']];
   const navView=view==='compare'?'stats':view;
   const current=nav.find(n=>n[0]===navView)[2];
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
@@ -127,8 +127,8 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.0 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button><select id="language" aria-label="Язык"><option value="ru" '+(language==='ru'?'selected':'')+'>Русский</option><option value="en" '+(language==='en'?'selected':'')+'>English</option></select><label class="region">'+I('globe')+'<select id="region" aria-label="Регион сервера">'+Object.entries(regions).map(([v,n])=>'<option value="'+v+'" '+(v===region?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></header><div class="content">'+tabs+body+'</div></main></div>';
+    '<div class="side-foot">AO Liana · v2.4.1 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
   updateTopStats();
@@ -145,7 +145,7 @@ function updateSyncIndicator(){
   const el=$('#sync-status');if(!el)return;
   const values=Object.values(syncState.sources||{}),failed=values.filter(v=>v==='unavailable').length;
   const busy=syncState.running||!syncState.lastCheck;
-  const time=syncState.lastCheck?new Date(syncState.lastCheck).toLocaleTimeString(language==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit'}):'';
+  const time=syncState.lastCheck?new Date(syncState.lastCheck).toLocaleTimeString(localeOf(language),{hour:'2-digit',minute:'2-digit'}):'';
   const label=busy?'Проверка данных…':failed===values.length&&failed?'Нет связи':failed?'Частично · '+time:'Проверено · '+time;
   el.className='sync-status '+(busy?'busy':failed?'partial':'ok');
   el.innerHTML='<i></i><span>'+esc(translate(label,language))+'</span>';
@@ -155,33 +155,18 @@ function updateSyncIndicator(){
 function canRefreshView(){
   return !$('#modal-root')?.children.length&&!document.activeElement?.matches('input,select,textarea');
 }
+function canRefreshTrades(){return !$('#modal-root')?.children.length;}
 function heading(k,title,sub,actions=''){return '<div class="page-head"><h1>'+title+'</h1>'+(actions?'<div class="panel-tools">'+actions+'</div>':'')+'</div>';}
-const live = l => l.expires>Date.now();
-function remaining(t){let m=Math.max(0,Math.ceil((t-Date.now())/60000));const h=language==='ru'?' ч ':' h ',min=language==='ru'?' мин':' min';return m>=60?Math.floor(m/60)+h+String(m%60).padStart(2,'0')+min:m+min;}
-function node(id){return map.nodes.find(n=>n.id===id);}
-function metric(icon,value,label){return '<div class="metric"><div class="metric-icon">'+I(icon)+'</div><div><div class="metric-value">'+esc(value)+'</div><div class="metric-label">'+label+'</div></div></div>';}
 function statBox(icon,value,label,valueClass=''){return '<div class="stat-box stat-icon-box"><span class="stat-icon">'+I(icon)+'</span><div><b'+(valueClass?' class="'+valueClass+'"':'')+'>'+value+'</b><span>'+label+'</span></div></div>';}
 const statGroupIcons={PvE:'sword',Gathering:'pickaxe',Crafting:'craft',FishingFame:'fish',FarmingFame:'sprout',CrystalLeague:'gem'};
 const statGroupIcon=key=>statGroupIcons[key]||'spark';
 function renderMap(){
-  if(!node(selected)) selected=map.nodes[0]?.id||'';
-  const active=map.links.filter(live);
-  const next=active.length?remaining(Math.min(...active.map(l=>l.expires))):'—';
-  const body=heading('Навигация / Авалон','Дороги Авалона','Отмечайте порталы, следите за связями и планируйте маршруты.',button('Добавить связь','plus','add-link','primary'))+
+  const body=heading('Навигация / Авалон','Дороги Авалона','Найдите портал и смотрите историю проверок.')+
     '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Поиск зоны Авалона</span></label>'+
     '<input id="map-zone-query" type="search" placeholder="Введите название зоны, например Cases-Ugumlos" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="map-zone-results">'+
-    '<div id="map-zone-results" class="map-search-results hidden" role="listbox"></div></div><div id="map-previews" class="map-previews"></div>'+
-    '<div class="metrics">'+metric('link',active.length,'Активные связи')+metric('layers',map.nodes.length,'Зоны на карте')+metric('clock',next,'До ближайшего закрытия')+'</div>'+
-    '<div class="board-layout"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('link')+'Связи порталов</div><div class="panel-tools">'+button('Найти маршрут','route','route','small')+'</div></div>'+
-    (map.demo?'<div class="map-list-note">Пример карты</div>':'')+
-    '<div class="connection-list">'+(map.links.length?[...map.links].sort((a,b)=>Number(live(b))-Number(live(a))||a.expires-b.expires).map(l=>
-      '<article class="connection-card"><div class="connection-main"><div class="connection-route"><button data-select-zone="'+esc(l.a)+'">'+esc(node(l.a)?.name||'—')+'</button>'+I('chevron')+'<button data-select-zone="'+esc(l.b)+'">'+esc(node(l.b)?.name||'—')+'</button></div>'+
-      '<div class="connection-meta"><span class="status '+(live(l)?'':'expired')+'"><i class="connection-dot"></i><span data-exp="'+l.expires+'">'+(live(l)?remaining(l.expires):'Закрыт')+'</span></span><span>'+l.size+' чел.</span></div></div>'+
-      iconButton('edit','edit-'+l.id,'Редактировать связь')+'</article>').join(''):'<div class="empty">Добавьте первую связь порталов.</div>')+'</div></section>'+
-    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('portal')+'Выбранная зона</div></div><div id="inspector"></div></section></div>'+
-    '<section class="panel below"><div class="panel-head"><div class="panel-title">'+I('layers')+'Зоны на карте</div><div class="panel-tools">'+iconButton('upload','import','Импорт карты')+iconButton('download','export','Экспорт карты')+iconButton('trash','clear','Очистить карту')+'</div></div>'+
-    '<div class="zone-list">'+(map.nodes.length?map.nodes.map(n=>'<button class="zone-chip '+(n.id===selected?'active':'')+'" data-select-zone="'+esc(n.id)+'">'+esc(n.name)+'</button>').join(''):'<span class="muted">Зон пока нет.</span>')+'</div></section>';
-  shell(body); renderMapPreviews();renderInspector();
+    '<div id="map-zone-results" class="map-search-results hidden" role="listbox"></div></div>'+
+    '<div id="map-previews" class="map-previews"></div>';
+  shell(body);renderMapPreviews();
 }
 function chestRows(z){
   return Object.entries(chestNames).map(([k,label])=>{
@@ -189,73 +174,47 @@ function chestRows(z){
     return '<div class="loot-row chest-'+color+'"><span>'+I('chest')+label+'</span><b>'+fmt(z?.chests?.[k]||0)+'</b></div>';
   }).join('');
 }
-function renderInspector(){
-  const el=$('#inspector');if(!el)return;
-  const n=node(selected),z=n&&zones[n.name];
-  if(!n){el.innerHTML='<div class="empty">Выберите зону на карте.</div>';localize(el,language);return;}
-  el.innerHTML='<div class="inspector"><div class="zone-emblem">'+sigil()+'</div><h2 class="zone-name">'+esc(n.name)+'</h2><span class="pill">'+I('diamond','icon')+' T'+(z?.tier||'—')+' · '+esc(typeName(z?.type))+'</span>'+
-    '<div class="section-label">Сундуки зоны</div>'+chestRows(z)+
-    '<div class="section-label">Связей</div><div class="detail-row"><span>Активные</span><b>'+map.links.filter(l=>live(l)&&(l.a===n.id||l.b===n.id)).length+'</b></div>'+
-    '<div class="below stack">'+button('Информация о зоне','search','zone-info','small full')+button('Удалить зону','trash','remove-zone','small full danger')+'</div></div>';
-  localize(el,language);
-}
 function modal(title, body, form=''){
   $('#modal-root').innerHTML='<div class="modal-back"><section class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+iconButton('close','close','Закрыть')+'</div>'+
     (form?'<form class="pad" data-form="'+form+'">'+body+'</form>':'<div class="pad">'+body+'</div>')+'</section></div>';
   localize($('#modal-root'),language);
   setTimeout(()=>$('#modal-root input:not([type=hidden]), #modal-root select, #modal-root button[data-action="close"]')?.focus(),0);
 }
-function closeModal(){$('#modal-root').innerHTML='';}
+function closeModal(){
+  $('#modal-root').innerHTML='';
+  if(view==='trades'&&tradesState.pendingRender&&canRefreshTrades())renderTrades();
+}
 const actions = label => '<div class="modal-actions">'+button('Отмена',null,'close')+'<button class="btn primary" type="submit">'+esc(label)+'</button></div>';
-function zoneOptions(){return '<datalist id="zone-options">'+Object.keys(zones).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist>';}
-function zoneInput(name,label,value=''){return '<label class="field">'+label+'<input name="'+name+'" list="zone-options" value="'+esc(value)+'" maxlength="60" required placeholder="Название зоны"></label>';}
-function linkModal(id){
-  const l=map.links.find(x=>x.id===id);
-  modal(l?'Редактировать связь':'Новая связь',
-    (map.demo&&!l?'<p class="notice">При добавлении своей связи пример карты будет заменён.</p>':'')+
-    '<div class="form-grid">'+zoneInput('a','Откуда',l?node(l.a)?.name:'')+zoneInput('b','Куда',l?node(l.b)?.name:'')+
-    '<label class="field">Размер портала<select name="size">'+[2,7,20].map(size=>'<option value="'+size+'" '+(size===(l?.size||7)?'selected':'')+'>'+size+' чел.</option>').join('')+'</select></label>'+
-    '<label class="field">Осталось минут<input name="minutes" type="number" min="1" max="1440" value="'+(l?Math.max(1,Math.ceil((l.expires-Date.now())/60000)):180)+'" required></label></div>'+
-    zoneOptions()+(l?'<div class="below">'+button('Удалить связь','trash','delete-link-'+l.id,'danger small')+'</div><input type="hidden" name="id" value="'+esc(l.id)+'">':'')+actions('Сохранить'),'link');
-}
-function addNode(name){
-  let n=map.nodes.find(x=>x.name.toLowerCase()===name.toLowerCase());if(n)return n;
-  const index=map.nodes.length, angle=index*2.39996, radius=65+Math.min(index,12)*13;
-  n={id:uid(),name,x:Math.round(440+Math.cos(angle)*radius*1.65),y:Math.round(205+Math.sin(angle)*radius*.75)};
-  map.nodes.push(n);return n;
-}
-function zoneSearch(){
-  modal('Проверить зону','<label class="field">Название зоны<input id="zone-query" list="zone-options" placeholder="Например, Cases-Ugumlos" autocomplete="off"></label>'+zoneOptions()+'<div id="zone-results" class="below"><div class="muted">Введите название для поиска по базе зон.</div></div>');
-}
-function zoneResult(name){
-  const z=zones[name];if(!z)return '';
-  return '<div class="zone-emblem">'+sigil()+'</div><h3 class="zone-name">'+esc(name)+'</h3><span class="pill">T'+z.tier+' · '+esc(typeName(z.type))+'</span>'+
-    '<div class="section-label">Сундуки зоны</div>'+chestRows(z)+
-    '<div class="below">'+button('Показать на карте','target','locate-'+Object.keys(zones).indexOf(name),'full small')+'</div>';
-}
-function updateZoneSearch(value){
-  const out=$('#zone-results');if(!out)return;
-  const q=value.trim().toLowerCase();if(!q){out.innerHTML='<div class="muted">Введите название для поиска по базе зон.</div>';localize(out,language);return;}
-  const exact=Object.keys(zones).find(n=>n.toLowerCase()===q);
-  if(exact){out.innerHTML=zoneResult(exact);localize(out,language);return;}
-  const matches=Object.keys(zones).filter(n=>n.toLowerCase().includes(q)).slice(0,8);
-  out.innerHTML=matches.length?matches.map(n=>'<button class="result-btn" data-action="pick-zone-'+Object.keys(zones).indexOf(n)+'">'+esc(n)+I('chevron')+'</button>').join(''):'<div class="empty">Зона не найдена в базе. При добавлении связи можно указать своё название.</div>';
-  localize(out,language);
-}
 let mapSearchMatches=[],mapSearchActive=0;
 let mapPreviews=[];
 try{const saved=JSON.parse(localStorage.getItem('avalon-zone-previews')||'[]');if(Array.isArray(saved))mapPreviews=saved.filter(n=>typeof n==='string');}catch{}
 function saveMapPreviews(){try{localStorage.setItem('avalon-zone-previews',JSON.stringify(mapPreviews));}catch{}}
 function renderMapPreviews(){
   const el=$('#map-previews');if(!el)return;
-  el.innerHTML=mapPreviews.filter(n=>zones[n]).map(name=>{
-    const z=zones[name],index=mapPreviews.indexOf(name);
-    return '<article class="zone-preview"><div class="zone-preview-head"><div><b>'+esc(name)+'</b><span class="pill">T'+esc(z.tier)+' · '+esc(typeName(z.type))+'</span></div>'+
-      '<button class="btn icon-btn" data-close-preview="'+index+'" title="Закрыть" aria-label="Закрыть">'+I('close')+'</button></div>'+
-      '<div class="zone-preview-chests">'+chestRows(z)+'</div>'+
-      '<div class="zone-preview-actions">'+button(node(selected)?.name===name?'Выбрано на карте':map.nodes.some(n=>n.name===name)?'Выбрать на карте':'На карту',
-        'target','locate-'+Object.keys(zones).indexOf(name),'small '+(node(selected)?.name===name?'map-selected':''))+'</div></article>';
-  }).join('');
+  const names=mapPreviews.filter(n=>zones[n]);
+  if(!names.length){
+    el.innerHTML='<div class="empty">'+esc(translate('Порталы появятся здесь после поиска.',language))+'</div>';
+    return;
+  }
+  const main=names[0],z=zones[main],mainIndex=mapPreviews.indexOf(main);
+  const removeLabel=esc(translate('Убрать из истории',language));
+  let html='<article class="zone-preview zone-preview-main">'+
+    '<div class="zone-preview-head"><div><span class="section-label zone-preview-kicker">'+esc(translate('Последний проверенный портал',language))+'</span><b>'+esc(main)+'</b>'+
+    '<span class="pill">'+I('diamond','icon')+' T'+esc(z.tier||'—')+' · '+esc(translate(typeName(z.type),language))+'</span></div>'+
+    '<button class="btn icon-btn" data-close-preview="'+mainIndex+'" title="'+removeLabel+'" aria-label="'+removeLabel+'">'+I('close')+'</button></div>'+
+    '<div class="zone-preview-main-body"><div class="zone-emblem">'+sigil()+'</div><div class="zone-preview-chests">'+chestRows(z)+'</div></div></article>';
+  const rest=names.slice(1);
+  if(rest.length){
+    html+='<div class="portal-history-head"><span class="section-label">'+esc(translate('История поиска',language))+'</span></div><div class="portal-history">'+
+      rest.map(name=>{
+        const zone=zones[name],index=mapPreviews.indexOf(name);
+        return '<article class="zone-preview zone-preview-history" data-history-zone="'+esc(name)+'" role="button" tabindex="0" title="'+esc(translate('Нажмите, чтобы сделать основным',language))+'">'+
+          '<div class="zone-preview-head"><div><b>'+esc(name)+'</b><span class="pill">T'+esc(zone.tier||'—')+' · '+esc(translate(typeName(zone.type),language))+'</span></div>'+
+          '<button class="btn icon-btn" data-close-preview="'+index+'" title="'+removeLabel+'" aria-label="'+removeLabel+'">'+I('close')+'</button></div>'+
+          '<div class="zone-preview-chests">'+chestRows(zone)+'</div></article>';
+      }).join('')+'</div>';
+  }
+  el.innerHTML=html;
   localize(el,language);
 }
 function hideMapSearch(){
@@ -276,9 +235,21 @@ function updateMapSearch(value){
 }
 function openMapZone(name){
   if(!name||!zones[name])return;
-  if(!mapPreviews.includes(name)){mapPreviews.unshift(name);saveMapPreviews();}
+  const existing=mapPreviews.indexOf(name);
+  if(existing>=0)mapPreviews.splice(existing,1);
+  mapPreviews.unshift(name);
+  saveMapPreviews();
   hideMapSearch();
   const input=$('#map-zone-query');if(input){input.value='';input.focus();}
+  renderMapPreviews();
+}
+function promoteMapZone(name){
+  if(!name||!zones[name])return;
+  const existing=mapPreviews.indexOf(name);
+  if(existing===0)return;
+  if(existing>0)mapPreviews.splice(existing,1);
+  mapPreviews.unshift(name);
+  saveMapPreviews();
   renderMapPreviews();
 }
 function moveMapSearch(delta){
@@ -289,28 +260,6 @@ function moveMapSearch(delta){
   });
   $('#map-zone-query')?.setAttribute('aria-activedescendant','map-zone-option-'+mapSearchActive);
   $('#map-zone-option-'+mapSearchActive)?.scrollIntoView({block:'nearest'});
-}
-function routeModal(){
-  const opts=map.nodes.map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name)+'</option>').join('');
-  modal('Найти маршрут','<div class="form-grid"><label class="field">Откуда<select name="a" required>'+opts+'</select></label><label class="field">Куда<select name="b" required>'+opts+'</select></label></div>'+actions('Найти'),'route');
-  if(map.nodes.length>1) $('[name=b]',$('#modal-root')).selectedIndex=1;
-}
-function findRoute(a,b){
-  const queue=[[a]], seen=new Set([a]);
-  while(queue.length){const p=queue.shift(),last=p.at(-1);if(last===b)return p;
-    for(const l of map.links.filter(live)){const n=l.a===last?l.b:l.b===last?l.a:null;if(n&&!seen.has(n)){seen.add(n);queue.push([...p,n]);}}}
-  return null;
-}
-function exportMap(){
-  const blob=new Blob([JSON.stringify(map,null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='avalon-atlas-map.json';a.click();URL.revokeObjectURL(url);
-}
-function validateMap(d){
-  if(!d||!Array.isArray(d.nodes)||!Array.isArray(d.links)||d.nodes.length>200||d.links.length>500)return false;
-  const ids=new Set();
-  for(const n of d.nodes){if(!n||typeof n.id!=='string'||!/^[\w-]{1,40}$/.test(n.id)||ids.has(n.id)||typeof n.name!=='string'||!n.name.trim()||n.name.length>60||!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.x<0||n.x>880||n.y<0||n.y>420)return false;ids.add(n.id);}
-  const linkIds=new Set();
-  return d.links.every(l=>{if(!l||typeof l.id!=='string'||!/^[\w-]{1,40}$/.test(l.id)||linkIds.has(l.id)||!ids.has(l.a)||!ids.has(l.b)||l.a===l.b||![2,7,20].includes(l.size)||!Number.isFinite(l.expires))return false;linkIds.add(l.id);return true;});
 }
 function renderStats(){
   const s=statsState;
@@ -323,7 +272,7 @@ function renderStats(){
     result='<section class="panel"><div class="panel-head"><div class="panel-title">'+I('user')+esc(p.Name)+'</div><span class="pill">'+esc(p.GuildName||'Без гильдии')+'</span></div><div class="pad stack">'+
       (p.AllianceName?'<div class="muted">Альянс · '+esc(p.AllianceName)+'</div>':'')+
       '<div class="stat-grid">'+statBox('swords',fmt(k),'Слава за убийства')+statBox('skull',fmt(d),'Слава за смерти')+
-      statBox('scale',d?Number(p.FameRatio??k/d).toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—','Соотношение славы')+'</div></div></section>'+
+      statBox('scale',d?Number(p.FameRatio??k/d).toLocaleString(localeOf(language),{maximumFractionDigits:2}):'—','Соотношение славы')+'</div></div></section>'+
       valuationPanel(s)+lifetimePanel(p.LifetimeStatistics)+eventPanel(s);
   } else if(s.results)result='<section class="panel pad"><div class="panel-title">'+I('search')+'Результаты поиска</div>'+
     (s.results.length?s.results.slice(0,30).map(p=>'<button class="result-btn" data-action="player-'+esc(p.Id)+'"><span><b>'+esc(p.Name)+'</b><br><span class="muted">'+esc(p.GuildName||'Без гильдии')+'</span></span>'+I('chevron')+'</button>').join(''):'<div class="empty">Игроки не найдены.</div>')+'</section>';
@@ -387,7 +336,7 @@ async function loadValuation(s){
 function dateTime(value){
   if(!value)return '—';
   const d=new Date(value);
-  return Number.isNaN(d.getTime())?String(value):d.toLocaleString(language==='ru'?'ru-RU':'en-US',{dateStyle:'medium',timeStyle:'short'});
+  return Number.isNaN(d.getTime())?String(value):d.toLocaleString(localeOf(language),{dateStyle:'medium',timeStyle:'short'});
 }
 function lifetimePanel(lifetime){
   const groups=statisticGroups(lifetime,language);
@@ -731,7 +680,7 @@ async function loadPrices(automatic=false){
   }catch(e){if(request!==priceRequest||key!==priceKey())return;if(view==='craft')status('Не удалось загрузить цены.');if(!automatic)toast(e.message);}
 }
 function compareNumber(n){
-  return Number.isFinite(n)?n.toLocaleString(language==='ru'?'ru-RU':'en-US',{maximumFractionDigits:2}):'—';
+  return Number.isFinite(n)?n.toLocaleString(localeOf(language),{maximumFractionDigits:2}):'—';
 }
 function renderCompare(){
   const c=comparison;
@@ -1034,6 +983,7 @@ function overlaySetupModal(){
 }
 function tradeHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
 function renderTrades(){
+  tradesState.pendingRender=false;
   if(tradesState.data){shell(tradeHistoryBody(tradesState.data,language,tradeHelpers()));return;}
   const body=heading('trades','История трейдов','')+(tradesState.error?'<div class="notice">'+esc(translate(tradesState.error,language))+'</div>':'<div class="empty">Загрузка…</div>');
   shell(body);
@@ -1048,12 +998,23 @@ async function refreshTrades(){
     const raw=JSON.stringify(next);
     const changed=raw!==tradesState.raw;
     tradesState.data=next;tradesState.raw=raw;tradesState.error='';
-    if(view==='trades'&&changed&&canRefreshView())renderTrades();
+    if(changed)tradesState.pendingRender=true;
+    if(view==='trades'&&tradesState.pendingRender&&canRefreshTrades())renderTrades();
   }catch(e){
     if(seq!==tradesState.seq)return;
     tradesState.error=e.message||'Не удалось загрузить историю трейдов';
-    if(view==='trades'&&!tradesState.data&&canRefreshView())renderTrades();
+    if(view==='trades'&&!tradesState.data){tradesState.pendingRender=true;if(canRefreshTrades())renderTrades();}
   }finally{tradesState.polling=false;}
+}
+function flushTradesRender(){
+  if(view!=='trades'||!tradesState.pendingRender||!canRefreshTrades())return;
+  renderTrades();
+}
+function refreshTradesNow(){
+  if(view!=='trades')return;
+  startTradesPolling();
+  flushTradesRender();
+  void refreshTrades();
 }
 function startTradesPolling(){if(tradesState.timer)return;tradesState.timer=setInterval(()=>{if(view==='trades')void refreshTrades();},2000);}
 async function toggleTradeFavorite(id,favorite){
@@ -1063,18 +1024,59 @@ async function toggleTradeFavorite(id,favorite){
   try{
     const data=await apiPost('/api/trades/favorite',{id,favorite});
     if(seq!==tradesState.seq)return;
-    tradesState.data=data;tradesState.raw=JSON.stringify(data);tradesState.error='';
+    tradesState.data=data;tradesState.raw=JSON.stringify(data);tradesState.error='';tradesState.pendingRender=false;
     if(view==='trades')renderTrades();
     toast(favorite?'Трейд добавлен в избранное':'Трейд убран из избранного');
   }catch{if(seq===tradesState.seq)toast('Не удалось изменить избранное');}
   finally{tradesState.busy=false;}
 }
-function updateSplit(){const el=$('#split-result');if(el)el.innerHTML=splitResult(splitState,language,splitLimit);}
+function renderSettings(){
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error},{heading,button,esc,I}));
+}
+async function refreshDesktopSettings(force=false){
+  if(desktopSettings.loading)return;
+  if(desktopSettings.data&&!force)return;
+  desktopSettings.loading=true;
+  try{
+    desktopSettings.data=await json('/api/desktop/settings');desktopSettings.error='';
+  }catch{
+    desktopSettings.error='Не удалось загрузить настройки';
+  }finally{desktopSettings.loading=false;}
+  if(view==='settings')renderSettings();
+}
+async function saveDesktopSettings(patch){
+  try{
+    desktopSettings.data=await apiPost('/api/desktop/settings',patch);
+    desktopSettings.error='';
+    if(view==='settings')renderSettings();
+    return true;
+  }catch{
+    toast('Не удалось сохранить настройки');
+    if(view==='settings')renderSettings();
+    return false;
+  }
+}
+function changeTheme(next){
+  if(!THEMES.some(item=>item.id===next))return;
+  applyTheme(next);
+  if(view==='settings')renderSettings();
+  toast('Тема окна изменена');
+}
+async function changeWindowResolution(id){
+  const preset=WINDOW_RESOLUTIONS.find(item=>item.id===id);
+  if(!preset)return;
+  if(await saveDesktopSettings({resolution:preset.id}))toast('Разрешение окна сохранено');
+}
+async function changeAutostart(enabled){
+  const next=enabled===true;
+  if(await saveDesktopSettings({autostart:next}))toast(next?'Автозапуск с Albion включён':'Автозапуск с Albion выключен');
+}
+function updateSplit(){const el=$('#split-result');if(el){el.innerHTML=splitResult(splitState,language,splitLimit);localize(el,language);}}
 function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='overlay')renderOverlay();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='overlay')renderOverlay();else if(view==='settings')renderSettings();else renderCraft();}
 function go(action){
   if(action==='close'){closeModal();return;}
   if(action==='capture-start'){void captureStart();return;}
@@ -1104,7 +1106,7 @@ function go(action){
   if(action==='split-save'){
     if(validateSplit(splitState)){updateSplit();toast('Проверьте параметры дележа');return;}
     if(splitSaves.length>=30){toast('Удалите один из 30 сохранённых расчётов');return;}
-    modal('Сохранить расчёт','<label class="field">Название<input name="name" maxlength="80" required value="'+esc(new Date().toLocaleDateString(language==='en'?'en-US':'ru-RU'))+'"></label>'+actions('Сохранить'),'split-save');return;
+    modal('Сохранить расчёт','<label class="field">Название<input name="name" maxlength="80" required value="'+esc(new Date().toLocaleDateString(localeOf(language)))+'"></label>'+actions('Сохранить'),'split-save');return;
   }
   if(action.startsWith('split-load-')){
     const saved=splitSaves.find(s=>s.id===action.slice(11));
@@ -1122,6 +1124,7 @@ function go(action){
   if(action==='sync-now'){
     void requestSync();return;
   }
+  if(action==='settings-retry'){void refreshDesktopSettings(true);return;}
   if(action==='use-best-city'){
     craft.craftCity=bestCraftCity(recipe(),craft.focus,craft.daily).city;
     craft.location='city';renderCraft();return;
@@ -1131,14 +1134,6 @@ function go(action){
     if(r){Object.assign(craft,{location:r.location,hideoutType:r.hideoutType,power:r.power,zoneQuality:r.zoneQuality,biome:r.biome,resource:r.resource});renderCraft();}
     return;
   }
-  if(action==='add-link'){if(map.links.length>=500||map.nodes.length>=198){toast('Достигнут предел размера карты');return;}linkModal();return;}
-  if(action==='zone-search'){$('#map-zone-query')?.focus();return;}
-  if(action==='zone-info'){const n=node(selected);if(n&&zones[n.name])modal('Информация о зоне',zoneResult(n.name));else toast('Для этой зоны нет данных');return;}
-  if(action==='remove-zone'){const n=node(selected);if(n)modal('Удалить зону','<p>Удалить '+esc(n.name)+' и все её связи?</p>'+actions('Удалить'),'remove-zone');return;}
-  if(action==='route'){if(map.nodes.length<2)toast('Сначала добавьте две зоны');else routeModal();return;}
-  if(action==='export'){exportMap();return;}
-  if(action==='import'){const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text());if(!validateMap(d))throw Error();modal('Импорт карты','<p>Заменить текущую карту импортированными данными?</p>'+actions('Импортировать'),'import');pendingImport=d;}catch{toast('Некорректный файл карты');}};f.click();return;}
-  if(action==='clear'){modal('Очистить карту','<p>Все зоны и связи текущей карты будут удалены из локального хранилища.</p>'+actions('Очистить'),'clear');return;}
   if(action==='prices'){loadPrices();return;}
   if(action==='reset-prices'){
     craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();renderCraft();return;
@@ -1154,12 +1149,6 @@ function go(action){
     if(saved){pendingCraftDelete=id;modal('Удалить расчёт','<p>'+esc(saved.name)+'</p>'+actions('Удалить'),'delete-craft');}
     return;
   }
-  if(action==='copy-route'){
-    const text=currentRoute.map(id=>node(id)?.name||'').join(' → ');
-    if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('Маршрут скопирован')).catch(()=>toast('Не удалось скопировать маршрут'));
-    else toast('Копирование недоступно в этом браузере');
-    return;
-  }
   if(action==='copy-discord'){
     const fallback=()=>{try{const ta=document.createElement('textarea');ta.value='hit0ky.';ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}};
     const done=ok=>toast(ok?'Ник скопирован: hit0ky.':'Не удалось скопировать ник');
@@ -1167,22 +1156,8 @@ function go(action){
     else done(fallback());
     return;
   }
-  if(action.startsWith('edit-')){linkModal(action.slice(5));return;}
-  if(action.startsWith('delete-link-')){const id=action.slice(12);map.links=map.links.filter(l=>l.id!==id);save();closeModal();renderMap();toast('Связь удалена');return;}
-  if(action.startsWith('pick-zone-')){const name=Object.keys(zones)[Number(action.slice(10))];if(name){$('#zone-query').value=name;updateZoneSearch(name);}return;}
-  if(action.startsWith('locate-')){
-    const name=Object.keys(zones)[Number(action.slice(7))];if(!name)return;
-    const existing=map.nodes.find(n=>n.name.toLowerCase()===name.toLowerCase());
-    if(map.nodes.length>=200&&!existing){toast('Достигнут предел размера карты');return;}
-    selected=(existing||addNode(name)).id;save();view='map';closeModal();renderMap();
-    const inspector=$('#inspector');inspector?.scrollIntoView({block:'nearest',behavior:'smooth'});
-    inspector?.closest('.panel')?.classList.add('map-focus');
-    setTimeout(()=>inspector?.closest('.panel')?.classList.remove('map-focus'),1800);
-    toast('Зона выбрана на карте');return;
-  }
   if(action.startsWith('player-')){playerProfile(action.slice(7));return;}
 }
-let pendingImport=null;
 let pendingCraftDelete='';
 document.addEventListener('toggle',e=>{
   const card=e.target;
@@ -1193,11 +1168,12 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('click',e=>{
   const closePreview=e.target.closest('[data-close-preview]');
   if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
+  const historyCard=e.target.closest('[data-history-zone]');
+  if(historyCard){promoteMapZone(historyCard.dataset.historyZone);return;}
   const killRetry=e.target.closest('[data-kill-retry]');
   if(killRetry){const card=killRetry.closest('.event-card');if(card?.dataset.killEvent)void loadKillDetails(card.dataset.killRegion,card.dataset.killEvent,true);return;}
   const filter=e.target.closest('[data-event-filter]');if(filter){eventFilter=filter.dataset.eventFilter;renderStats();return;}
   const period=e.target.closest('[data-valuation-period]');if(period){setValuationPeriod(period.dataset.valuationPeriod);return;}
-  const zone=e.target.closest('[data-select-zone]');if(zone){selected=zone.dataset.selectZone;renderMap();return;}
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
@@ -1208,8 +1184,9 @@ document.addEventListener('click',e=>{
     if(leavingOverlay&&overlayState.lootEdit){overlayState.lootEdit=false;apiPost('/api/overlay/loot-edit',{active:false}).catch(()=>{});}
     if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';
     view=nav.dataset.view;closeModal();render();
+    if(view==='settings')void refreshDesktopSettings(true);
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
-    if(view==='trades'){startTradesPolling();void refreshTrades();}
+    if(view==='trades')refreshTradesNow();
     if(view==='overlay'){
       if(overlayState.config)renderOverlay();else void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
       Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit')]).then(([mv,le])=>{
@@ -1223,6 +1200,7 @@ document.addEventListener('click',e=>{
   if(e.target.classList.contains('modal-back'))closeModal();
 });
 document.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&e.target?.matches?.('[data-history-zone]')){e.preventDefault();promoteMapZone(e.target.dataset.historyZone);return;}
   if(e.target.id==='map-zone-query'){
     const open=!$('#map-zone-results')?.classList.contains('hidden');
     if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveMapSearch(e.key==='ArrowDown'?1:-1);return;}
@@ -1247,7 +1225,6 @@ document.addEventListener('input',e=>{
   if(t.id==='capture-identity'){capture.identityDraft=t.value;capture.identityDirty=true;return;}
   if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
-  if(t.id==='zone-query')updateZoneSearch(t.value);
   if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');updateTotals();}
   if(t.dataset.price){craft.prices[t.dataset.price]=Math.max(0,Number(t.value)||0);markManualPrice(t.dataset.price);updateTotals();}
 });
@@ -1269,9 +1246,12 @@ document.addEventListener('change',e=>{
     if(!widgets.length){t.checked=true;toast('Выберите хотя бы один блок');return;}
     void saveOverlay({widgets},true);return;
   }
+  if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
+  if(t.dataset.settingResolution!==undefined){void changeWindowResolution(t.value);return;}
+  if(t.dataset.settingAutostart!==undefined){void changeAutostart(t.checked);return;}
   if(t.dataset.split==='total'){
     const r=calculateSplit(splitState);
-    if(r){splitState.total=r.total.toLocaleString('ru-RU');t.value=splitState.total;persistSplit();}return;
+    if(r){splitState.total=r.total.toLocaleString(localeOf(language));t.value=splitState.total;persistSplit();}return;
   }
   if(t.id==='craft-tier'){
     if(!tierChoices(craft.id,recipes).some(x=>x.id===t.value))return;
@@ -1280,7 +1260,7 @@ document.addEventListener('change',e=>{
     renderCraft();$('#craft-tier')?.focus();return;
   }
   if(t.id==='language'){
-    language=t.value==='en'?'en':'ru';document.documentElement.lang=language;
+    language=normalizeLanguage(t.value);document.documentElement.lang=language;
     try{localStorage.setItem('avalon-language',language);}catch{}
     closeModal();render();return;
   }
@@ -1289,7 +1269,7 @@ document.addEventListener('change',e=>{
     craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();
     comparison={queries:comparison.queries,matches:null,ids:['',''],profiles:null,loading:false,error:''};
     if(view==='craft'){renderCraft();}
-    else if(view==='stats')renderStats();else if(view==='compare')renderCompare();
+    else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='settings')renderSettings();
   }
   if(t.id==='capture-adapter'){capture.adapterChoice=t.value;try{localStorage.setItem('avalon-capture-adapter',t.value);}catch{}return;}
   if(t.id==='craft-focus'){craft.focus=t.checked;renderCraft();}
@@ -1358,25 +1338,7 @@ document.addEventListener('submit',e=>{
     return;
   }
   if(f.dataset.form==='stats'){searchPlayers(d.query.trim());return;}
-  if(f.dataset.form==='link'){
-    const a=d.a.trim(),b=d.b.trim();if(a.toLowerCase()===b.toLowerCase()){toast('Выберите две разные зоны');return;}
-    if(!a||!b)return;
-    if(map.demo&&!d.id)map={demo:false,nodes:[],links:[]};
-    const na=addNode(a),nb=addNode(b),l={id:d.id||uid(),a:na.id,b:nb.id,size:Number(d.size),expires:Date.now()+Number(d.minutes)*60000};
-    if(d.id)map.links=map.links.map(x=>x.id===d.id?l:x);else map.links.push(l);
-    selected=na.id;save();closeModal();renderMap();toast('Связь сохранена');return;
-  }
-  if(f.dataset.form==='route'){
-    const p=findRoute(d.a,d.b);
-    if(!p){toast('Активный маршрут не найден');return;}
-    modal('Маршрут найден','<div class="stack">'+p.map((id,i)=>'<div class="detail-row"><span>'+(i+1)+'. '+esc(node(id)?.name)+'</span></div>').join('')+
-      button('Скопировать маршрут','route','copy-route','primary full')+'</div>');currentRoute=p;return;
-  }
-  if(f.dataset.form==='clear'){map={demo:false,nodes:[],links:[]};selected='';save();closeModal();renderMap();toast('Карта очищена');return;}
-  if(f.dataset.form==='remove-zone'){map.nodes=map.nodes.filter(n=>n.id!==selected);map.links=map.links.filter(l=>l.a!==selected&&l.b!==selected);selected='';save();closeModal();renderMap();toast('Зона удалена');return;}
-  if(f.dataset.form==='import'&&pendingImport){map=pendingImport;pendingImport=null;selected='';save();closeModal();renderMap();toast('Карта импортирована');}
 });
-let currentRoute=[];
 document.addEventListener('error',e=>{
   if(e.target instanceof HTMLImageElement&&e.target.closest('.item-frame'))e.target.parentElement.classList.add('image-missing');
 },true);
@@ -1438,19 +1400,15 @@ async function init(){
   app.innerHTML='<div class="empty">Загрузка AO Liana…</div>';
   try{
     await loadStaticData();
-    map=loadMap();if(!validateMap(map))map=seed();
-    selected=map.nodes[0]?.id||'';render();void pollSync();
+    render();void pollSync();
     startCapturePolling();void pollCapture();
+    startTradesPolling();void refreshTrades();
   }catch(e){app.innerHTML='<div class="empty">Не удалось загрузить данные. Перезапустите приложение.</div>';}
 }
-setInterval(()=>{
-  if(!map||view!=='map')return;
-  document.querySelectorAll('[data-exp]').forEach(el=>{
-    const t=Number(el.dataset.exp);el.textContent=t>Date.now()?remaining(t):translate('Закрыт',language);
-    el.classList.toggle('expired',t<=Date.now());
-  });
-  if(!$('#modal-root').children.length&&document.activeElement?.id!=='map-zone-query')renderMap();
-},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTradesNow();});
+window.addEventListener('focus',()=>{if(!document.hidden)refreshTradesNow();});
+window.addEventListener('pageshow',()=>refreshTradesNow());
+document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
 setInterval(()=>void pollSync(),30000);
 setInterval(()=>{

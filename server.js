@@ -8,6 +8,7 @@ import { createCaptureService } from './capture-service.js';
 import { createOverlayService } from './overlay-service.js';
 import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
+import { createDesktopSettings } from './desktop-settings.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
@@ -19,6 +20,10 @@ const capture=createCaptureService({rootDir:root,namesCachePath,onLoot:row=>cons
 const overlay=createOverlayService({
   configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
   onSignal: line => console.log('AO-OVERLAY:' + line)
+});
+const desktop=createDesktopSettings({
+  configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'desktop.json')),
+  onSignal: line => console.log('AO-DESKTOP:' + line)
 });
 function ensureCapture() {
   if (capture.state().status !== 'stopped') return;
@@ -48,6 +53,7 @@ const files = new Map([
   ['/capture-view.js', ['capture-view.js', 'text/javascript; charset=utf-8']],
   ['/trade-view.js', ['trade-view.js', 'text/javascript; charset=utf-8']],
   ['/kill-view.js', ['kill-view.js', 'text/javascript; charset=utf-8']],
+  ['/settings-view.js', ['settings-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
@@ -96,8 +102,9 @@ const server = http.createServer(async (req, res) => {
     const isCapture = url.pathname.startsWith('/api/capture/');
     const isOverlay = url.pathname.startsWith('/api/overlay/');
     const isTrades = url.pathname === '/api/trades' || url.pathname.startsWith('/api/trades/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades) {
+    const isDesktop = url.pathname.startsWith('/api/desktop/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -109,6 +116,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') {
         try { body = await readJsonBody(req); }
         catch (error) { return send(res, 400, { error: error.message }); }
+      }
+      if (isDesktop) {
+        if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
+        if (req.method === 'POST' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.update(body));
+        return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (isTrades) {
         if (req.method === 'GET' && url.pathname === '/api/trades') return send(res, 200, tradeHistory.list());
@@ -223,6 +235,7 @@ server.listen(port, '127.0.0.1', () => {
   sync.start();
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
+  desktop.signal();
   if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture();
 });
 server.on('close',()=>{sync.stop();capture.destroy();});

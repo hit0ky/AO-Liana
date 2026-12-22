@@ -1,23 +1,24 @@
 import {calculateSplit,validateSplit} from './loot-split.js';
-const number=(n,lang)=>n.toLocaleString(lang==='en'?'en-US':'ru-RU');
+import {translate,localeOf} from './i18n.js';
+const number=(n,lang)=>n.toLocaleString(localeOf(lang));
 const errors={
-  total:['Введите положительную сумму серебра.','Enter a positive amount of silver.'],
-  people:['Количество людей должно быть от 1 до 10 000.','Enter 1 to 10,000 participants.'],
-  treasury:['Доля казны должна быть от 0 до 100%.','Treasury must be between 0 and 100%.'],
-  positions:['Укажите уникальные номера участников в пределах их количества.','Enter unique participant numbers within the group.']
+  total:'Введите положительную сумму серебра.',
+  people:'Количество людей должно быть от 1 до 10 000.',
+  treasury:'Доля казны должна быть от 0 до 100%.',
+  positions:'Укажите уникальные номера участников в пределах их количества.'
 };
 export function splitResult(state,lang,limit=200){
-  const en=lang==='en',error=validateSplit(state);
+  const t=s=>translate(s,lang),error=validateSplit(state);
   if(error==='bonus')return '<div class="empty"></div>';
-  if(error)return '<div class="empty">'+(error==='total'&&!state.total?(en?'Enter the loot amount.':'Введите сумму лута.'):errors[error][en?1:0])+'</div>';
+  if(error)return '<div class="empty">'+t(error==='total'&&!state.total?'Введите сумму лута.':errors[error])+'</div>';
   const r=calculateSplit(state),n=v=>number(v,lang);
-  return '<div class="split-main"><span>'+(en?'Treasury':'Казна')+'</span><strong>'+n(r.treasury)+'</strong><small>'+(en?'silver':'серебра')+'</small></div>'+
-    '<div class="split-breakdown"><div><span>'+(en?'Total loot':'Общий лут')+'</span><b>'+n(r.total)+'</b></div>'+
-    '<div><span>'+(en?'Available for players':'На выплаты')+'</span><b>'+n(r.pool)+'</b></div></div>'+
+  return '<div class="split-main"><span>'+t('Казна')+'</span><strong>'+n(r.treasury)+'</strong><small>'+t('серебра')+'</small></div>'+
+    '<div class="split-breakdown"><div><span>'+t('Общий лут')+'</span><b>'+n(r.total)+'</b></div>'+
+    '<div><span>'+t('На выплаты')+'</span><b>'+n(r.pool)+'</b></div></div>'+
     '<div class="split-payouts">'+r.rows.slice(0,limit).map(p=>'<div class="split-payout '+(p.bonus?'bonus':'')+'">'+
-      '<span>'+p.position+'. '+(en?'Member':'Игрок')+(p.bonus?'+':'')+'</span><b>'+n(p.amount)+'</b></div>').join('')+'</div>'+
-    (r.rows.length>limit?'<button class="btn" data-action="split-more">'+(en?'Show more':'Показать ещё')+'</button>':'')+
-    '<button class="btn primary" data-action="split-copy">'+(en?'Copy result':'Скопировать результат')+'</button>';
+      '<span>'+p.position+'. '+t('Участник')+(p.bonus?'+':'')+'</span><b>'+n(p.amount)+'</b></div>').join('')+'</div>'+
+    (r.rows.length>limit?'<button class="btn" data-action="split-more">'+t('Показать ещё')+'</button>':'')+
+    '<button class="btn primary" data-action="split-copy">'+t('Скопировать результат')+'</button>';
 }
 export function splitBody(state,lang,{heading,button,esc,I},saves,limit=200){
   const field=(key,label,attrs='')=>'<label class="field">'+label+'<input data-split="'+key+'" value="'+esc(state[key])+'" '+attrs+'></label>';

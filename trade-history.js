@@ -82,6 +82,14 @@ const copyTrade = entry => ({
   favorite: entry.favorite
 });
 
+const sameSide = (a, b) => a.silver === b.silver && a.items.length === b.items.length &&
+  a.items.every((item, index) => item.itemIndex === b.items[index].itemIndex &&
+    item.itemId === b.items[index].itemId && item.quantity === b.items[index].quantity);
+
+const sameTradeContent = (a, b) => a.startedAt === b.startedAt &&
+  a.partner.objectId === b.partner.objectId && a.partner.name === b.partner.name && a.partner.guild === b.partner.guild &&
+  sameSide(a.outgoing, b.outgoing) && sameSide(a.incoming, b.incoming);
+
 const byNewest = (a, b) => b.ts - a.ts || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 export function createTradeHistory({ filePath = '', maxRecent = MAX_RECENT_TRADES } = {}) {
@@ -130,7 +138,16 @@ export function createTradeHistory({ filePath = '', maxRecent = MAX_RECENT_TRADE
   function record(raw) {
     const entry = sanitizeTrade(raw);
     if (!entry) return null;
-    if (entries.some(existing => existing.id === entry.id)) return null;
+    const index = entries.findIndex(existing => existing.id === entry.id);
+    if (index >= 0) {
+      const existing = entries[index];
+      const next = { ...entry, favorite: existing.favorite };
+      if (sameTradeContent(existing, next)) return null;
+      entries[index] = next;
+      prune();
+      save();
+      return copyTrade(next);
+    }
     entries.push(entry);
     prune();
     save();

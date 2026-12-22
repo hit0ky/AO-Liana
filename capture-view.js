@@ -1,4 +1,5 @@
-const locale = lang => lang === 'en' ? 'en-US' : 'ru-RU';
+import { localeOf } from './i18n.js';
+const locale = lang => localeOf(lang);
 const numFmt = (value, lang, digits = 0) => Number(value || 0).toLocaleString(locale(lang), { maximumFractionDigits: digits });
 const clock = (ts, lang) => ts ? new Date(ts).toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 const duration = ms => {

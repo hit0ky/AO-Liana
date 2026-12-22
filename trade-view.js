@@ -1,4 +1,5 @@
-const locale = lang => lang === 'en' ? 'en-US' : 'ru-RU';
+import { translate, localeOf } from './i18n.js';
+const locale = lang => localeOf(lang);
 const numFmt = (value, lang) => Number(value || 0).toLocaleString(locale(lang), { maximumFractionDigits: 0 });
 const dateFmt = (ts, lang) => ts
   ? new Date(ts).toLocaleString(locale(lang), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -51,6 +52,9 @@ export function tradeCard(trade, lang, h) {
   const favorite = trade?.favorite === true;
   const starTitle = favorite ? 'Убрать из избранного' : 'Добавить в избранное';
   const id = String(trade?.id || ((trade?.tradeId || '') + ':' + (trade?.ts || '')));
+  const who = displayName || translate('Партнёр', lang);
+  const gaveTitle = esc(who) + ' ' + esc(translate('отдал', lang));
+  const receivedTitle = esc(who) + ' ' + esc(translate('получил', lang));
   return '<article class="trade-card' + (favorite ? ' favorite' : '') + '">' +
     '<div class="trade-head">' +
     '<span class="trade-avatar">' + esc(initial) + '</span>' +
@@ -59,8 +63,8 @@ export function tradeCard(trade, lang, h) {
     '<button class="trade-star' + (favorite ? ' active' : '') + '" type="button" data-trade-favorite="' + esc(id) + '" data-favorite="' + (favorite ? 'true' : 'false') + '" title="' + starTitle + '" aria-label="' + starTitle + '">' + I('star') + '</button>' +
     '</div>' +
     '<div class="trade-sides">' +
-    sideBlock('outgoing', 'Вы отдали', trade?.outgoing, lang, h) +
-    sideBlock('incoming', 'Вы получили', trade?.incoming, lang, h) +
+    sideBlock('incoming', gaveTitle, trade?.incoming, lang, h) +
+    sideBlock('outgoing', receivedTitle, trade?.outgoing, lang, h) +
     '</div>' +
     '</article>';
 }
@@ -81,7 +85,7 @@ function metric(icon, value, label, I) {
 
 export function tradeHistoryBody(data, lang, h) {
   const { heading, I } = h;
-  const head = heading('trades', 'История трейдов', 'Завершённые трейды: с кем, что и сколько передано в обе стороны, включая серебро.');
+  const head = heading('trades', 'История трейдов', 'Завершённые трейды: что и сколько партнёр отдал и получил, включая серебро.');
   if (!data || typeof data !== 'object') return head + '<div class="empty">Загрузка…</div>';
   const recent = Array.isArray(data.recent) ? data.recent : [];
   const favorites = Array.isArray(data.favorites) ? data.favorites : [];

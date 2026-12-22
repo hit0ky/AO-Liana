@@ -1,4 +1,5 @@
 import { marketId, itemNames, tierLabel } from './item-search.js';
+import { translate, normalizeLanguage } from './i18n.js';
 
 const root = document.getElementById('loot-root');
 const stage = document.getElementById('loot-stage');
@@ -19,7 +20,7 @@ const LEAVE_MS = 2520;
 const localIcons = new Set(['T4_BAG', 'T4_CLOTH', 'T4_LEATHER', 'T4_METALBAR', 'T4_WOOD', 'T4_MAIN_SWORD', 'T4_MAIN_FIRESTAFF', 'T4_2H_BOW', 'T4_MAIN_HOLYSTAFF', 'T4_2H_INFERNOSTAFF', 'T4_2H_CLEAVER_HELL', 'T4_2H_CLAYMORE']);
 
 let language = 'ru';
-try { if (localStorage.getItem('avalon-language') === 'en') language = 'en'; } catch { }
+try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
 let localized = {};
 let english = {};
 const items = new Map();
@@ -71,7 +72,7 @@ function labelFor(row) {
     const text = pair[language === 'ru' ? 1 : 0];
     if (text) return text;
   }
-  return (language === 'en' ? 'Item #' : 'Предмет #') + (row?.itemIndex ?? '—');
+  return translate('Предмет #', language) + (row?.itemIndex ?? '—');
 }
 
 function subFor(row) {
@@ -138,13 +139,14 @@ function setCorner(next) {
 
 function refreshLabels() {
   document.documentElement.lang = language;
-  if (title) title.textContent = language === 'en' ? 'Picked up' : 'Подобрано';
-  if (collapsedLabel) collapsedLabel.textContent = language === 'en' ? 'Picked up' : 'Подобрано';
-  if (editText) editText.textContent = language === 'en' ? 'Drag the window with the mouse' : 'Перетащите окошко мышью';
-  if (editHint) editHint.textContent = language === 'en' ? 'Pull the corner to resize' : 'Потяните за уголок, чтобы изменить размер';
-  if (editDone) editDone.textContent = language === 'en' ? 'Done' : 'Готово';
-  const names = language === 'en' ? ['Example item', 'Example resource'] : ['Пример предмета', 'Пример ресурса'];
-  const subs = language === 'en' ? ['T5 · Preview', 'T6 · Preview'] : ['T5 · Предпросмотр', 'T6 · Предпросмотр'];
+  if (title) title.textContent = translate('Подобрано', language);
+  if (collapsedLabel) collapsedLabel.textContent = translate('Подобрано', language);
+  if (editText) editText.textContent = translate('Перетащите окошко мышью', language);
+  if (editHint) editHint.textContent = translate('Потяните за уголок, чтобы изменить размер', language);
+  if (editDone) editDone.textContent = translate('Готово', language);
+  const names = [translate('Пример предмета', language), translate('Пример ресурса', language)];
+  const preview = translate('Предпросмотр', language);
+  const subs = ['T5 · ' + preview, 'T6 · ' + preview];
   previewNames.forEach((el, index) => { el.textContent = names[index] || names[0]; });
   previewSubs.forEach((el, index) => { el.textContent = subs[index] || subs[0]; });
   for (const entry of items.values()) applyLabels(entry);
@@ -265,7 +267,7 @@ if (window.chrome && window.chrome.webview) {
 
 function syncLanguage() {
   let next = 'ru';
-  try { if (localStorage.getItem('avalon-language') === 'en') next = 'en'; } catch { }
+  try { next = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
   if (next !== language) { language = next; refreshLabels(); scheduleHeight(); }
 }
 

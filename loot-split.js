@@ -1,3 +1,4 @@
+import { translate, localeOf } from './i18n.js';
 export const SPLIT_KEY='ao-liana-split-v1';
 export const SAVES_KEY='ao-liana-split-saves-v1';
 export const defaultSplit=()=>({total:'',people:'',bonus:'',treasury:'',positions:''});
@@ -57,8 +58,8 @@ export function saveSplitSaves(storage,list){
 }
 export function splitText(result,lang='ru'){
   if(!result)return '';
-  const n=v=>v.toLocaleString(lang==='en'?'en-US':'ru-RU'),en=lang==='en';
-  const lines=[(en?'Total loot: ':'Общий лут: ')+n(result.total),(en?'Treasury: ':'Казна: ')+n(result.treasury),''];
-  for(const r of result.rows)lines.push(r.position+'. '+(en?'Member':'Игрок')+(r.bonus?'+':'')+' — '+n(r.amount));
+  const n=v=>v.toLocaleString(localeOf(lang));
+  const lines=[translate('Общий лут',lang)+': '+n(result.total),translate('Казна',lang)+': '+n(result.treasury),''];
+  for(const r of result.rows)lines.push(r.position+'. '+translate('Участник',lang)+(r.bonus?'+':'')+' — '+n(r.amount));
   return lines.join('\n');
 }

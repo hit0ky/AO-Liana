@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -804,6 +805,93 @@ internal sealed class ZoneMatcher
     }
 }
 
+internal sealed class DesktopConfig
+{
+    public bool Autostart;
+    public int Width;
+    public int Height;
+
+    public static string FilePath
+    {
+        get
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "desktop.json");
+        }
+    }
+
+    public static DesktopConfig Load()
+    {
+        var config = new DesktopConfig();
+        try
+        {
+            string path = FilePath;
+            if (!File.Exists(path)) return config;
+            string json = File.ReadAllText(path);
+            int at = FindValue(json, "autostart");
+            if (at >= 0 && string.Compare(json, at, "true", 0, 4, StringComparison.OrdinalIgnoreCase) == 0) config.Autostart = true;
+            int width = ReadInt(json, FindValue(json, "width"));
+            int height = ReadInt(json, FindValue(json, "height"));
+            if (width > 0 && height > 0)
+            {
+                config.Width = Math.Min(3840, Math.Max(800, width));
+                config.Height = Math.Min(2160, Math.Max(560, height));
+            }
+        }
+        catch (Exception error) { PortalLog.Write("desktop config failed: " + error.Message); }
+        return config;
+    }
+
+    private static int FindValue(string json, string key)
+    {
+        string token = "\"" + key + "\"";
+        int index = json.IndexOf(token, StringComparison.Ordinal);
+        if (index < 0) return -1;
+        index += token.Length;
+        while (index < json.Length && char.IsWhiteSpace(json[index])) index++;
+        if (index >= json.Length || json[index] != ':') return -1;
+        index++;
+        while (index < json.Length && char.IsWhiteSpace(json[index])) index++;
+        return index;
+    }
+
+    private static int ReadInt(string json, int index)
+    {
+        if (index < 0 || index >= json.Length) return 0;
+        int sign = 1;
+        if (json[index] == '-') { sign = -1; index++; }
+        int value = 0;
+        bool any = false;
+        while (index < json.Length && json[index] >= '0' && json[index] <= '9')
+        {
+            any = true;
+            value = value * 10 + (json[index] - '0');
+            index++;
+            if (value > 100000) { value = 100000; break; }
+        }
+        return any ? value * sign : 0;
+    }
+}
+
+internal static class AutoStart
+{
+    private const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    private const string ValueName = "AOLiana";
+
+    public static void Sync(bool enabled)
+    {
+        try
+        {
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (key == null) return;
+                if (enabled) key.SetValue(ValueName, "\"" + Application.ExecutablePath + "\" --autostart", RegistryValueKind.String);
+                else key.DeleteValue(ValueName, false);
+            }
+        }
+        catch (Exception error) { PortalLog.Write("autostart sync failed: " + error.Message); }
+    }
+}
+
 internal static class Program
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -814,15 +902,34 @@ internal static class Program
     private static extern bool SetForegroundWindow(IntPtr window);
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        bool autostartArg = false;
+        if (args != null)
+        {
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "--autostart", StringComparison.OrdinalIgnoreCase)) autostartArg = true;
+        }
         bool created;
         using (var instance = new Mutex(true, "Local\\AvalonAtlasDesktop", out created))
         {
             if (!created)
             {
-                IntPtr window = FindWindow(null, "AO Liana");
-                if (window != IntPtr.Zero) { ShowWindow(window, 9); SetForegroundWindow(window); }
+                bool signaled = false;
+                try
+                {
+                    using (EventWaitHandle show = EventWaitHandle.OpenExisting("Local\\AvalonAtlasShow"))
+                    {
+                        show.Set();
+                        signaled = true;
+                    }
+                }
+                catch { }
+                if (!signaled)
+                {
+                    IntPtr window = FindWindow(null, "AO Liana");
+                    if (window != IntPtr.Zero) { ShowWindow(window, 9); SetForegroundWindow(window); }
+                }
                 try
                 {
                     var request = System.Net.WebRequest.Create("http://127.0.0.1:4179/api/sync/refresh");
@@ -832,9 +939,14 @@ internal static class Program
                 catch { }
                 return;
             }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new AtlasWindow());
+            DesktopConfig config = DesktopConfig.Load();
+            bool createdEvent;
+            using (var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\AvalonAtlasShow", out createdEvent))
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new AtlasWindow(config, autostartArg && config.Autostart, showEvent));
+            }
         }
     }
 }
@@ -867,18 +979,37 @@ internal sealed class AtlasWindow : Form
     private double pendingScaleY = 1.0;
     private int? pendingX;
     private int? pendingY;
-    private bool closing;
+    private volatile bool closing;
+    private readonly DesktopConfig desktopConfig;
+    private readonly EventWaitHandle showEvent;
+    private bool startHidden;
+    private bool allowVisible;
+    private bool initialized;
+    private bool initializing;
+    private bool startupHandled;
+    private bool showListenerStarted;
+    private bool watcherStarted;
+    private bool trayReady;
+    private bool albionHandled;
+    private bool autostartEnabled;
+    private bool exiting;
+    private bool trayHintShown;
+    private NotifyIcon trayIcon;
+    private ContextMenuStrip trayMenu;
     internal const int Port = 4179;
 
-    public AtlasWindow()
+    public AtlasWindow(DesktopConfig config, bool startHidden, EventWaitHandle showEvent)
     {
+        desktopConfig = config ?? new DesktopConfig();
+        this.startHidden = startHidden;
+        this.showEvent = showEvent;
+        allowVisible = !startHidden;
+        autostartEnabled = desktopConfig.Autostart;
         Text = "AO Liana";
         MinimumSize = new Size(800, 560);
         StartPosition = FormStartPosition.CenterScreen;
         WindowState = FormWindowState.Normal;
-        Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        Width = Math.Max(MinimumSize.Width, Math.Min(area.Width - 160, (int)(area.Width * 0.82)));
-        Height = Math.Max(MinimumSize.Height, Math.Min(area.Height - 160, (int)(area.Height * 0.86)));
+        ApplyWindowResolution(desktopConfig.Width, desktopConfig.Height);
         BackColor = Color.FromArgb(13, 17, 23);
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
@@ -886,16 +1017,275 @@ internal sealed class AtlasWindow : Form
         web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
         Controls.Add(web);
         Controls.Add(status);
-        Shown += async delegate { await InitializeAsync(); };
-        FormClosing += delegate
+        Shown += delegate { EnsureTrayReady(); EnsureInitialized(); };
+        AutoStart.Sync(autostartEnabled);
+        SetupTray();
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        if (!allowVisible)
         {
-            closing = true;
-            if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
-            if (overlay != null) { try { overlay.Close(); } catch { } }
-            if (lootOverlay != null) { try { lootOverlay.Close(); } catch { } lootOverlay = null; }
-            pendingLootRows.Clear();
-            StopServer();
-        };
+            value = false;
+            if (!IsHandleCreated) CreateHandle();
+        }
+        base.SetVisibleCore(value);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (closing) return;
+        EnsureTrayReady();
+        if (!showListenerStarted) { showListenerStarted = true; StartShowListener(); }
+        if (!startupHandled)
+        {
+            startupHandled = true;
+            if (startHidden) StartAlbionWatcher();
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && autostartEnabled && !exiting)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+        closing = true;
+        DisableTray();
+        if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
+        if (overlay != null) { try { overlay.Close(); } catch { } }
+        if (lootOverlay != null) { try { lootOverlay.Close(); } catch { } lootOverlay = null; }
+        pendingLootRows.Clear();
+        StopServer();
+        base.OnFormClosing(e);
+    }
+
+    private void SetupTray()
+    {
+        trayMenu = new ContextMenuStrip();
+        var openItem = new ToolStripMenuItem("Открыть AO Liana");
+        openItem.Click += delegate { ShowMainFromTray(); };
+        var hideItem = new ToolStripMenuItem("Свернуть в трей");
+        hideItem.Click += delegate { HideToTray(); };
+        var exitItem = new ToolStripMenuItem("Выход");
+        exitItem.Click += delegate { exiting = true; Close(); };
+        trayMenu.Items.Add(openItem);
+        trayMenu.Items.Add(hideItem);
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add(exitItem);
+        trayIcon = new NotifyIcon();
+        trayIcon.Icon = Icon != null ? Icon : SystemIcons.Application;
+        trayIcon.Text = "AO Liana";
+        trayIcon.ContextMenuStrip = trayMenu;
+        trayIcon.DoubleClick += delegate { ShowMainFromTray(); };
+        trayIcon.BalloonTipClicked += delegate { ShowMainFromTray(); };
+    }
+
+    private void EnsureTrayReady()
+    {
+        if (trayReady || trayIcon == null) return;
+        try { trayIcon.Visible = true; trayReady = true; } catch { }
+    }
+
+    private void DisableTray()
+    {
+        if (trayIcon != null)
+        {
+            try { trayIcon.Visible = false; trayIcon.Dispose(); } catch { }
+            trayIcon = null;
+        }
+        if (trayMenu != null)
+        {
+            try { trayMenu.Dispose(); } catch { }
+            trayMenu = null;
+        }
+        trayReady = false;
+    }
+
+    private void ShowTrayBalloon(string title, string text, ToolTipIcon icon)
+    {
+        if (trayIcon == null) return;
+        try { trayIcon.ShowBalloonTip(4000, title, text, icon); } catch { }
+    }
+
+    private void ShowMainFromTray()
+    {
+        if (closing || IsDisposed) return;
+        startHidden = false;
+        allowVisible = true;
+        EnsureTrayReady();
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        try { Activate(); BringToFront(); } catch { }
+        EnsureInitialized();
+    }
+
+    private void HideToTray()
+    {
+        if (closing || IsDisposed) return;
+        Hide();
+        if (!trayHintShown)
+        {
+            trayHintShown = true;
+            ShowTrayBalloon("AO Liana", "AO Liana свёрнута в трей. Значок остаётся рядом с часами.", ToolTipIcon.Info);
+        }
+    }
+
+    private void StartShowListener()
+    {
+        if (showEvent == null) return;
+        var thread = new Thread(delegate()
+        {
+            try
+            {
+                while (!closing)
+                {
+                    bool signaled;
+                    try { signaled = showEvent.WaitOne(400); }
+                    catch { return; }
+                    if (closing) return;
+                    if (signaled)
+                    {
+                        try { BeginInvoke(new Action(ShowMainFromTray)); } catch { }
+                    }
+                }
+            }
+            catch { }
+        });
+        thread.IsBackground = true;
+        thread.Name = "ShowListener";
+        thread.Start();
+    }
+
+    private void StartAlbionWatcher()
+    {
+        if (watcherStarted) return;
+        watcherStarted = true;
+        var thread = new Thread(delegate()
+        {
+            try
+            {
+                while (!closing)
+                {
+                    if (IsAlbionRunning())
+                    {
+                        if (closing) return;
+                        try { BeginInvoke(new Action(OnAlbionDetected)); } catch { }
+                        return;
+                    }
+                    Thread.Sleep(1200);
+                }
+            }
+            catch (Exception error) { PortalLog.Write("albion watcher failed: " + error.Message); }
+        });
+        thread.IsBackground = true;
+        thread.Name = "AlbionWatcher";
+        thread.Start();
+    }
+
+    private static bool IsAlbionRunning()
+    {
+        try
+        {
+            Process[] processes = Process.GetProcesses();
+            bool found = false;
+            for (int i = 0; i < processes.Length; i++)
+            {
+                Process process = processes[i];
+                try
+                {
+                    string name = process.ProcessName ?? "";
+                    if (name.IndexOf("albion", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        name.IndexOf("liana", StringComparison.OrdinalIgnoreCase) < 0) found = true;
+                }
+                catch { }
+                finally { try { process.Dispose(); } catch { } }
+            }
+            return found;
+        }
+        catch (Exception error) { PortalLog.Write("albion scan failed: " + error.Message); }
+        return false;
+    }
+
+    private void OnAlbionDetected()
+    {
+        if (closing || albionHandled) return;
+        albionHandled = true;
+        EnsureInitialized();
+        if (!Visible) ShowTrayBalloon("AO Liana", "Albion Online запущен. AO Liana работает в трее — нажмите на значок, чтобы открыть окно.", ToolTipIcon.Info);
+    }
+
+    private async void EnsureInitialized()
+    {
+        if (closing || initialized || initializing) return;
+        initializing = true;
+        try { await InitializeAsync(); }
+        catch (Exception error) { PortalLog.Write("initialize failed: " + error.Message); }
+        finally { initializing = false; }
+    }
+
+    private void ApplyWindowResolution(int width, int height)
+    {
+        Rectangle area = IsHandleCreated ? Screen.FromControl(this).WorkingArea : Screen.PrimaryScreen.WorkingArea;
+        int w, h;
+        if (width <= 0 || height <= 0)
+        {
+            w = Math.Max(MinimumSize.Width, Math.Min(area.Width - 160, (int)(area.Width * 0.82)));
+            h = Math.Max(MinimumSize.Height, Math.Min(area.Height - 160, (int)(area.Height * 0.86)));
+        }
+        else
+        {
+            w = Math.Max(MinimumSize.Width, Math.Min(width, Math.Max(MinimumSize.Width, area.Width)));
+            h = Math.Max(MinimumSize.Height, Math.Min(height, Math.Max(MinimumSize.Height, area.Height)));
+        }
+        if (!IsHandleCreated)
+        {
+            StartPosition = FormStartPosition.CenterScreen;
+            Width = w;
+            Height = h;
+            return;
+        }
+        int x = area.X + Math.Max(0, (area.Width - w) / 2);
+        int y = area.Y + Math.Max(0, (area.Height - h) / 2);
+        if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = new Rectangle(x, y, w, h);
+    }
+
+    private void HandleDesktopSignal(string signal)
+    {
+        if (closing || string.IsNullOrEmpty(signal)) return;
+        bool? autostart = null;
+        int? width = null;
+        int? height = null;
+        string[] parts = signal.Split(';');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i].Trim();
+            int eq = part.IndexOf('=');
+            if (eq <= 0) continue;
+            string key = part.Substring(0, eq).Trim();
+            string value = part.Substring(eq + 1).Trim();
+            if (key == "autostart" && (value == "0" || value == "1")) autostart = value == "1";
+            int parsed;
+            if (key == "width" && int.TryParse(value, out parsed)) width = parsed;
+            if (key == "height" && int.TryParse(value, out parsed)) height = parsed;
+        }
+        if (autostart.HasValue && autostart.Value != autostartEnabled)
+        {
+            autostartEnabled = autostart.Value;
+            AutoStart.Sync(autostartEnabled);
+        }
+        if (width.HasValue && height.HasValue)
+        {
+            bool changed = width.Value != desktopConfig.Width || height.Value != desktopConfig.Height;
+            desktopConfig.Width = width.Value;
+            desktopConfig.Height = height.Value;
+            if (changed) ApplyWindowResolution(width.Value, height.Value);
+        }
     }
 
     private async Task InitializeAsync()
@@ -908,6 +1298,7 @@ internal sealed class AtlasWindow : Form
             Directory.CreateDirectory(profile);
             CoreWebView2Environment created = await CoreWebView2Environment.CreateAsync(null, profile);
             environment = created;
+            if (!web.IsHandleCreated) { IntPtr webHandle = web.Handle; }
             await web.EnsureCoreWebView2Async(environment);
             if (closing) return;
             CoreWebView2 mainCore = web.CoreWebView2;
@@ -951,13 +1342,16 @@ internal sealed class AtlasWindow : Form
             status.Visible = false;
             web.Visible = true;
             web.BringToFront();
+            initialized = true;
         }
         catch (Exception ex)
         {
             if (closing) return;
+            initialized = false;
             StopServer();
             status.Text = "Не удалось запустить AO Liana.\n" + ex.Message;
             status.Visible = true;
+            if (!Visible) ShowTrayBalloon("AO Liana", "Не удалось запустить AO Liana. Откройте окно из трея, чтобы увидеть подробности.", ToolTipIcon.Error);
         }
     }
 
@@ -995,6 +1389,13 @@ internal sealed class AtlasWindow : Form
             {
                 string row = e.Data.Substring(lootIndex + lootMarker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleLootEvent), row); } catch { }
+            }
+            const string desktopMarker = "AO-DESKTOP:";
+            int desktopIndex = e.Data.IndexOf(desktopMarker, StringComparison.Ordinal);
+            if (desktopIndex >= 0)
+            {
+                string desktopSignal = e.Data.Substring(desktopIndex + desktopMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleDesktopSignal), desktopSignal); } catch { }
             }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)

@@ -65,10 +65,16 @@ test('renders both sides with items, quantities, silver and empty states', () =>
   assert.match(html, /data-trade-favorite="7001:5000" data-favorite="true" title="Убрать из избранного"/);
   assert.match(html, /class="trade-star active"[^>]*>.*?<\/svg><\/button>/);
   assert.match(html, /trade-star"[^>]*data-trade-favorite="7002:4000" data-favorite="false" title="Добавить в избранное"/);
-  assert.match(html, /trade-side outgoing/);
+  assert.match(html, /trade-sides"><div class="trade-side incoming"><div class="trade-side-title">&lt;script&gt;alert\(1\)&lt;\/script&gt; отдал<\/div>/);
+  assert.match(html, /<div class="trade-side outgoing"><div class="trade-side-title">&lt;script&gt;alert\(1\)&lt;\/script&gt; получил<\/div>/);
+  assert.ok(html.indexOf('&lt;script&gt;alert(1)&lt;/script&gt; отдал') < html.indexOf('&lt;script&gt;alert(1)&lt;/script&gt; получил'));
+  assert.match(html, /#555 отдал/);
+  assert.match(html, /Партнёр отдал/);
+  assert.match(html, /Партнёр получил/);
+  assert.equal(html.includes('Вы отдали'), false);
+  assert.equal(html.includes('Вы получили'), false);
   assert.match(html, /trade-side incoming/);
-  assert.match(html, /Вы отдали/);
-  assert.match(html, /Вы получили/);
+  assert.match(html, /trade-side outgoing/);
   assert.match(html, /trade-silver[^>]*><svg[^>]*><\/svg><span>Серебро<\/span><b>2 500<\/b>/);
   assert.match(html, /Сумка/);
   assert.match(html, /class="trade-item-qty">×5</);
@@ -124,8 +130,15 @@ test('shows empty states and loading while data is unavailable', () => {
   assert.match(customLimit, /0 \/ 5/);
 });
 
-test('formats numbers for English locale', () => {
+test('formats numbers and partner labels for English locale', () => {
   const html = tradeHistoryBody(sample, 'en', h);
   assert.match(html, /<b>2,500<\/b>/);
   assert.match(html, /<b>10,000<\/b>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; gave/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; received/);
+  assert.match(html, /#555 gave/);
+  assert.match(html, /Partner gave/);
+  assert.match(html, /Partner received/);
+  assert.equal(html.includes(' отдал'), false);
+  assert.equal(html.includes(' получил'), false);
 });

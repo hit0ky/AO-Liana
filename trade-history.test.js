@@ -68,6 +68,30 @@ test('recording deduplicates ids and rejects invalid trades', () => {
   assert.equal(history.list().recent.length, 2);
 });
 
+test('corrects an existing trade in place and preserves its favorite state', () => {
+  const history = createTradeHistory();
+  history.record(makeTrade(1));
+  const id = history.list().recent[0].id;
+  assert.equal(history.setFavorite(id, true), true);
+  assert.equal(history.record(makeTrade(1)), null);
+
+  const corrected = makeTrade(1, {
+    partner: { objectId: '5001', name: 'Corrected', guild: 'Guild1' },
+    outgoing: { silver: 10, items: [{ itemIndex: 100, itemId: 'T4_BAG', quantity: 1 }] }
+  });
+  const updated = history.record(corrected);
+  assert.ok(updated);
+  assert.equal(updated.id, id);
+  assert.equal(updated.favorite, true);
+  assert.equal(history.record(corrected), null);
+
+  const listed = history.list();
+  assert.equal(listed.favorites.length, 1);
+  assert.equal(listed.recent.length, 0);
+  assert.equal(listed.favorites[0].partner.name, 'Corrected');
+  assert.deepEqual(listed.favorites[0].outgoing.items, [{ itemIndex: 100, itemId: 'T4_BAG', quantity: 1 }]);
+});
+
 test('persists trades and favorites locally and restores them after restart', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-trades-'));
   const filePath = path.join(dir, 'trade-history.json');

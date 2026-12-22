@@ -1,4 +1,4 @@
-import { translate } from './i18n.js';
+import { translate, localeOf } from './i18n.js';
 
 export const OVERLAY_WIDGETS = ['pveFame', 'fameCredits', 'might', 'favor', 'buffs', 'portal'];
 export const OVERLAY_CORNERS = ['tr', 'tl', 'br', 'bl'];
@@ -66,7 +66,7 @@ function buffTile(buff) {
 
 export function overlayBody(state, config, zone, lang = 'ru') {
   const t = text => translate(text, lang);
-  const locale = lang === 'en' ? 'en-US' : 'ru-RU';
+  const locale = localeOf(lang);
   const num = (value, digits = 0) => Number(value || 0).toLocaleString(locale, { maximumFractionDigits: digits });
   const widgets = Array.isArray(config?.widgets) ? config.widgets : [];
   const running = state?.status === 'running';

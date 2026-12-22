@@ -1,4 +1,5 @@
 import { overlayBody, formatBuffTime } from './overlay-view.js';
+import { translate, normalizeLanguage } from './i18n.js';
 
 const root = document.getElementById('overlay-body');
 const stage = document.getElementById('ov-stage');
@@ -10,7 +11,7 @@ const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'ru', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
-try { if (localStorage.getItem('avalon-language') === 'en') language = 'en'; } catch { }
+try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
 
 const busy = () => dragging || resizing;
 
@@ -36,9 +37,9 @@ function postHeight() {
 }
 
 function refreshMoveLabels() {
-  if (moveText) moveText.textContent = language === 'en' ? 'Drag the overlay with the mouse' : 'Перетащите оверлей мышью';
-  if (moveHint) moveHint.textContent = language === 'en' ? 'Pull the corner to resize' : 'Потяните за уголок, чтобы изменить размер';
-  if (moveDone) moveDone.textContent = language === 'en' ? 'Done' : 'Готово';
+  if (moveText) moveText.textContent = translate('Перетащите оверлей мышью', language);
+  if (moveHint) moveHint.textContent = translate('Потяните за уголок, чтобы изменить размер', language);
+  if (moveDone) moveDone.textContent = translate('Готово', language);
 }
 
 function resolveZone() {
@@ -130,7 +131,7 @@ async function poll() {
       fetch('/api/overlay/live').then(res => res.json()),
       fetch('/api/overlay/move').then(res => res.json())
     ]);
-    try { language = localStorage.getItem('avalon-language') === 'en' ? 'en' : 'ru'; } catch { }
+    try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
     config = nextConfig;
     state = nextState;
     detectedZone = typeof nextLive?.zone === 'string' ? nextLive.zone : '';

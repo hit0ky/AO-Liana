@@ -1,18 +1,19 @@
 const labels = {
-  PvE:['Слава PvE','PvE fame'], Gathering:['Сбор ресурсов','Gathering'], Crafting:['Крафт','Crafting'],
-  FishingFame:['Рыбалка','Fishing'], FarmingFame:['Фермерство','Farming'],
-  CrystalLeague:['Кристальная лига','Crystal League'], Total:['Всего','Total'],
-  Royal:['Королевский континент','Royal Continent'], Outlands:['Чёрные земли','Outlands'],
-  Avalon:['Дороги Авалона','Roads of Avalon'], Hellgate:['Врата ада','Hellgates'],
-  CorruptedDungeon:['Проклятые подземелья','Corrupted Dungeons'], Mists:['Туманы','Mists'],
-  Fiber:['Волокно','Fiber'], Hide:['Шкуры','Hide'], Ore:['Руда','Ore'],
-  Rock:['Камень','Stone'], Wood:['Древесина','Wood'], All:['Все ресурсы','All resources'],
-  Timestamp:['Обновлено','Updated']
-  ,KillFame:['Слава за убийства','Kill fame'], DeathFame:['Слава за смерти','Death fame'],
-  FameRatio:['Соотношение славы','Fame ratio']
+  PvE:['Слава PvE','PvE fame','PvE-Ruhm','Fama PvE'], Gathering:['Сбор ресурсов','Gathering','Sammeln','Recolección'], Crafting:['Крафт','Crafting','Herstellung','Fabricación'],
+  FishingFame:['Рыбалка','Fishing','Fischen','Pesca'], FarmingFame:['Фермерство','Farming','Landwirtschaft','Agricultura'],
+  CrystalLeague:['Кристальная лига','Crystal League','Kristall-Liga','Liga de Cristal'], Total:['Всего','Total','Gesamt','Total'],
+  Royal:['Королевский континент','Royal Continent','Königlicher Kontinent','Continente Real'], Outlands:['Чёрные земли','Outlands','Außenlande','Tierras Exteriores'],
+  Avalon:['Дороги Авалона','Roads of Avalon','Straßen von Avalon','Caminos de Avalon'], Hellgate:['Врата ада','Hellgates','Höllenportale','Puertas del Infierno'],
+  CorruptedDungeon:['Проклятые подземелья','Corrupted Dungeons','Verfluchte Kerker','Mazmorras Corruptas'], Mists:['Туманы','Mists','Nebel','Nieblas'],
+  Fiber:['Волокно','Fiber','Faser','Fibra'], Hide:['Шкуры','Hide','Häute','Pieles'], Ore:['Руда','Ore','Erz','Mineral'],
+  Rock:['Камень','Stone','Stein','Piedra'], Wood:['Древесина','Wood','Holz','Madera'], All:['Все ресурсы','All resources','Alle Ressourcen','Todos los recursos'],
+  Timestamp:['Обновлено','Updated','Aktualisiert','Actualizado']
+  ,KillFame:['Слава за убийства','Kill fame','Kill-Ruhm','Fama por asesinatos'], DeathFame:['Слава за смерти','Death fame','Todesruhm','Fama por muertes'],
+  FameRatio:['Соотношение славы','Fame ratio','Ruhm-Verhältnis','Relación de fama']
 };
+const labelIndex = { en: 1, de: 2, es: 3 };
 export function statLabel(key,language='ru'){
-  return labels[key]?.[language==='en'?1:0] || String(key).replace(/([a-z])([A-Z])/g,'$1 $2');
+  return labels[key]?.[labelIndex[language] || 0] || String(key).replace(/([a-z])([A-Z])/g,'$1 $2');
 }
 export function comparisonRows(left,right,language='ru'){
   function collect(profile){
