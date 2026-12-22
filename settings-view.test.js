@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolutionId, settingsBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import { resolutionId, settingsBody, updatePanelBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 
 test('resolution mapping matches presets', () => {
   assert.equal(resolutionId(0, 0), 'auto');
@@ -77,6 +77,128 @@ test('settings view escapes injected values through provided helpers', () => {
   assert.match(html, /data-icon="globe"/);
   assert.match(html, /data-icon="resize"/);
   assert.match(html, /data-icon="play"/);
+  assert.match(html, /data-icon="download"/);
+  assert.match(html, /id="update-panel"/);
   assert.match(html, /name="window-theme" value="dark" data-setting-theme checked/);
   assert.ok(calls.includes('Настройки'));
+  assert.ok(calls.includes('Обновления'));
+});
+
+test('update panel renders availability, progress and ready states in all languages', () => {
+  const base = {
+    desktop: true, currentVersion: '2.4.2', latestVersion: '2.5.0',
+    releaseUrl: 'https://github.com/hit0ky/AO-Liana/releases/tag/v2.5.0',
+    publishedAt: '2026-12-22T10:00:00Z', assetName: 'AO-Liana-2.5.0-Windows-x64.zip',
+    assetSize: 2097152, downloaded: 0, progress: 0, updateAvailable: true
+  };
+  const ruAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'ru' });
+  assert.match(ruAvailable, /Обновления/);
+  assert.match(ruAvailable, /Текущая версия/);
+  assert.match(ruAvailable, /v2\.4\.2/);
+  assert.match(ruAvailable, /Доступно обновление/);
+  assert.match(ruAvailable, /v2\.5\.0/);
+  assert.match(ruAvailable, /data-action="update-check"/);
+  assert.match(ruAvailable, /data-action="update-install"/);
+  assert.match(ruAvailable, /Установить обновление/);
+  assert.match(ruAvailable, /href="https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/tag\/v2\.5\.0"/);
+  assert.match(ruAvailable, /Открыть релиз на GitHub/);
+  assert.match(ruAvailable, /Опубликовано/);
+  assert.doesNotMatch(ruAvailable, /настольной версии/);
+
+  const enAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'en' });
+  assert.match(enAvailable, /Updates/);
+  assert.match(enAvailable, /Update available/);
+  assert.match(enAvailable, /Install update/);
+  assert.match(enAvailable, /Open release on GitHub/);
+  assert.doesNotMatch(enAvailable, /Обновления/);
+
+  const deAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'de' });
+  assert.match(deAvailable, /Aktualisierungen/);
+  assert.match(deAvailable, /Update verfügbar/);
+  assert.match(deAvailable, /Update installieren/);
+
+  const esAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'es' });
+  assert.match(esAvailable, /Actualizaciones/);
+  assert.match(esAvailable, /Actualización disponible/);
+  assert.match(esAvailable, /Instalar actualización/);
+
+  const checking = updatePanelBody({ ...base, status: 'checking' }, { language: 'ru' });
+  assert.match(checking, /Проверяем обновления…/);
+  assert.match(checking, /data-action="update-check" disabled/);
+
+  const upToDate = updatePanelBody({ ...base, status: 'up-to-date', updateAvailable: false }, { language: 'ru' });
+  assert.match(upToDate, /Установлена последняя версия\./);
+  assert.doesNotMatch(upToDate, /data-action="update-install"/);
+
+  const downloading = updatePanelBody({ ...base, status: 'downloading', progress: 42, downloaded: 1048576 }, { language: 'ru' });
+  assert.match(downloading, /Загрузка обновления…/);
+  assert.match(downloading, /role="progressbar"[^>]*aria-valuenow="42"/);
+  assert.match(downloading, /42%/);
+  assert.match(downloading, /MB/);
+  assert.match(downloading, /data-action="update-check" disabled/);
+
+  const verifying = updatePanelBody({ ...base, status: 'verifying' }, { language: 'en' });
+  assert.match(verifying, /Verifying checksum…/);
+  const extracting = updatePanelBody({ ...base, status: 'extracting' }, { language: 'en' });
+  assert.match(extracting, /Extracting update…/);
+  assert.match(extracting, /update-progress indeterminate/);
+
+  const ready = updatePanelBody({ ...base, status: 'ready' }, { language: 'ru' });
+  assert.match(ready, /Обновление готово к установке\./);
+  assert.match(ready, /data-action="update-apply"/);
+  assert.match(ready, /Перезапустить и установить/);
+  assert.match(ready, /AO Liana перезапустится и установит обновление\./);
+
+  const installing = updatePanelBody({ ...base, status: 'installing' }, { language: 'ru' });
+  assert.match(installing, /Перезапуск AO Liana для установки…/);
+
+  const idle = updatePanelBody(null, { language: 'ru' });
+  assert.match(idle, /Обновления проверяются автоматически при запуске\./);
+});
+
+test('update panel handles desktop-only, missing asset, errors and escaping', () => {
+  const base = {
+    desktop: true, currentVersion: '2.4.2', latestVersion: '2.5.0',
+    releaseUrl: 'https://github.com/hit0ky/AO-Liana/releases/tag/v2.5.0',
+    assetName: 'AO-Liana-2.5.0-Windows-x64.zip', assetSize: 2097152, updateAvailable: true
+  };
+  const browser = updatePanelBody({ ...base, desktop: false, status: 'available' }, { language: 'ru' });
+  assert.match(browser, /Установка обновлений доступна только в настольной версии AO Liana\./);
+  assert.match(browser, /Скачать вручную/);
+  assert.doesNotMatch(browser, /data-action="update-install"/);
+
+  const manual = updatePanelBody({ ...base, status: 'available', assetName: '' }, { language: 'ru' });
+  assert.match(manual, /Скачать вручную/);
+  assert.doesNotMatch(manual, /data-action="update-install"/);
+
+  const mismatch = updatePanelBody({ ...base, status: 'error', error: 'update-checksum-mismatch', errorDetail: '<img src=x>' }, { language: 'ru' });
+  assert.match(mismatch, /Контрольная сумма обновления не совпала/);
+  assert.match(mismatch, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(mismatch, /<img src=x>/);
+  assert.match(mismatch, /data-action="update-install"/);
+  assert.match(mismatch, /Повторить установку/);
+
+  const missing = updatePanelBody({ ...base, status: 'error', error: 'update-archive-missing' }, { language: 'ru' });
+  assert.match(missing, /В релизе не найден установочный архив/);
+  assert.doesNotMatch(missing, /data-action="update-install"/);
+  assert.match(missing, /Открыть релиз на GitHub/);
+
+  const unsafe = updatePanelBody({ ...base, status: 'available', releaseUrl: 'javascript:alert(1)', latestVersion: '2.5.0<b>' }, { language: 'ru' });
+  assert.doesNotMatch(unsafe, /javascript:/);
+  assert.match(unsafe, /v2\.5\.0&lt;b&gt;/);
+  assert.doesNotMatch(unsafe, /v2\.5\.0<b>/);
+
+  const installError = updatePanelBody({ ...base, status: 'ready', installError: 'Could not replace files' }, { language: 'ru' });
+  assert.match(installError, /Не удалось установить обновление/);
+  assert.match(installError, /Could not replace files/);
+
+  const calls = [];
+  const custom = updatePanelBody({ ...base, status: 'available' }, { language: 'ru' }, {
+    esc: value => { calls.push(value); return String(value); },
+    I: name => '<svg data-icon="' + name + '"></svg>'
+  });
+  assert.match(custom, /data-icon="download"/);
+  assert.match(custom, /data-icon="refresh"/);
+  assert.ok(calls.includes('Обновления'));
+  assert.ok(calls.includes('Установить обновление'));
 });

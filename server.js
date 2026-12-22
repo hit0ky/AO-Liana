@@ -9,6 +9,7 @@ import { createOverlayService } from './overlay-service.js';
 import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
+import { createUpdateService } from './update-service.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
@@ -24,6 +25,15 @@ const overlay=createOverlayService({
 const desktop=createDesktopSettings({
   configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'desktop.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
+});
+const updates=createUpdateService({
+  appDir: root,
+  installRoot: process.env.AO_LIANA_INSTALL_ROOT || undefined,
+  updatesDir: process.env.AO_LIANA_UPDATES_DIR || undefined,
+  desktopMode: process.env.AO_LIANA_DESKTOP === '1',
+  feedUrl: process.env.AO_LIANA_UPDATE_FEED || undefined,
+  currentVersion: process.env.AO_LIANA_VERSION || undefined,
+  onSignal: line => console.log('AO-UPDATE:' + line)
 });
 function ensureCapture() {
   if (capture.state().status !== 'stopped') return;
@@ -103,8 +113,9 @@ const server = http.createServer(async (req, res) => {
     const isOverlay = url.pathname.startsWith('/api/overlay/');
     const isTrades = url.pathname === '/api/trades' || url.pathname.startsWith('/api/trades/');
     const isDesktop = url.pathname.startsWith('/api/desktop/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades || isDesktop) {
+    const isUpdate = url.pathname.startsWith('/api/update/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -120,6 +131,13 @@ const server = http.createServer(async (req, res) => {
       if (isDesktop) {
         if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
         if (req.method === 'POST' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.update(body));
+        return send(res, 404, { error: 'Маршрут не найден' });
+      }
+      if (isUpdate) {
+        if (req.method === 'GET' && url.pathname === '/api/update/state') return send(res, 200, updates.state());
+        if (req.method === 'POST' && url.pathname === '/api/update/check') return send(res, 200, await updates.check({ force: body.force !== false }));
+        if (req.method === 'POST' && url.pathname === '/api/update/prepare') return send(res, 200, updates.prepare());
+        if (req.method === 'POST' && url.pathname === '/api/update/apply') return send(res, 200, updates.apply());
         return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (isTrades) {

@@ -1355,6 +1355,58 @@ internal sealed class AtlasWindow : Form
         }
     }
 
+    private void HandleUpdateSignal(string signal)
+    {
+        if (closing || exiting || string.IsNullOrEmpty(signal)) return;
+        const string prefix = "install:";
+        if (!signal.StartsWith(prefix, StringComparison.Ordinal)) return;
+        try
+        {
+            string staging = Encoding.UTF8.GetString(Convert.FromBase64String(signal.Substring(prefix.Length).Trim()));
+            string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string updatesDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "updates");
+            string fullStaging = Path.GetFullPath(staging);
+            string fullUpdates = Path.GetFullPath(updatesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!fullStaging.StartsWith(fullUpdates + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
+            if (!File.Exists(Path.Combine(fullStaging, "AO Liana.exe")) ||
+                !File.Exists(Path.Combine(fullStaging, "app", "server.js")) ||
+                !File.Exists(Path.Combine(fullStaging, "runtime", "node.exe"))) return;
+            string script = Path.Combine(fullUpdates, "apply-update.ps1");
+            if (!File.Exists(script)) return;
+            string powerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
+            if (!File.Exists(powerShell)) powerShell = "powershell.exe";
+            string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\"" +
+                " -WaitPid " + Process.GetCurrentProcess().Id +
+                " -Source \"" + fullStaging + "\"" +
+                " -Target \"" + root + "\"" +
+                " -ExeName \"AO Liana.exe\"" +
+                " -LogPath \"" + Path.Combine(fullUpdates, "install.log") + "\"" +
+                " -ErrorPath \"" + Path.Combine(fullUpdates, "install-error.txt") + "\"";
+            var info = new ProcessStartInfo(powerShell, arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = fullUpdates
+            };
+            PortalLog.Write("update install starting: " + fullStaging);
+            Process updater = Process.Start(info);
+            if (updater == null)
+            {
+                PortalLog.Write("update install failed to start");
+                ShowTrayBalloon("AO Liana", "Не удалось запустить установку обновления.", ToolTipIcon.Error);
+                return;
+            }
+            try { updater.Dispose(); } catch { }
+            exiting = true;
+            Close();
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("update signal failed: " + error.Message);
+            ShowTrayBalloon("AO Liana", "Не удалось запустить установку обновления.", ToolTipIcon.Error);
+        }
+    }
+
     private async Task StartServerAsync()
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
@@ -1369,6 +1421,7 @@ internal sealed class AtlasWindow : Form
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
         start.EnvironmentVariables["PORT"] = Port.ToString();
+        start.EnvironmentVariables["AO_LIANA_DESKTOP"] = "1";
         var ready = new TaskCompletionSource<bool>();
         var errors = new StringBuilder();
         server = new Process { StartInfo = start, EnableRaisingEvents = true };
@@ -1396,6 +1449,13 @@ internal sealed class AtlasWindow : Form
             {
                 string desktopSignal = e.Data.Substring(desktopIndex + desktopMarker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleDesktopSignal), desktopSignal); } catch { }
+            }
+            const string updateMarker = "AO-UPDATE:";
+            int updateIndex = e.Data.IndexOf(updateMarker, StringComparison.Ordinal);
+            if (updateIndex >= 0)
+            {
+                string updateSignal = e.Data.Substring(updateIndex + updateMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleUpdateSignal), updateSignal); } catch { }
             }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)

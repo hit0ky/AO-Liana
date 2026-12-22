@@ -1,4 +1,4 @@
-import { translate, normalizeLanguage } from './i18n.js';
+import { translate, normalizeLanguage, localeOf } from './i18n.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -22,6 +22,116 @@ export function resolutionId(width, height) {
 }
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+const UPDATE_ERRORS = {
+  'update-check-failed': 'Не удалось проверить обновления',
+  'update-download-failed': 'Не удалось скачать обновление',
+  'update-checksum-mismatch': 'Контрольная сумма обновления не совпала',
+  'update-extract-failed': 'Не удалось распаковать обновление',
+  'update-archive-missing': 'В релизе не найден установочный архив',
+  'update-archive-invalid': 'Архив обновления повреждён или не соответствует версии',
+  'update-no-checksum': 'В релизе не указана контрольная сумма',
+  'update-not-writable': 'Недостаточно прав для установки обновления',
+  'update-apply-failed': 'Не удалось запустить установку обновления',
+  'update-not-ready': 'Обновление ещё не готово к установке',
+  'update-not-found': 'Обновление не найдено',
+  'update-desktop-only': 'Установка обновлений доступна только в настольной версии AO Liana.',
+  'update-prepare-failed': 'Не удалось скачать обновление'
+};
+
+const BARE_UPDATE_ICON = () => '';
+const safeHref = value => {
+  const text = String(value ?? '');
+  return /^https:\/\/github\.com\//i.test(text) ? text : '';
+};
+
+function formatMegabytes(bytes, language) {
+  return (Number(bytes || 0) / 1048576).toLocaleString(localeOf(language), { maximumFractionDigits: 1 }) + ' MB';
+}
+
+export function updatePanelBody(update, prefs = {}, h = {}) {
+  const language = normalizeLanguage(prefs.language);
+  const t = text => translate(text, language);
+  const esc = typeof h.esc === 'function' ? h.esc : escape;
+  const I = typeof h.I === 'function' ? h.I : BARE_UPDATE_ICON;
+  const status = update?.status || 'idle';
+  const currentVersion = update?.currentVersion || '—';
+  const latestVersion = update?.latestVersion || '';
+  const progress = Math.max(0, Math.min(100, Math.round(Number(update?.progress) || 0)));
+  const desktop = update?.desktop === true;
+  const busy = ['checking', 'downloading', 'verifying', 'extracting', 'installing'].includes(status);
+  const releaseUrl = safeHref(update?.releaseUrl);
+  const hasAsset = Boolean(update?.assetName);
+
+  const head = '<div class="panel-head"><div class="panel-title">' + I('download') + esc(t('Обновления')) + '</div>' +
+    '<div class="panel-tools"><button class="btn small" data-action="update-check"' + (busy ? ' disabled' : '') + '>' +
+      I('refresh') + '<span>' + esc(t('Проверить обновления')) + '</span></button></div></div>';
+
+  const currentRow = '<div class="update-current"><span>' + esc(t('Текущая версия')) + '</span><b>v' + esc(currentVersion) + '</b></div>';
+  const releaseLink = releaseUrl && latestVersion
+    ? '<a class="update-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('Открыть релиз на GitHub')) + '</a>'
+    : '';
+  const installButton = '<button class="btn primary" data-action="update-install">' + I('download') + '<span>' + esc(t('Установить обновление')) + '</span></button>';
+  const retryButton = '<button class="btn primary" data-action="update-install">' + I('download') + '<span>' + esc(t('Повторить установку')) + '</span></button>';
+  const manualButton = '<a class="btn" href="' + esc(releaseUrl || 'https://github.com/hit0ky/AO-Liana/releases/latest') + '" target="_blank" rel="noopener noreferrer">' + esc(t('Скачать вручную')) + '</a>';
+  const applyButton = '<button class="btn primary" data-action="update-apply">' + I('refresh') + '<span>' + esc(t('Перезапустить и установить')) + '</span></button>';
+
+  const progressBar = (value, indeterminate = false) =>
+    '<div class="update-progress' + (indeterminate ? ' indeterminate' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '"><i style="width:' + value + '%"></i></div>';
+
+  let body = '';
+  if (status === 'checking') {
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Проверяем обновления…')) + '</b></div>';
+  } else if (status === 'up-to-date') {
+    body = '<div class="update-status update-ok">' + I('check') + '<b>' + esc(t('Установлена последняя версия.')) + '</b></div>' +
+      '<p class="muted settings-hint">' + esc(t('Обновления проверяются автоматически при запуске.')) + '</p>';
+  } else if (status === 'available') {
+    body = '<div class="update-status"><div><b>' + esc(t('Доступно обновление')) + ' v' + esc(latestVersion) + '</b>' +
+      (publishedLabel(update?.publishedAt, language) ? '<small>' + esc(t('Опубликовано')) + ': ' + esc(publishedLabel(update.publishedAt, language)) + '</small>' : '') +
+      '</div></div>' +
+      (desktop
+        ? (hasAsset ? '<div class="update-actions">' + installButton + releaseLink + '</div>' : '<div class="update-actions">' + manualButton + '</div>')
+        : '<p class="muted settings-hint">' + esc(t('Установка обновлений доступна только в настольной версии AO Liana.')) + '</p><div class="update-actions">' + manualButton + '</div>');
+  } else if (status === 'downloading') {
+    const sizeLabel = update?.assetSize > 0
+      ? ' · ' + formatMegabytes(update?.downloaded, language) + ' / ' + formatMegabytes(update.assetSize, language)
+      : '';
+    body = '<div class="update-status"><b>' + esc(t('Доступно обновление')) + ' v' + esc(latestVersion) + '</b></div>' +
+      progressBar(progress) +
+      '<div class="update-progress-meta"><span>' + esc(t('Загрузка обновления…')) + '</span><b>' + progress + '%' + sizeLabel + '</b></div>';
+  } else if (status === 'verifying') {
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Проверка контрольной суммы…')) + '</b></div>' + progressBar(100);
+  } else if (status === 'extracting') {
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Распаковка обновления…')) + '</b></div>' + progressBar(100, true);
+  } else if (status === 'ready') {
+    body = '<div class="update-status update-ok">' + I('download') + '<div><b>' + esc(t('Обновление готово к установке.')) + ' v' + esc(latestVersion) + '</b>' +
+      '<small>' + esc(t('AO Liana перезапустится и установит обновление.')) + '</small></div></div>' +
+      '<div class="update-actions">' + applyButton + '</div>';
+  } else if (status === 'installing') {
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Перезапуск AO Liana для установки…')) + '</b></div>';
+  } else if (status === 'error') {
+    const key = UPDATE_ERRORS[update?.error] || 'Не удалось проверить обновления';
+    const detail = String(update?.errorDetail || '').trim();
+    const canRetry = desktop && hasAsset && update?.updateAvailable && !['update-archive-missing', 'update-no-checksum', 'update-desktop-only'].includes(update?.error);
+    body = '<div class="notice settings-error update-error"><b>' + esc(t(key)) + '</b>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>' +
+      '<div class="update-actions">' + (canRetry ? retryButton : '') + (releaseUrl && latestVersion ? releaseLink : '') + '</div>';
+  } else {
+    body = '<div class="update-status"><b>' + esc(t('Обновления проверяются автоматически при запуске.')) + '</b></div>';
+  }
+
+  const installError = status !== 'error' && update?.installError
+    ? '<div class="notice settings-error update-error"><b>' + esc(t('Не удалось установить обновление')) + '</b><small>' + esc(String(update.installError)) + '</small></div>'
+    : '';
+
+  return head + '<div class="pad stack">' + currentRow + installError + body + '</div>';
+}
+
+function publishedLabel(value, language) {
+  const time = Date.parse(value || '');
+  if (!Number.isFinite(time)) return '';
+  try { return new Date(time).toLocaleDateString(localeOf(language), { year: 'numeric', month: 'short', day: 'numeric' }); }
+  catch { return ''; }
+}
 
 export function settingsBody(settings, prefs = {}, h = {}) {
   const language = normalizeLanguage(prefs.language);
@@ -96,5 +206,6 @@ export function settingsBody(settings, prefs = {}, h = {}) {
           '</div>' +
         '</section>' +
       '</div>' +
-    '</div>';
+    '</div>' +
+    '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>';
 }

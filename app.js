@@ -9,7 +9,7 @@ import { splitBody, splitResult } from './split-view.js';
 import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
-import { settingsBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import { settingsBody, updatePanelBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -56,6 +56,7 @@ const icons = {
   move:'<path d="M12 3v18 M3 12h18 M12 3 9 6 M12 3l3 3 M12 21l-3-3 M12 21l3-3 M3 12l3-3 M3 12l3 3 M21 12l-3-3 M21 12l-3 3"/>',
   resize:'<path d="M4 20h16 M4 20V4 M8 16l8-8 M12 16h4v-4"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
+  refresh:'<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.6 4.5L20 16 M20 20v-4h-4"/>',
   collapse:'<path d="m6 15 6-6 6 6"/>',
   expand:'<path d="m6 9 6 6 6-6"/>',
   discord:'<path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0c-.164-.393-.406-.875-.618-1.25a.077.077 0 0 0-.078-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.028C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>'
@@ -106,6 +107,7 @@ let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adap
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
+let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
@@ -127,10 +129,11 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.1 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div class="content">'+tabs+body+'</div></main></div>';
+    '<div class="side-foot">AO Liana · v2.4.2 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div class="content">'+tabs+body+'</div></main></div>';
   localize(app,language);
   updateSyncIndicator();
+  updateUpdateIndicator();
   updateTopStats();
 }
 let lastTopStats='',lastTopStatsEl=null;
@@ -1031,7 +1034,94 @@ async function toggleTradeFavorite(id,favorite){
   finally{tradesState.busy=false;}
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data},{heading,button,esc,I}));
+}
+function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
+function updatePillMarkup(){
+  const u=updateState.data;if(!u)return '';
+  const v=u.latestVersion?' v'+esc(u.latestVersion):'';
+  if(u.status==='available'&&u.updateAvailable)return I('download')+'<span>'+esc(translate('Доступно обновление',language))+v+'</span>';
+  if(u.status==='ready')return I('download')+'<span>'+esc(translate('Обновление готово',language))+v+'</span>';
+  if(['downloading','verifying','extracting'].includes(u.status))return '<span class="update-pill-spin" aria-hidden="true"></span><span>'+esc(translate('Обновление',language))+' '+Math.round(Number(u.progress)||0)+'%</span>';
+  if(u.status==='installing')return '<span class="update-pill-spin" aria-hidden="true"></span><span>'+esc(translate('Установка…',language))+'</span>';
+  return '';
+}
+function updateUpdateIndicator(){
+  const el=$('#update-pill');if(!el)return;
+  const html=updatePillMarkup();
+  if(!html){el.hidden=true;el.innerHTML='';return;}
+  const ready=updateState.data?.status==='ready';
+  el.hidden=false;el.className='update-pill'+(ready?' ready':'')+(updateInProgress()?' busy':'');
+  el.innerHTML=html;
+  el.title=translate('Обновления',language);
+  el.setAttribute('aria-label',el.title);
+}
+function renderUpdatePanel(){
+  const panel=$('#update-panel');if(!panel)return;
+  panel.innerHTML=updatePanelBody(updateState.data,{language,region,theme,update:updateState.data},{heading,button,esc,I});
+  localize(panel,language);
+  updateUpdateIndicator();
+}
+function ensureUpdatePolling(){
+  if(updateInProgress()){if(!updateState.timer)updateState.timer=setInterval(()=>void pollUpdate(),800);}
+  else if(updateState.timer){clearInterval(updateState.timer);updateState.timer=null;}
+}
+async function refreshUpdateState(){
+  if(updateState.polling)return updateState.data;
+  updateState.polling=true;
+  try{updateState.data=await json('/api/update/state');updateState.error='';}catch{updateState.error='Не удалось проверить обновления';}
+  finally{updateState.polling=false;}
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+  return updateState.data;
+}
+async function pollUpdate(){
+  const data=await refreshUpdateState();
+  if(data?.status==='ready'&&updateState.autoApply){updateState.autoApply=false;void applyUpdate();}
+  else if(['error','available','up-to-date'].includes(data?.status))updateState.autoApply=false;
+}
+async function checkUpdates(force=false){
+  if(updateState.busy)return;
+  updateState.busy=true;
+  if(force){
+    updateState.data={...(updateState.data||{}),status:'checking',error:'',errorDetail:''};
+    updateUpdateIndicator();
+    if(view==='settings')renderUpdatePanel();
+  }
+  try{updateState.data=await apiPost('/api/update/check',{force});}
+  catch{updateState.data={...(updateState.data||{}),status:'error',error:'update-check-failed',errorDetail:''};}
+  finally{updateState.busy=false;}
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+}
+async function installUpdate(){
+  if(updateState.busy||updateInProgress())return;
+  updateState.busy=true;updateState.autoApply=true;
+  updateState.data={...(updateState.data||{}),status:'downloading',progress:0,downloaded:0,error:'',errorDetail:''};
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+  try{updateState.data=await apiPost('/api/update/prepare',{});}
+  catch{updateState.autoApply=false;updateState.data={...(updateState.data||{}),status:'error',error:'update-prepare-failed',errorDetail:''};}
+  finally{updateState.busy=false;}
+  if(updateState.data?.status==='error')updateState.autoApply=false;
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+  if(updateState.data?.status==='ready'&&updateState.autoApply){updateState.autoApply=false;void applyUpdate();}
+}
+async function applyUpdate(){
+  if(updateState.busy)return;
+  updateState.busy=true;
+  try{updateState.data=await apiPost('/api/update/apply',{});}
+  catch{updateState.data={...(updateState.data||{}),status:'error',error:'update-apply-failed',errorDetail:''};}
+  finally{updateState.busy=false;}
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+  if(updateState.data?.status==='error')toast('Не удалось установить обновление');
 }
 async function refreshDesktopSettings(force=false){
   if(desktopSettings.loading)return;
@@ -1125,6 +1215,15 @@ function go(action){
     void requestSync();return;
   }
   if(action==='settings-retry'){void refreshDesktopSettings(true);return;}
+  if(action==='update-open'){
+    if(view!=='settings'){view='settings';closeModal();render();void refreshDesktopSettings(true);}
+    void refreshUpdateState();
+    setTimeout(()=>$('#update-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),60);
+    return;
+  }
+  if(action==='update-check'){void checkUpdates(true);return;}
+  if(action==='update-install'){void installUpdate();return;}
+  if(action==='update-apply'){void applyUpdate();return;}
   if(action==='use-best-city'){
     craft.craftCity=bestCraftCity(recipe(),craft.focus,craft.daily).city;
     craft.location='city';renderCraft();return;
@@ -1184,7 +1283,7 @@ document.addEventListener('click',e=>{
     if(leavingOverlay&&overlayState.lootEdit){overlayState.lootEdit=false;apiPost('/api/overlay/loot-edit',{active:false}).catch(()=>{});}
     if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';
     view=nav.dataset.view;closeModal();render();
-    if(view==='settings')void refreshDesktopSettings(true);
+    if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='trades')refreshTradesNow();
     if(view==='overlay'){
@@ -1403,6 +1502,7 @@ async function init(){
     render();void pollSync();
     startCapturePolling();void pollCapture();
     startTradesPolling();void refreshTrades();
+    void refreshUpdateState().then(()=>void checkUpdates(false));
   }catch(e){app.innerHTML='<div class="empty">Не удалось загрузить данные. Перезапустите приложение.</div>';}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTradesNow();});
@@ -1411,6 +1511,7 @@ window.addEventListener('pageshow',()=>refreshTradesNow());
 document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
 setInterval(()=>void pollSync(),30000);
+setInterval(()=>{if(!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(view!=='overlay'||!overlayState.config)return;
   Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{

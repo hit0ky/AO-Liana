@@ -770,3 +770,40 @@ html[data-theme="light"] .recommended-hideout strong{color:#0d7a45}
 html[data-theme="light"] .best-city-option{color:#0d7a45;background:#dbf4e6}
 html[data-theme="light"] .best-city-selected{border-color:#7bc79d;box-shadow:0 0 12px #2dcc6622;color:#14633f}
 
+/* In-app updates */
+.update-panel{margin-top:16px}
+.update-current{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:13px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.update-current b{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums}
+.update-status{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.45;min-width:0}
+.update-status>div{display:grid;gap:3px;min-width:0}
+.update-status small{color:var(--muted);font-size:11.5px;line-height:1.45}
+.update-status>.icon{color:var(--teal2);width:19px;height:19px}
+.update-status.update-ok>.icon,.update-status.update-ok b{color:var(--green)}
+.update-spinner,.update-pill-spin{width:15px;height:15px;flex:none;border-radius:50%;border:2px solid var(--line);border-top-color:var(--teal);animation:update-spin .8s linear infinite}
+.update-pill-spin{width:12px;height:12px}
+@keyframes update-spin{to{transform:rotate(360deg)}}
+.update-progress{height:8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;position:relative}
+.update-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--teal),#2a7fd4);transition:width .25s ease}
+.update-progress.indeterminate i{width:35%!important;animation:update-slide 1.2s ease-in-out infinite}
+@keyframes update-slide{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+.update-progress-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.update-progress-meta b{color:var(--text);font-variant-numeric:tabular-nums}
+.update-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.update-link{font-size:12px;font-weight:650;color:var(--teal2);text-decoration:none;border-bottom:1px solid transparent;padding:2px 0}
+.update-link:hover{border-bottom-color:currentColor}
+.update-error{display:grid;gap:4px}
+.update-error small{opacity:.85;font-size:11.5px}
+.update-panel .btn:disabled,.update-panel .btn[disabled]{opacity:.5;cursor:default;transform:none;box-shadow:none}
+.update-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--teal-line);border-radius:8px;background:var(--teal-bg);color:var(--teal2);font-size:11px;font-weight:700;white-space:nowrap;transition:border-color .18s,transform .18s}
+.update-pill[hidden]{display:none}
+.update-pill .icon{width:15px;height:15px}
+.update-pill:hover{border-color:var(--teal);transform:translateY(-1px)}
+.update-pill.ready{border-color:var(--teal);box-shadow:0 0 0 2px #2fe0c81f}
+html[data-theme="light"] .update-pill{background:#e4f3f6;border-color:#8cc5cd;color:#0b7480}
+html[data-theme="light"] .update-pill.ready{box-shadow:0 0 0 2px #0f8f991f}
+html[data-theme="light"] .update-status>.icon{color:#0b7480}
+html[data-theme="light"] .update-status.update-ok>.icon,html[data-theme="light"] .update-status.update-ok b{color:#0d7a45}
+html[data-theme="light"] .update-progress{background:#e8eef7;border-color:#cbd5e5}
+html[data-theme="light"] .update-link{color:#0b7480}
+@media(max-width:900px){.update-pill>span:not(.update-pill-spin){display:none}}
+
