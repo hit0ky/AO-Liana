@@ -1258,6 +1258,11 @@ internal sealed class AtlasWindow : Form
     private void HandleDesktopSignal(string signal)
     {
         if (closing || string.IsNullOrEmpty(signal)) return;
+        if (signal.Trim() == "uninstall")
+        {
+            BeginUninstall();
+            return;
+        }
         bool? autostart = null;
         int? width = null;
         int? height = null;
@@ -1352,6 +1357,65 @@ internal sealed class AtlasWindow : Form
             status.Text = "Не удалось запустить AO Liana.\n" + ex.Message;
             status.Visible = true;
             if (!Visible) ShowTrayBalloon("AO Liana", "Не удалось запустить AO Liana. Откройте окно из трея, чтобы увидеть подробности.", ToolTipIcon.Error);
+        }
+    }
+
+    private void BeginUninstall()
+    {
+        if (closing || exiting) return;
+        try
+        {
+            string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string exePath = Path.Combine(root, "AO Liana.exe");
+            string sourceScript = Path.Combine(root, "app", "uninstall.ps1");
+            if (!File.Exists(exePath) || !File.Exists(sourceScript))
+            {
+                PortalLog.Write("uninstall failed: application files were not found");
+                ShowTrayBalloon("AO Liana", "Не удалось запустить удаление AO Liana.", ToolTipIcon.Error);
+                return;
+            }
+            string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string dataPath = Path.Combine(localData, "AvalonAtlas");
+            string legacyDataPath = Path.Combine(localData, ".avalon-atlas");
+            string uninstallDir = Path.Combine(Path.GetTempPath(), "ao-liana-uninstall-" + Process.GetCurrentProcess().Id);
+            Directory.CreateDirectory(uninstallDir);
+            string script = Path.Combine(uninstallDir, "apply-uninstall.ps1");
+            File.Copy(sourceScript, script, true);
+            string errorPath = Path.Combine(uninstallDir, "uninstall-error.txt");
+            try { if (File.Exists(errorPath)) File.Delete(errorPath); } catch { }
+            string powerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
+            if (!File.Exists(powerShell)) powerShell = "powershell.exe";
+            string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\"" +
+                " -WaitPid " + Process.GetCurrentProcess().Id +
+                " -Target \"" + root + "\"" +
+                " -ExeName \"AO Liana.exe\"" +
+                " -RunValueName \"AOLiana\"" +
+                " -DataPath \"" + dataPath + "\"" +
+                " -LegacyDataPath \"" + legacyDataPath + "\"" +
+                " -LogPath \"" + Path.Combine(uninstallDir, "uninstall.log") + "\"" +
+                " -ErrorPath \"" + errorPath + "\"";
+            var info = new ProcessStartInfo(powerShell, arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetTempPath()
+            };
+            PortalLog.Write("uninstall starting: " + root);
+            Process uninstaller = Process.Start(info);
+            if (uninstaller == null)
+            {
+                PortalLog.Write("uninstall failed to start");
+                ShowTrayBalloon("AO Liana", "Не удалось запустить удаление AO Liana.", ToolTipIcon.Error);
+                return;
+            }
+            try { uninstaller.Dispose(); } catch { }
+            exiting = true;
+            Close();
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("uninstall signal failed: " + error.Message);
+            ShowTrayBalloon("AO Liana", "Не удалось запустить удаление AO Liana.", ToolTipIcon.Error);
         }
     }
 

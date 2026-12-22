@@ -1,4 +1,4 @@
-AO Liana 2.4.2 for Windows x64
+AO Liana 2.4.3 for Windows x64
 ================================
 
 ENGLISH
@@ -21,6 +21,11 @@ In Settings you can choose language, server region, window theme (dark/light),
 window resolution and autostart with Albion Online (tray icon).
 Settings also checks GitHub Releases for updates: a new version can be
 downloaded and installed right from the app, after which AO Liana restarts.
+Liana, the purple rabbit mascot, greets you on launch and reacts to kills,
+deaths, battle balance and crafting: she rejoices over good results and gets
+angry about bad ones. In desktop Settings you can uninstall AO Liana: program
+files, autostart and all app data, including history, settings and cache in
+%LOCALAPPDATA%\AvalonAtlas, are removed.
 
 Roads of Avalon: search a portal to see its chests; the last checked portal
 stays on top, and earlier portals are kept in Search history.
@@ -116,7 +121,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.4.2 для Windows x64
+AO Liana 2.4.3 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -136,6 +141,11 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 разрешение окна и автозапуск с Albion Online (значок в трее).
 Там же есть раздел «Обновления»: новая версия с GitHub скачивается и
 устанавливается прямо в программе, после чего AO Liana перезапускается.
+Фиолетовая Лиана — маскот программы: она встречает при запуске и реагирует
+на убийства, смерти, баланс боёв и расчёт крафта: радуется хорошим результатам
+и злится из-за плохих. В настольных настройках можно удалить AO Liana: файлы
+программы, автозапуск и все данные приложения, включая историю, настройки
+и кэш в %LOCALAPPDATA%\AvalonAtlas, будут удалены.
 
 Дороги Авалона: найдите портал, чтобы увидеть сундуки; последний проверенный
 портал остаётся главным, а предыдущие складываются в «Историю поиска».

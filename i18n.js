@@ -45,7 +45,7 @@ const en = {
   'Предмет недоступен в текущем каталоге':'Item is unavailable in the current catalog',
   'Сравнение игроков':'Player comparison','Введите два никнейма на одном сервере.':'Enter two player names on the same server.',
   'Выберите игроков':'Select players','Первый игрок':'First player','Второй игрок':'Second player',
-  'Выберите игрока':'Select a player','Сравнить':'Compare','Найти и сравнить':'Find and compare',
+  'Выберите игрока':'Select a player','Сравнить':'Compare','Найти':'Search','Найти и сравнить':'Find and compare',
   'Сравнение статистики':'Statistics comparison','Показатель':'Metric','Разница':'Difference',
   'Убийства в загруженных событиях':'Kills in loaded events','Смерти в загруженных событиях':'Deaths in loaded events',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'Difference is first player minus second. Event counts are limited by the game API response.',
@@ -113,7 +113,7 @@ const en = {
   'Скопировать ник Discord':'Copy Discord nickname','Скопировать ник':'Copy nickname',
   'Ник скопирован: hit0ky.':'Nickname copied: hit0ky.','Не удалось скопировать ник':'Could not copy nickname',
   'Копирование недоступно в этом браузере':'Clipboard unavailable in this browser',
-  'Загрузка Avalon Atlas…':'Loading Avalon Atlas…',
+  'Загрузка Avalon Atlas…':'Loading Avalon Atlas…','Загрузка AO Liana…':'Loading AO Liana…',
   'Не удалось загрузить данные. Перезапустите приложение.':'Could not load data. Restart the application.',
   'Не удалось получить данные.':'Could not retrieve data.','Внешний сервис вернул':'External service returned',
   'Выберите предмет из списка':'Choose an item from the list','Ничего не найдено':'No matches','Цены обновлены:':'Prices updated:',
@@ -273,7 +273,34 @@ const en = {
   'Перетащите оверлей мышью':'Drag the overlay with the mouse',
   'Чёрная зона':'Black zone','Королевская зона':'Royal zone','Туннель':'Tunnel','Укрытие':'Hideout','Другая зона':'Other zone',
   'Сундуки зоны':'Zone chests','Большой золотой':'Large gold','Малый золотой':'Small gold','Синий':'Blue','Зелёный':'Green',
-  'Закрыть':'Close','Отмена':'Cancel'
+  'Закрыть':'Close','Отмена':'Cancel',
+  'Привет! Я — Лиана':'Hi! I am Liana','Начать':'Start',
+  'Богатый фраг!':'Big kill!','Добыча выше обычной':'Better loot than usual','Хороший килл!':'Nice kill!','Лиана радуется':'Liana is happy',
+  'Слабый килл':'Weak kill','Мало славы за бой':'Little fame for this fight','Дорогая потеря':'Costly loss','Лиана злится':'Liana is angry',
+  'Не повезло':'Bad luck','Лиана грустит':'Liana is sad',
+  'Считаю добычу…':'Counting the loot…','Загружаю цены на предметы':'Loading item prices',
+  'Не удалось оценить бои':'Could not value the fights','Цены недоступны — попробуй позже':'Prices are unavailable — try again later',
+  'Пока тихо':'All quiet for now','За этот период боёв нет':'No fights in this period',
+  'Ты в плюсе!':'You are in profit!','Добыча перекрывает потери':'Loot outweighs losses',
+  'Минус в боях':'Losing silver in fights','Потери заметно больше добычи':'Losses are much bigger than loot',
+  'Небольшой минус':'Slight deficit','Потери чуть больше добычи':'Losses are a bit bigger than loot',
+  'Ровный баланс':'Even balance','Добыча и потери сошлись':'Loot and losses match',
+  'Не лучшее место':'Not the best spot','Лучший вариант':'Best option','Нужны цены':'Prices needed',
+  'Заполни цены материалов и продажи':'Fill in material and sale prices','Крафт в минусе':'Crafting at a loss',
+  'Прибыль отрицательная — проверь цены':'Profit is negative — check the prices','Отличный расчёт!':'Great calculation!',
+  'Лучший бонус и прибыль в плюсе':'Best bonus and profit is positive','Всё готово':'All set','Лучший бонус выбран.':'The best bonus is selected.',
+  'Удаление программы':'Uninstall','Удалить AO Liana с компьютера?':'Remove AO Liana from this computer?',
+  'Будут удалены файлы программы, автозапуск, история, настройки и кэш в профиле Windows.':'Program files, autostart, history, settings and cache in the Windows profile will be removed.',
+  'Удалить AO Liana':'Uninstall AO Liana','Удалить AO Liana?':'Uninstall AO Liana?','Удаление AO Liana':'Uninstalling AO Liana',
+  'Лиана злится, но удалит AO Liana.':'Liana is angry, but she will uninstall AO Liana.',
+  'Папка программы, автозапуск, история, настройки и кэш в %LOCALAPPDATA%\\AvalonAtlas будут удалены безвозвратно.':'The program folder, autostart, history, settings and cache in %LOCALAPPDATA%\\AvalonAtlas will be permanently removed.',
+  'Лиана злится и удаляет AO Liana…':'Liana is angry and removing AO Liana…',
+  'Приложение закроется, а все файлы и данные AO Liana будут удалены.':'The app will close and all AO Liana files and data will be removed.',
+  'Не удалось удалить AO Liana':'Could not uninstall AO Liana',
+  'Удаление доступно только в настольной версии AO Liana.':'Uninstall is available only in the desktop version of AO Liana.',
+  'Подтвердите удаление AO Liana.':'Confirm that you want to uninstall AO Liana.',
+  'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'Could not start the uninstall. Close AO Liana and delete the program folder and %LOCALAPPDATA%\\AvalonAtlas manually.',
+  'Понятно':'Got it'
 };
 
 const de = {
@@ -323,7 +350,7 @@ const de = {
   'Предмет недоступен в текущем каталоге':'Gegenstand ist im aktuellen Katalog nicht verfügbar',
   'Сравнение игроков':'Spielervergleich','Введите два никнейма на одном сервере.':'Gib zwei Spielernamen auf demselben Server ein.',
   'Выберите игроков':'Spieler auswählen','Первый игрок':'Erster Spieler','Второй игрок':'Zweiter Spieler',
-  'Выберите игрока':'Spieler auswählen','Сравнить':'Vergleichen','Найти и сравнить':'Finden und vergleichen',
+  'Выберите игрока':'Spieler auswählen','Сравнить':'Vergleichen','Найти':'Suchen','Найти и сравнить':'Finden und vergleichen',
   'Сравнение статистики':'Statistikvergleich','Показатель':'Wert','Разница':'Differenz',
   'Убийства в загруженных событиях':'Kills in geladenen Ereignissen','Смерти в загруженных событиях':'Tode in geladenen Ereignissen',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'Die Differenz ist erster Spieler minus zweiter Spieler. Die Anzahl der Ereignisse ist durch die Antwort der Spiel-API begrenzt.',
@@ -391,7 +418,7 @@ const de = {
   'Скопировать ник Discord':'Discord-Namen kopieren','Скопировать ник':'Namen kopieren',
   'Ник скопирован: hit0ky.':'Name kopiert: hit0ky.','Не удалось скопировать ник':'Name konnte nicht kopiert werden',
   'Копирование недоступно в этом браузере':'Kopieren in diesem Browser nicht verfügbar',
-  'Загрузка Avalon Atlas…':'Avalon Atlas wird geladen…',
+  'Загрузка Avalon Atlas…':'Avalon Atlas wird geladen…','Загрузка AO Liana…':'AO Liana wird geladen…',
   'Не удалось загрузить данные. Перезапустите приложение.':'Daten konnten nicht geladen werden. Starte die Anwendung neu.',
   'Не удалось получить данные.':'Daten konnten nicht abgerufen werden.','Внешний сервис вернул':'Externer Dienst meldete',
   'Выберите предмет из списка':'Wähle einen Gegenstand aus der Liste','Ничего не найдено':'Nichts gefunden','Цены обновлены:':'Preise aktualisiert:',
@@ -551,7 +578,34 @@ const de = {
   'Перетащите оверлей мышью':'Ziehe das Overlay mit der Maus',
   'Чёрная зона':'Schwarze Zone','Королевская зона':'Königliche Zone','Туннель':'Tunnel','Укрытие':'Unterschlupf','Другая зона':'Andere Zone',
   'Сундуки зоны':'Zonentruhen','Большой золотой':'Großes Gold','Малый золотой':'Kleines Gold','Синий':'Blau','Зелёный':'Grün',
-  'Закрыть':'Schließen','Отмена':'Abbrechen'
+  'Закрыть':'Schließen','Отмена':'Abbrechen',
+  'Привет! Я — Лиана':'Hallo! Ich bin Liana','Начать':'Loslegen',
+  'Богатый фраг!':'Lohnender Kill!','Добыча выше обычной':'Mehr Beute als üblich','Хороший килл!':'Guter Kill!','Лиана радуется':'Liana freut sich',
+  'Слабый килл':'Schwacher Kill','Мало славы за бой':'Wenig Ruhm für diesen Kampf','Дорогая потеря':'Teurer Verlust','Лиана злится':'Liana ist wütend',
+  'Не повезло':'Pech gehabt','Лиана грустит':'Liana ist traurig',
+  'Считаю добычу…':'Beute wird gezählt…','Загружаю цены на предметы':'Gegenstandspreise werden geladen',
+  'Не удалось оценить бои':'Kämpfe konnten nicht bewertet werden','Цены недоступны — попробуй позже':'Preise nicht verfügbar — versuche es später',
+  'Пока тихо':'Noch ruhig','За этот период боёв нет':'Keine Kämpfe in diesem Zeitraum',
+  'Ты в плюсе!':'Du bist im Plus!','Добыча перекрывает потери':'Beute übersteigt die Verluste',
+  'Минус в боях':'Minus in Kämpfen','Потери заметно больше добычи':'Verluste sind deutlich größer als die Beute',
+  'Небольшой минус':'Leichtes Minus','Потери чуть больше добычи':'Verluste sind etwas größer als die Beute',
+  'Ровный баланс':'Ausgeglichene Bilanz','Добыча и потери сошлись':'Beute und Verluste gleichen sich aus',
+  'Не лучшее место':'Nicht der beste Ort','Лучший вариант':'Beste Option','Нужны цены':'Preise fehlen',
+  'Заполни цены материалов и продажи':'Trage Material- und Verkaufspreise ein','Крафт в минусе':'Handwerk im Minus',
+  'Прибыль отрицательная — проверь цены':'Gewinn ist negativ — prüfe die Preise','Отличный расчёт!':'Starke Rechnung!',
+  'Лучший бонус и прибыль в плюсе':'Bester Bonus und Gewinn im Plus','Всё готово':'Alles bereit','Лучший бонус выбран.':'Der beste Bonus ist gewählt.',
+  'Удаление программы':'Deinstallation','Удалить AO Liana с компьютера?':'AO Liana vom Computer entfernen?',
+  'Будут удалены файлы программы, автозапуск, история, настройки и кэш в профиле Windows.':'Programmdateien, Autostart, Verlauf, Einstellungen und Cache im Windows-Profil werden entfernt.',
+  'Удалить AO Liana':'AO Liana deinstallieren','Удалить AO Liana?':'AO Liana deinstallieren?','Удаление AO Liana':'AO Liana wird deinstalliert',
+  'Лиана злится, но удалит AO Liana.':'Liana ist wütend, aber sie deinstalliert AO Liana.',
+  'Папка программы, автозапуск, история, настройки и кэш в %LOCALAPPDATA%\\AvalonAtlas будут удалены безвозвратно.':'Der Programmordner, der Autostart, der Verlauf, die Einstellungen und der Cache in %LOCALAPPDATA%\\AvalonAtlas werden endgültig entfernt.',
+  'Лиана злится и удаляет AO Liana…':'Liana ist wütend und deinstalliert AO Liana…',
+  'Приложение закроется, а все файлы и данные AO Liana будут удалены.':'Die App wird geschlossen und alle Dateien und Daten von AO Liana werden entfernt.',
+  'Не удалось удалить AO Liana':'AO Liana konnte nicht deinstalliert werden',
+  'Удаление доступно только в настольной версии AO Liana.':'Die Deinstallation ist nur in der Desktop-Version von AO Liana verfügbar.',
+  'Подтвердите удаление AO Liana.':'Bestätige die Deinstallation von AO Liana.',
+  'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'Die Deinstallation konnte nicht gestartet werden. Schließe AO Liana und lösche den Programmordner und %LOCALAPPDATA%\\AvalonAtlas manuell.',
+  'Понятно':'Verstanden'
 };
 
 const es = {
@@ -601,7 +655,7 @@ const es = {
   'Предмет недоступен в текущем каталоге':'El objeto no está disponible en el catálogo actual',
   'Сравнение игроков':'Comparación de jugadores','Введите два никнейма на одном сервере.':'Introduce dos nombres de jugador en el mismo servidor.',
   'Выберите игроков':'Selecciona jugadores','Первый игрок':'Primer jugador','Второй игрок':'Segundo jugador',
-  'Выберите игрока':'Selecciona un jugador','Сравнить':'Comparar','Найти и сравнить':'Buscar y comparar',
+  'Выберите игрока':'Selecciona un jugador','Сравнить':'Comparar','Найти':'Buscar','Найти и сравнить':'Buscar y comparar',
   'Сравнение статистики':'Comparación de estadísticas','Показатель':'Métrica','Разница':'Diferencia',
   'Убийства в загруженных событиях':'Asesinatos en eventos cargados','Смерти в загруженных событиях':'Muertes en eventos cargados',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'La diferencia es el primer jugador menos el segundo. El número de eventos está limitado por la respuesta de la API del juego.',
@@ -669,7 +723,7 @@ const es = {
   'Скопировать ник Discord':'Copiar apodo de Discord','Скопировать ник':'Copiar apodo',
   'Ник скопирован: hit0ky.':'Apodo copiado: hit0ky.','Не удалось скопировать ник':'No se pudo copiar el apodo',
   'Копирование недоступно в этом браузере':'Portapapeles no disponible en este navegador',
-  'Загрузка Avalon Atlas…':'Cargando Avalon Atlas…',
+  'Загрузка Avalon Atlas…':'Cargando Avalon Atlas…','Загрузка AO Liana…':'Cargando AO Liana…',
   'Не удалось загрузить данные. Перезапустите приложение.':'No se pudieron cargar los datos. Reinicia la aplicación.',
   'Не удалось получить данные.':'No se pudieron obtener los datos.','Внешний сервис вернул':'El servicio externo devolvió',
   'Выберите предмет из списка':'Elige un objeto de la lista','Ничего не найдено':'Sin resultados','Цены обновлены:':'Precios actualizados:',
@@ -829,16 +883,44 @@ const es = {
   'Перетащите оверлей мышью':'Arrastra el overlay con el ratón',
   'Чёрная зона':'Zona negra','Королевская зона':'Zona real','Туннель':'Túnel','Укрытие':'Refugio','Другая зона':'Otra zona',
   'Сундуки зоны':'Cofres de la zona','Большой золотой':'Oro grande','Малый золотой':'Oro pequeño','Синий':'Azul','Зелёный':'Verde',
-  'Закрыть':'Cerrar','Отмена':'Cancelar'
+  'Закрыть':'Cerrar','Отмена':'Cancelar',
+  'Привет! Я — Лиана':'¡Hola! Soy Liana','Начать':'Empezar',
+  'Богатый фраг!':'¡Gran baja!','Добыча выше обычной':'Botín mejor de lo habitual','Хороший килл!':'¡Buena baja!','Лиана радуется':'Liana está contenta',
+  'Слабый килл':'Baja floja','Мало славы за бой':'Poca fama por este combate','Дорогая потеря':'Pérdida costosa','Лиана злится':'Liana está enfadada',
+  'Не повезло':'Mala suerte','Лиана грустит':'Liana está triste',
+  'Считаю добычу…':'Contando el botín…','Загружаю цены на предметы':'Cargando precios de objetos',
+  'Не удалось оценить бои':'No se pudieron valorar los combates','Цены недоступны — попробуй позже':'Precios no disponibles — inténtalo más tarde',
+  'Пока тихо':'Todo tranquilo por ahora','За этот период боёв нет':'No hay combates en este período',
+  'Ты в плюсе!':'¡Estás en ganancia!','Добыча перекрывает потери':'El botín supera las pérdidas',
+  'Минус в боях':'Pérdidas en combate','Потери заметно больше добычи':'Las pérdidas superan bastante el botín',
+  'Небольшой минус':'Ligero déficit','Потери чуть больше добычи':'Las pérdidas superan un poco el botín',
+  'Ровный баланс':'Balance equilibrado','Добыча и потери сошлись':'El botín y las pérdidas coinciden',
+  'Не лучшее место':'No es el mejor lugar','Лучший вариант':'Mejor opción','Нужны цены':'Faltan precios',
+  'Заполни цены материалов и продажи':'Rellena los precios de materiales y venta','Крафт в минусе':'Fabricación en pérdidas',
+  'Прибыль отрицательная — проверь цены':'La ganancia es negativa — revisa los precios','Отличный расчёт!':'¡Gran cálculo!',
+  'Лучший бонус и прибыль в плюсе':'Mejor bonificación y ganancia positiva','Всё готово':'Todo listo','Лучший бонус выбран.':'Bonificación óptima seleccionada.',
+  'Удаление программы':'Desinstalación','Удалить AO Liana с компьютера?':'¿Quitar AO Liana del equipo?',
+  'Будут удалены файлы программы, автозапуск, история, настройки и кэш в профиле Windows.':'Se eliminarán los archivos del programa, el inicio automático, el historial, los ajustes y la caché del perfil de Windows.',
+  'Удалить AO Liana':'Desinstalar AO Liana','Удалить AO Liana?':'¿Desinstalar AO Liana?','Удаление AO Liana':'Desinstalando AO Liana',
+  'Лиана злится, но удалит AO Liana.':'Liana está enfadada, pero desinstalará AO Liana.',
+  'Папка программы, автозапуск, история, настройки и кэш в %LOCALAPPDATA%\\AvalonAtlas будут удалены безвозвратно.':'La carpeta del programa, el inicio automático, el historial, los ajustes y la caché en %LOCALAPPDATA%\\AvalonAtlas se eliminarán de forma permanente.',
+  'Лиана злится и удаляет AO Liana…':'Liana está enfadada y desinstala AO Liana…',
+  'Приложение закроется, а все файлы и данные AO Liana будут удалены.':'La aplicación se cerrará y se eliminarán todos los archivos y datos de AO Liana.',
+  'Не удалось удалить AO Liana':'No se pudo desinstalar AO Liana',
+  'Удаление доступно только в настольной версии AO Liana.':'La desinstalación solo está disponible en la versión de escritorio de AO Liana.',
+  'Подтвердите удаление AO Liana.':'Confirma que quieres desinstalar AO Liana.',
+  'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'No se pudo iniciar la desinstalación. Cierra AO Liana y elimina la carpeta del programa y %LOCALAPPDATA%\\AvalonAtlas manualmente.',
+  'Понятно':'Entendido'
 };
 
 export const LANGUAGES = ['ru', 'en', 'de', 'es'];
-export function normalizeLanguage(value) {
-  return LANGUAGES.includes(value) ? value : 'ru';
+export function normalizeLanguage(value, fallback = 'en') {
+  if (LANGUAGES.includes(value)) return value;
+  return LANGUAGES.includes(fallback) ? fallback : 'en';
 }
 const LOCALES = { ru: 'ru-RU', en: 'en-US', de: 'de-DE', es: 'es-ES' };
 export function localeOf(language) {
-  return LOCALES[language] || 'ru-RU';
+  return LOCALES[language] || 'en-US';
 }
 const dictionaries = { en, de, es };
 const keyCache = {};

@@ -9,7 +9,8 @@ import { splitBody, splitResult } from './split-view.js';
 import { captureShell, captureLive, captureStatus, lootCsv, topStats } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
-import { settingsBody, updatePanelBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import { settingsBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import { welcomeMascotBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml } from './mascot.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -66,7 +67,7 @@ function sigil(cls='') {
   return '<svg class="'+cls+'" viewBox="0 0 100 100" fill="none" aria-hidden="true"><g stroke="currentColor"><circle cx="50" cy="50" r="40" stroke-width="1.2"/><circle cx="50" cy="50" r="34" stroke-width="2"/><path d="M50 4 91 27 91 73 50 96 9 73 9 27Z" stroke-width="1.5"/><path d="M50 13 82 32 82 68 50 87 18 68 18 32Z M50 22 70 50 50 78 30 50Z M50 22v56 M30 50h40" stroke-width="2"/><path d="m50 31 12 19-12 19-12-19z" fill="currentColor" fill-opacity=".16" stroke-width="1.5"/><path d="M50 2v10 M50 88v10 M2 50h10 M88 50h10" stroke-width="2"/></g></svg>';
 }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let language='ru';
+let language='en';
 try{language=normalizeLanguage(localStorage.getItem('avalon-language'));}catch{}
 document.documentElement.lang=language;
 let theme=DEFAULT_THEME;
@@ -79,6 +80,7 @@ function applyTheme(next,save=true){
 applyTheme(theme,false);
 const fmt = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractionDigits:1});
 const uid = () => Math.random().toString(36).slice(2,10);
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
   breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
 const typeName = t => String(t||'').split(',').map(p=>types[p.trim().toLowerCase()]||p.trim()).filter(Boolean).join(' · ')||'Другая зона';
@@ -108,6 +110,7 @@ let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
+let uninstallState={busy:false,error:'',timer:null};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
@@ -117,6 +120,11 @@ function toast(s){const el=$('#toast');el.textContent=translate(s,language);el.c
 async function json(url){const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');return d;}
 function button(text,icon,action,classes=''){return '<button class="btn '+classes+'" data-action="'+action+'">'+(icon?I(icon):'')+esc(text)+'</button>';}
 function iconButton(icon,action,label){return '<button class="btn icon-btn" data-action="'+action+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+I(icon)+'</button>';}
+let pendingViewEnter=false,viewEnterView='',viewEnterUntil=0;
+function markViewEnter(){
+  if(reduceMotion())return;
+  pendingViewEnter=true;viewEnterView=view;viewEnterUntil=performance.now()+320;
+}
 function shell(body){
   const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['overlay','overlay','Оверлей'],['settings','settings','Настройки']];
   const navView=view==='compare'?'stats':view;
@@ -124,13 +132,15 @@ function shell(body){
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
     '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+
     '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
-  app.innerHTML='<div class="shell"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
+  const viewEnter=pendingViewEnter||(view===viewEnterView&&performance.now()<viewEnterUntil);
+  app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.2 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.4.3 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div class="content">'+tabs+body+'</div></main></div>';
+  pendingViewEnter=false;
   localize(app,language);
   updateSyncIndicator();
   updateUpdateIndicator();
@@ -177,14 +187,50 @@ function chestRows(z){
     return '<div class="loot-row chest-'+color+'"><span>'+I('chest')+label+'</span><b>'+fmt(z?.chests?.[k]||0)+'</b></div>';
   }).join('');
 }
-function modal(title, body, form=''){
-  $('#modal-root').innerHTML='<div class="modal-back"><section class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+iconButton('close','close','Закрыть')+'</div>'+
+let modalCloseTimer=null;
+function clearModalRoot(){
+  if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
+  $('#modal-root').innerHTML='';
+}
+function dismissModal(back){
+  if(!back?.isConnected||back.classList.contains('closing'))return;
+  if(reduceMotion()){clearModalRoot();return;}
+  back.classList.add('closing');
+  modalCloseTimer=setTimeout(()=>{
+    modalCloseTimer=null;
+    if(back.isConnected)back.remove();
+    if(view==='trades'&&tradesState.pendingRender&&canRefreshTrades())renderTrades();
+  },170);
+}
+function modal(title, body, form='', className='', showClose=true, animate=true){
+  const closeBtn=showClose?iconButton('close','close','Закрыть'):'';
+  const backClass='modal-back'+(className==='welcome-modal'?' welcome-back':'')+(animate?'':' modal-static');
+  if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
+  $('#modal-root').innerHTML='<div class="'+backClass+'"><section class="modal'+(className?' '+className:'')+'" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+closeBtn+'</div>'+
     (form?'<form class="pad" data-form="'+form+'">'+body+'</form>':'<div class="pad">'+body+'</div>')+'</section></div>';
   localize($('#modal-root'),language);
   setTimeout(()=>$('#modal-root input:not([type=hidden]), #modal-root select, #modal-root button[data-action="close"]')?.focus(),0);
 }
+const WELCOME_SEEN_KEY='avalon-welcome-seen';
+let welcomeOpen=false;
+function welcomeSeen(){
+  try{return localStorage.getItem(WELCOME_SEEN_KEY)==='1';}catch{return false;}
+}
+function showWelcomeModal(animate=true){
+  welcomeOpen=true;
+  modal('AO Liana',welcomeMascotBody(language),'','welcome-modal',false,animate);
+  setTimeout(()=>$('#modal-root [data-welcome-language].active')?.focus(),0);
+}
+function setLanguage(next){
+  language=normalizeLanguage(next);
+  document.documentElement.lang=language;
+  try{localStorage.setItem('avalon-language',language);}catch{}
+}
 function closeModal(){
-  $('#modal-root').innerHTML='';
+  if(uninstallState.busy||welcomeOpen)return;
+  const back=$('#modal-root .modal-back');
+  if(back){dismissModal(back);return;}
+  clearModalRoot();
   if(view==='trades'&&tradesState.pendingRender&&canRefreshTrades())renderTrades();
 }
 const actions = label => '<div class="modal-actions">'+button('Отмена',null,'close')+'<button class="btn primary" type="submit">'+esc(label)+'</button></div>';
@@ -289,8 +335,11 @@ function valuationPanel(s){
   const periods=[['day','За день'],['week','За неделю']];
   const switchHtml='<div class="period-switch">'+periods.map(([id,label])=>'<button class="btn small '+(id===valuationPeriod?'primary':'')+'" data-valuation-period="'+id+'">'+label+'</button>').join('')+'</div>';
   let content='<div class="muted">Загрузка цен…</div>';
-  if(v?.error)content='<div class="notice">Не удалось загрузить цены.</div>';
-  else if(v&&!v.loading){
+  let mood=statsMascotHtml({loading:true},language);
+  if(v?.error){
+    content='<div class="notice">Не удалось загрузить цены.</div>';
+    mood=statsMascotHtml({error:true},language);
+  }else if(v&&!v.loading){
     const sum=summarizeValuation(v.entries,valuationPeriod);
     const net=sum.gained-sum.lost;
     const range=sum.from===null?'':sum.from===sum.to?' · '+dateTime(sum.from):' · '+dateTime(sum.from)+' — '+dateTime(sum.to);
@@ -300,8 +349,9 @@ function valuationPanel(s){
       '<div class="muted">Убийств · '+fmt(sum.kills)+' · Смертей · '+fmt(sum.deaths)+
       (sum.missing?' · <span class="warning">Без цены: '+fmt(sum.missing)+'</span>':'')+'</div>'+
       '<div class="muted">'+(valuationPeriod==='week'?'За последние 7 дней':'За последние 24 часа')+(sum.from===null?' · событий нет':range)+'</div>';
+    mood=statsMascotHtml({sum},language);
   }
-  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Финансы PvP</div>'+switchHtml+'</div><div class="pad stack">'+content+
+  return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Финансы PvP</div>'+switchHtml+'</div><div class="pad stack">'+content+mood+
     '<small class="muted">Средние цены по городам · Оценка до дележа</small></div></section>';
 }
 function setValuationPeriod(period){
@@ -413,7 +463,10 @@ function buildCard(title,player){
     }).join('')+'</div></div>';
 }
 function eventPanel(s){
-  const entries=recentEventEntries(eventEntries(s.history?.kills||s.kills||[],s.history?.deaths||s.deaths||[],s.topKills||[],eventFilter));
+  const rawKills=s.history?.kills||s.kills||[],rawDeaths=s.history?.deaths||s.deaths||[];
+  const allRecent=recentEventEntries(eventEntries(rawKills,rawDeaths,s.topKills||[],'all'));
+  const entries=eventFilter==='all'?allRecent:recentEventEntries(eventEntries(rawKills,rawDeaths,s.topKills||[],eventFilter));
+  const averages=eventFameAverages(allRecent);
   const serverRegion=s.region||region;
   const filters=[['all','Все'],['kills','Убийства'],['deaths','Смерти'],['top','Лучшие убийства']];
   return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('clock')+'История событий</div><span class="muted">За последнюю неделю</span></div><div class="event-filters">'+
@@ -423,7 +476,7 @@ function eventPanel(s){
         const opponent=kind==='kill'?e.Victim:e.Killer;
         const count=e.numberOfParticipants??e.NumberOfParticipants;
         return '<details class="event-card" data-kill-region="'+esc(serverRegion)+'" data-kill-event="'+esc(e.EventId)+'"><summary><span class="event-kind '+(kind==='kill'?'win':'loss')+'">'+(kind==='kill'?I('swords'):I('skull'))+(kind==='kill'?'Убийство':'Смерть')+'</span>'+
-          '<b>'+esc(opponent?.Name||'—')+'</b><span class="event-fame">'+I('spark')+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
+          '<b>'+esc(opponent?.Name||'—')+'</b>'+killPillHtml(killReaction(kind,e.TotalVictimKillFame,averages[kind],language))+'<span class="event-fame">'+I('spark')+fmt(e.TotalVictimKillFame)+'</span><small>'+esc(dateTime(e.TimeStamp))+'</small></summary>'+
           '<div class="stat-lines">'+(opponent?.GuildName?'<div class="detail-row"><span>Гильдия</span><b>'+esc(opponent.GuildName)+'</b></div>':'')+
           (opponent?.AllianceName?'<div class="detail-row"><span>Альянс</span><b>'+esc(opponent.AllianceName)+'</b></div>':'')+
           '<div class="detail-row"><span>Слава за событие</span><b>'+fmt(e.TotalVictimKillFame)+'</b></div>'+
@@ -519,6 +572,27 @@ function updateTotals(){
     '<div class="detail-row"><span>Комиссии рынка</span><b>'+fmt(t.marketFee)+'</b></div>'+
     '<div class="detail-row"><span>Выручка после налога</span><b>'+fmt(t.revenue)+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>';
   localize(el,language);
+  updateCraftMascot(t);
+}
+function updateCraftMascot(t=craftTotals()){
+  const box=$('#craft-mascot');if(!box)return;
+  const r=recipe();if(!r){box.innerHTML='';return;}
+  const bonus=currentBonus();
+  const bestCity=bestCraftCity(r,craft.focus,craft.daily);
+  const recommendation=recommendedHideout(r,craft.focus,craft.daily,{
+    power:craft.power||6,zoneQuality:craft.zoneQuality||1,
+    hideoutType:craft.location==='hideout'?craft.hideoutType:'outlands'
+  });
+  const candidates=[{rate:bestCity.rate,place:cityLabel(bestCity.city,language)}];
+  if(recommendation){
+    const hideout=translate('Убежище',language)+' · '+translate(recommendation.hideoutType==='roads'?'Дороги Авалона':'Запределье',language)+' · Q'+recommendation.zoneQuality+' · '+recommendation.power;
+    candidates.push({rate:recommendation.rate,place:hideout});
+  }
+  const best=candidates.sort((a,b)=>b.rate-a.rate)[0];
+  const mats=materials();
+  const needsPrices=mats.some(m=>!(Number(craft.prices[m.id])>0))||!(Number(t.sale)>0);
+  const reaction=craftReaction({rate:bonus.rate,bestRate:best.rate,bestPlace:best.place,needsPrices,profit:needsPrices?null:t.profit},language,fmt);
+  box.innerHTML=craftMascotHtml(reaction);
 }
 function savedCraftPanel(){
   return '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('download')+'Сохранённые расчёты</div></div><div class="pad stack">'+
@@ -598,7 +672,7 @@ function renderCraft(){
       '<div class="price-field"><label class="field">Цена / шт.<input type="number" min="0" step="1" data-price="'+esc(m.id)+'" value="'+esc(craft.prices[m.id]||'')+'" placeholder="0"></label>'+sourceLabel(m.id)+'</div></div>').join('')+
     '<div class="price-field"><label class="field">'+(hasQuality()?'Средняя цена продажи':'Цена продажи предмета')+'<input type="number" min="0" step="1" data-craft="sale" value="'+esc(craft.sale?Math.round(craft.sale):'')+'" placeholder="0"></label>'+sourceLabel('sale')+
       '</div><span id="price-status" class="muted"></span></div></section></div>'+
-    '<div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Итог расчёта</div></div><div class="inspector"><div class="zone-emblem">'+itemImage(item)+'</div><h2 class="zone-name">'+esc(itemLabel(item))+'</h2><span class="pill">'+esc(tierLabel(item))+'</span><div id="craft-totals"></div></div></section>'+savedCraftPanel()+'</div></div>');
+    '<div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Итог расчёта</div></div><div class="inspector"><div class="zone-emblem">'+itemImage(item)+'</div><h2 class="zone-name">'+esc(itemLabel(item))+'</h2><span class="pill">'+esc(tierLabel(item))+'</span><div id="craft-mascot" class="craft-mascot"></div><div id="craft-totals"></div></div></section>'+savedCraftPanel()+'</div></div>');
   updateTotals();
   scheduleAutoPrices();
 }
@@ -1034,7 +1108,7 @@ async function toggleTradeFavorite(id,favorite){
   finally{tradesState.busy=false;}
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true},{heading,button,esc,I}));
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -1072,7 +1146,10 @@ async function refreshUpdateState(){
   try{updateState.data=await json('/api/update/state');updateState.error='';}catch{updateState.error='Не удалось проверить обновления';}
   finally{updateState.polling=false;}
   updateUpdateIndicator();
-  if(view==='settings')renderUpdatePanel();
+  if(view==='settings'){
+    const desktop=updateState.data?.desktop===true;
+    if(desktop!==Boolean($('#uninstall-panel')))renderSettings();else renderUpdatePanel();
+  }
   ensureUpdatePolling();
   return updateState.data;
 }
@@ -1123,6 +1200,42 @@ async function applyUpdate(){
   ensureUpdatePolling();
   if(updateState.data?.status==='error')toast('Не удалось установить обновление');
 }
+function showUninstallModal(state, animate=true){
+  const title=translate(state==='error'?'Не удалось удалить AO Liana':'Удаление AO Liana',language);
+  if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
+  $('#modal-root').innerHTML='<div class="modal-back uninstall-back'+(animate?'':' modal-static')+'"><section class="modal uninstall-modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+
+    (state==='error'?iconButton('close','close','Закрыть'):'')+'</div><div class="pad">'+
+    uninstallModalBody({state,error:uninstallState.error},{language,desktop:true},{esc,I})+'</div></section></div>';
+  localize($('#modal-root'),language);
+  if(state==='error')setTimeout(()=>$('#modal-root [data-action="close"]')?.focus(),0);
+}
+function openUninstallModal(){
+  if(updateState.data?.desktop!==true){toast('Удаление доступно только в настольной версии AO Liana.');return;}
+  uninstallState.busy=false;uninstallState.error='';
+  if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
+  const title=translate('Удалить AO Liana?',language);
+  $('#modal-root').innerHTML='<div class="modal-back uninstall-back"><section class="modal uninstall-modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="panel-head"><h2>'+esc(title)+'</h2>'+
+    iconButton('close','close','Закрыть')+'</div><div class="pad">'+
+    uninstallModalBody({state:'confirm'},{language,desktop:true},{esc,I})+'</div></section></div>';
+  localize($('#modal-root'),language);
+  setTimeout(()=>$('#modal-root [data-action="close"]')?.focus(),0);
+}
+async function runUninstall(){
+  if(uninstallState.busy)return;
+  uninstallState.busy=true;uninstallState.error='';
+  showUninstallModal('uninstalling',false);
+  if(uninstallState.timer){clearTimeout(uninstallState.timer);uninstallState.timer=null;}
+  try{
+    await apiPost('/api/desktop/uninstall',{confirm:true});
+    uninstallState.timer=setTimeout(()=>{
+      if(!uninstallState.busy)return;
+      uninstallState.busy=false;uninstallState.error='uninstall-start-failed';showUninstallModal('error',false);
+    },12000);
+  }catch(e){
+    uninstallState.busy=false;uninstallState.error=String(e?.message||'uninstall-start-failed');
+    showUninstallModal('error',false);
+  }
+}
 async function refreshDesktopSettings(force=false){
   if(desktopSettings.loading)return;
   if(desktopSettings.data&&!force)return;
@@ -1148,8 +1261,14 @@ async function saveDesktopSettings(patch){
 }
 function changeTheme(next){
   if(!THEMES.some(item=>item.id===next))return;
-  applyTheme(next);
-  if(view==='settings')renderSettings();
+  const update=()=>{applyTheme(next);if(view==='settings')renderSettings();};
+  if(document.startViewTransition&&!reduceMotion()){
+    try{document.startViewTransition(update);}catch{update();}
+  }else{
+    document.documentElement.classList.add('theme-fade');
+    update();
+    setTimeout(()=>document.documentElement.classList.remove('theme-fade'),340);
+  }
   toast('Тема окна изменена');
 }
 async function changeWindowResolution(id){
@@ -1168,6 +1287,14 @@ function persistSplitSaves(next){
 }
 function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='overlay')renderOverlay();else if(view==='settings')renderSettings();else renderCraft();}
 function go(action){
+  if(action==='welcome-start'){
+    if(!welcomeOpen)return;
+    welcomeOpen=false;
+    try{localStorage.setItem(WELCOME_SEEN_KEY,'1');}catch{}
+    const back=$('#modal-root .modal-back');
+    if(back)dismissModal(back);else clearModalRoot();
+    return;
+  }
   if(action==='close'){closeModal();return;}
   if(action==='capture-start'){void captureStart();return;}
   if(action==='capture-stop'){void captureStop();return;}
@@ -1216,7 +1343,7 @@ function go(action){
   }
   if(action==='settings-retry'){void refreshDesktopSettings(true);return;}
   if(action==='update-open'){
-    if(view!=='settings'){view='settings';closeModal();render();void refreshDesktopSettings(true);}
+    if(view!=='settings'){view='settings';markViewEnter();closeModal();render();void refreshDesktopSettings(true);}
     void refreshUpdateState();
     setTimeout(()=>$('#update-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),60);
     return;
@@ -1224,6 +1351,8 @@ function go(action){
   if(action==='update-check'){void checkUpdates(true);return;}
   if(action==='update-install'){void installUpdate();return;}
   if(action==='update-apply'){void applyUpdate();return;}
+  if(action==='uninstall-open'){openUninstallModal();return;}
+  if(action==='uninstall-confirm'){void runUninstall();return;}
   if(action==='use-best-city'){
     craft.craftCity=bestCraftCity(recipe(),craft.focus,craft.daily).city;
     craft.location='city';renderCraft();return;
@@ -1277,17 +1406,27 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.map-search'))hideMapSearch();
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
   const fav=e.target.closest('[data-trade-favorite]');if(fav){void toggleTradeFavorite(fav.dataset.tradeFavorite,fav.dataset.favorite!=='true');return;}
+  const welcomeLang=e.target.closest('[data-welcome-language]');
+  if(welcomeLang){
+    if(welcomeOpen){
+      setLanguage(welcomeLang.dataset.welcomeLanguage);
+      render();showWelcomeModal(false);
+    }
+    return;
+  }
   const nav=e.target.closest('[data-view]');if(nav){
-    const leavingOverlay=view==='overlay'&&nav.dataset.view!=='overlay';
+    const targetView=nav.dataset.view;
+    const leavingOverlay=view==='overlay'&&targetView!=='overlay';
     if(leavingOverlay&&overlayState.move){overlayState.move=false;apiPost('/api/overlay/move',{active:false}).catch(()=>{});}
     if(leavingOverlay&&overlayState.lootEdit){overlayState.lootEdit=false;apiPost('/api/overlay/loot-edit',{active:false}).catch(()=>{});}
-    if(nav.dataset.view==='craft'&&view!=='craft')lastAutoPriceKey='';
-    view=nav.dataset.view;closeModal();render();
+    if(targetView==='craft'&&view!=='craft')lastAutoPriceKey='';
+    if(targetView!==view){view=targetView;markViewEnter();}
+    closeModal();render();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='trades')refreshTradesNow();
     if(view==='overlay'){
-      if(overlayState.config)renderOverlay();else void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
+      if(!overlayState.config)void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
       Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit')]).then(([mv,le])=>{
         const active=mv?.active===true,lootActive=le?.active===true;
         if(view==='overlay'&&overlayState.config&&(active!==overlayState.move||lootActive!==overlayState.lootEdit)){overlayState.move=active;overlayState.lootEdit=lootActive;renderOverlay();}
@@ -1359,9 +1498,8 @@ document.addEventListener('change',e=>{
     renderCraft();$('#craft-tier')?.focus();return;
   }
   if(t.id==='language'){
-    language=normalizeLanguage(t.value);document.documentElement.lang=language;
-    try{localStorage.setItem('avalon-language',language);}catch{}
-    closeModal();render();return;
+    setLanguage(t.value);
+    closeModal();markViewEnter();render();return;
   }
   if(t.id==='region'){
     region=t.value;statsState={};comparisonRequest++;
@@ -1496,14 +1634,16 @@ async function requestSync(){
   void pollSync();
 }
 async function init(){
-  app.innerHTML='<div class="empty">Загрузка AO Liana…</div>';
+  app.innerHTML='<div class="empty">'+esc(translate('Загрузка AO Liana…',language))+'</div>';
   try{
     await loadStaticData();
+    markViewEnter();
     render();void pollSync();
+    if(!$('#modal-root')?.children.length&&!welcomeSeen())showWelcomeModal();
     startCapturePolling();void pollCapture();
     startTradesPolling();void refreshTrades();
     void refreshUpdateState().then(()=>void checkUpdates(false));
-  }catch(e){app.innerHTML='<div class="empty">Не удалось загрузить данные. Перезапустите приложение.</div>';}
+  }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTradesNow();});
 window.addEventListener('focus',()=>{if(!document.hidden)refreshTradesNow();});

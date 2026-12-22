@@ -1,4 +1,5 @@
 import { translate, normalizeLanguage, localeOf } from './i18n.js';
+import { mascotImg } from './mascot.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -133,6 +134,67 @@ function publishedLabel(value, language) {
   catch { return ''; }
 }
 
+export const UNINSTALL_ERRORS = {
+  'uninstall-desktop-only': 'Удаление доступно только в настольной версии AO Liana.',
+  'uninstall-confirm-required': 'Подтвердите удаление AO Liana.',
+  'uninstall-start-failed': 'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.'
+};
+
+export function uninstallErrorMessage(code, language = 'ru') {
+  const key = UNINSTALL_ERRORS[code] || UNINSTALL_ERRORS['uninstall-start-failed'];
+  return translate(key, normalizeLanguage(language));
+}
+
+function mascotStage(emotion, extraClass = '') {
+  return '<div class="mascot-stage mascot-stage-' + emotion + (extraClass ? ' ' + extraClass : '') + '">' + mascotImg(emotion) + '</div>';
+}
+
+export function uninstallPanelBody(prefs = {}, h = {}) {
+  const language = normalizeLanguage(prefs.language);
+  const t = text => translate(text, language);
+  const esc = typeof h.esc === 'function' ? h.esc : escape;
+  const I = typeof h.I === 'function' ? h.I : BARE_UPDATE_ICON;
+  return '<div class="panel-head"><div class="panel-title">' + I('trash') + esc(t('Удаление программы')) + '</div></div>' +
+    '<div class="pad stack uninstall-body">' +
+      '<div class="uninstall-intro">' +
+        mascotStage('angry', 'mascot-stage-sm') +
+        '<div class="uninstall-copy"><b>' + esc(t('Удалить AO Liana с компьютера?')) + '</b>' +
+        '<p class="muted">' + esc(t('Будут удалены файлы программы, автозапуск, история, настройки и кэш в профиле Windows.')) + '</p></div>' +
+      '</div>' +
+      '<div class="update-actions"><button class="btn danger" data-action="uninstall-open">' + I('trash') + '<span>' + esc(t('Удалить AO Liana')) + '</span></button></div>' +
+    '</div>';
+}
+
+export function uninstallModalBody(state = {}, prefs = {}, h = {}) {
+  const language = normalizeLanguage(prefs.language);
+  const t = text => translate(text, language);
+  const esc = typeof h.esc === 'function' ? h.esc : escape;
+  const I = typeof h.I === 'function' ? h.I : BARE_UPDATE_ICON;
+  const status = state?.state || 'confirm';
+  if (status === 'uninstalling') {
+    return '<div class="uninstall-modal-body uninstall-busy" role="status" aria-live="polite">' +
+      mascotStage('angry', 'uninstall-stage') +
+      '<div class="uninstall-message"><b>' + esc(t('Лиана злится и удаляет AO Liana…')) + '</b>' +
+      '<p class="muted">' + esc(t('Приложение закроется, а все файлы и данные AO Liana будут удалены.')) + '</p></div>' +
+      '<div class="update-progress indeterminate uninstall-progress" aria-hidden="true"><i></i></div></div>';
+  }
+  if (status === 'error') {
+    const code = String(state?.error || '').trim();
+    const message = UNINSTALL_ERRORS[code] ? translate(UNINSTALL_ERRORS[code], language) : (code || translate(UNINSTALL_ERRORS['uninstall-start-failed'], language));
+    return '<div class="uninstall-modal-body">' +
+      mascotStage('angry', 'uninstall-stage') +
+      '<div class="uninstall-message"><b>' + esc(t('Не удалось удалить AO Liana')) + '</b>' +
+      '<p class="muted">' + esc(message) + '</p></div>' +
+      '<div class="modal-actions"><button class="btn" type="button" data-action="close">' + I('check') + '<span>' + esc(t('Понятно')) + '</span></button></div></div>';
+  }
+  return '<div class="uninstall-modal-body">' +
+    mascotStage('angry', 'uninstall-stage') +
+    '<div class="uninstall-message"><b>' + esc(t('Лиана злится, но удалит AO Liana.')) + '</b>' +
+    '<p class="muted">' + esc(t('Папка программы, автозапуск, история, настройки и кэш в %LOCALAPPDATA%\\AvalonAtlas будут удалены безвозвратно.')) + '</p></div>' +
+    '<div class="modal-actions"><button class="btn" type="button" data-action="close">' + I('close') + '<span>' + esc(t('Отмена')) + '</span></button>' +
+    '<button class="btn danger" type="button" data-action="uninstall-confirm">' + I('trash') + '<span>' + esc(t('Удалить AO Liana')) + '</span></button></div></div>';
+}
+
 export function settingsBody(settings, prefs = {}, h = {}) {
   const language = normalizeLanguage(prefs.language);
   const t = text => translate(text, language);
@@ -207,5 +269,6 @@ export function settingsBody(settings, prefs = {}, h = {}) {
         '</section>' +
       '</div>' +
     '</div>' +
-    '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>';
+    '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>' +
+    (prefs.desktop === true ? '<section class="panel settings-panel uninstall-panel" id="uninstall-panel">' + uninstallPanelBody(prefs, h) + '</section>' : '');
 }

@@ -132,6 +132,44 @@ test('desktop API validates settings, persists them and emits host signals', asy
   }
 });
 
+test('desktop API starts uninstall only in desktop mode with confirmation', async () => {
+  let server = null;
+  try {
+    server = await startServer({ AO_LIANA_DESKTOP: '1' });
+    const post = (url, body, headers = {}) => fetch(server.address + url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body)
+    });
+
+    const missing = await post('/api/desktop/uninstall', {});
+    assert.equal(missing.status, 400);
+    assert.deepEqual(await missing.json(), { error: 'uninstall-confirm-required' });
+    assert.equal((await post('/api/desktop/uninstall', { confirm: false })).status, 400);
+    assert.equal((await post('/api/desktop/uninstall', { confirm: 'true' })).status, 400);
+    assert.equal((await post('/api/desktop/uninstall', '{"confirm":true}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/desktop/uninstall', { confirm: true }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await fetch(server.address + '/api/desktop/uninstall')).status, 404);
+    assert.ok(!server.output().includes('AO-DESKTOP:uninstall'));
+
+    const confirmed = await post('/api/desktop/uninstall', { confirm: true });
+    assert.equal(confirmed.status, 200);
+    assert.deepEqual(await confirmed.json(), { ok: true });
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:uninstall')));
+
+    await stopServer(server.child);
+    server = null;
+
+    server = await startServer({ AO_LIANA_DESKTOP: '' });
+    const browser = await post('/api/desktop/uninstall', { confirm: true });
+    assert.equal(browser.status, 403);
+    assert.deepEqual(await browser.json(), { error: 'uninstall-desktop-only' });
+    assert.ok(!server.output().includes('AO-DESKTOP:uninstall'));
+  } finally {
+    if (server) await stopServer(server.child);
+  }
+});
+
 test('desktop API tolerates malformed stored config', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-desktop-bad-'));
   const configPath = path.join(dir, 'desktop.json');

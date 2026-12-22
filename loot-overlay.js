@@ -19,7 +19,7 @@ const hosted = !!(window.chrome && window.chrome.webview);
 const LEAVE_MS = 2520;
 const localIcons = new Set(['T4_BAG', 'T4_CLOTH', 'T4_LEATHER', 'T4_METALBAR', 'T4_WOOD', 'T4_MAIN_SWORD', 'T4_MAIN_FIRESTAFF', 'T4_2H_BOW', 'T4_MAIN_HOLYSTAFF', 'T4_2H_INFERNOSTAFF', 'T4_2H_CLEAVER_HELL', 'T4_2H_CLAYMORE']);
 
-let language = 'ru';
+let language = 'en';
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
 let localized = {};
 let english = {};
@@ -266,7 +266,7 @@ if (window.chrome && window.chrome.webview) {
 }
 
 function syncLanguage() {
-  let next = 'ru';
+  let next = 'en';
   try { next = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
   if (next !== language) { language = next; refreshLabels(); scheduleHeight(); }
 }

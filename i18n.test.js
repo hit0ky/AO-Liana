@@ -8,13 +8,14 @@ test('language helpers normalize and map supported locales', () => {
   assert.equal(normalizeLanguage('es'), 'es');
   assert.equal(normalizeLanguage('en'), 'en');
   assert.equal(normalizeLanguage('', 'ru'), 'ru');
-  assert.equal(normalizeLanguage('fr'), 'ru');
-  assert.equal(normalizeLanguage(null), 'ru');
+  assert.equal(normalizeLanguage('fr'), 'en');
+  assert.equal(normalizeLanguage(null), 'en');
+  assert.equal(normalizeLanguage(''), 'en');
   assert.equal(localeOf('ru'), 'ru-RU');
   assert.equal(localeOf('en'), 'en-US');
   assert.equal(localeOf('de'), 'de-DE');
   assert.equal(localeOf('es'), 'es-ES');
-  assert.equal(localeOf('xx'), 'ru-RU');
+  assert.equal(localeOf('xx'), 'en-US');
 });
 
 test('German and Spanish dictionaries translate settings and portal history', () => {
@@ -29,6 +30,29 @@ test('German and Spanish dictionaries translate settings and portal history', ()
   assert.equal(translate('Настройки', 'ru'), 'Настройки');
   assert.equal(translate('Настройки', 'en'), 'Settings');
   assert.equal(translate('Неизвестная строка', 'de'), 'Неизвестная строка');
+});
+
+test('mascot and uninstall strings are translated in every language', () => {
+  const keys = [
+    'Привет! Я — Лиана', 'Начать', 'Богатый фраг!', 'Хороший килл!', 'Слабый килл',
+    'Дорогая потеря', 'Не повезло', 'Считаю добычу…', 'Пока тихо', 'Ты в плюсе!',
+    'Минус в боях', 'Небольшой минус', 'Ровный баланс', 'Не лучшее место', 'Лучший вариант',
+    'Нужны цены', 'Крафт в минусе', 'Отличный расчёт!', 'Всё готово', 'Удаление программы',
+    'Удалить AO Liana', 'Удалить AO Liana?', 'Удаление AO Liana', 'Не удалось удалить AO Liana', 'Понятно',
+    'Будут удалены файлы программы, автозапуск, история, настройки и кэш в профиле Windows.',
+    'Папка программы, автозапуск, история, настройки и кэш в %LOCALAPPDATA%\\AvalonAtlas будут удалены безвозвратно.',
+    'Приложение закроется, а все файлы и данные AO Liana будут удалены.'
+  ];
+  for (const key of keys) {
+    assert.equal(translate(key, 'ru'), key);
+    for (const language of ['en', 'de', 'es']) {
+      const value = translate(key, language);
+      assert.ok(value && value !== key, language + ' misses translation for ' + key);
+    }
+  }
+  assert.equal(translate('Удаление программы', 'en'), 'Uninstall');
+  assert.equal(translate('Удаление программы', 'de'), 'Deinstallation');
+  assert.equal(translate('Удаление программы', 'es'), 'Desinstalación');
 });
 
 test('translate replaces embedded keys for German and Spanish', () => {

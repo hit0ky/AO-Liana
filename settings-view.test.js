@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolutionId, settingsBody, updatePanelBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import {
+  resolutionId, settingsBody, updatePanelBody, uninstallPanelBody,
+  uninstallModalBody, uninstallErrorMessage, UNINSTALL_ERRORS,
+  THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME
+} from './settings-view.js';
 
 test('resolution mapping matches presets', () => {
   assert.equal(resolutionId(0, 0), 'auto');
@@ -201,4 +205,82 @@ test('update panel handles desktop-only, missing asset, errors and escaping', ()
   assert.match(custom, /data-icon="refresh"/);
   assert.ok(calls.includes('Обновления'));
   assert.ok(calls.includes('Установить обновление'));
+});
+
+test('uninstall panel and modal render mascot states in all languages', () => {
+  assert.match(UNINSTALL_ERRORS['uninstall-desktop-only'], /настольной версии/);
+  assert.equal(uninstallErrorMessage('uninstall-desktop-only', 'en'), 'Uninstall is available only in the desktop version of AO Liana.');
+  assert.equal(uninstallErrorMessage('uninstall-confirm-required', 'de'), 'Bestätige die Deinstallation von AO Liana.');
+  assert.equal(uninstallErrorMessage('uninstall-start-failed', 'es'), 'No se pudo iniciar la desinstalación. Cierra AO Liana y elimina la carpeta del programa y %LOCALAPPDATA%\\AvalonAtlas manualmente.');
+  assert.equal(uninstallErrorMessage('unknown', 'ru'), UNINSTALL_ERRORS['uninstall-start-failed']);
+
+  const settings = { version: 1, autostart: true, width: 0, height: 0 };
+  assert.doesNotMatch(settingsBody(settings, { language: 'ru' }), /id="uninstall-panel"/);
+  const desktop = settingsBody(settings, { language: 'ru', desktop: true });
+  assert.match(desktop, /id="uninstall-panel"/);
+  assert.match(desktop, /data-action="uninstall-open"/);
+  assert.match(desktop, /src="\/assets\/mascot-angry\.png"/);
+  assert.match(desktop, /Удалить AO Liana с компьютера\?/);
+  assert.match(desktop, /история, настройки и кэш/);
+  assert.doesNotMatch(desktop, /останутся/);
+  assert.match(desktop, /Удалить AO Liana/);
+
+  const enPanel = uninstallPanelBody({ language: 'en' });
+  assert.match(enPanel, /Uninstall/);
+  assert.match(enPanel, /Remove AO Liana from this computer\?/);
+  assert.match(enPanel, /Uninstall AO Liana/);
+  assert.doesNotMatch(enPanel, /Удалить/);
+  assert.match(uninstallPanelBody({ language: 'de' }), /AO Liana vom Computer entfernen\?/);
+  assert.match(uninstallPanelBody({ language: 'es' }), /¿Quitar AO Liana del equipo\?/);
+
+  const confirm = uninstallModalBody({ state: 'confirm' }, { language: 'en' });
+  assert.match(confirm, /mascot-angry\.png/);
+  assert.match(confirm, /Liana is angry, but she will uninstall AO Liana\./);
+  assert.match(confirm, /data-action="close"/);
+  assert.match(confirm, /data-action="uninstall-confirm"/);
+  assert.match(confirm, /%LOCALAPPDATA%\\AvalonAtlas/);
+  assert.match(confirm, /history, settings and cache/);
+  assert.match(confirm, /permanently removed/);
+  assert.doesNotMatch(confirm, /will stay/);
+  assert.match(uninstallModalBody({ state: 'confirm' }, { language: 'de' }), /Liana ist wütend, aber sie deinstalliert AO Liana\./);
+  assert.match(uninstallModalBody({ state: 'confirm' }, { language: 'es' }), /Liana está enfadada, pero desinstalará AO Liana\./);
+
+  const busy = uninstallModalBody({ state: 'uninstalling' }, { language: 'ru' });
+  assert.match(busy, /uninstall-busy/);
+  assert.match(busy, /role="status"/);
+  assert.match(busy, /update-progress indeterminate/);
+  assert.match(busy, /Лиана злится и удаляет AO Liana…/);
+  assert.doesNotMatch(busy, /uninstall-confirm/);
+  assert.doesNotMatch(busy, /data-action="close"/);
+
+  const error = uninstallModalBody({ state: 'error', error: 'uninstall-confirm-required' }, { language: 'ru' });
+  assert.match(error, /Не удалось удалить AO Liana/);
+  assert.match(error, /Подтвердите удаление AO Liana\./);
+  assert.match(error, /data-action="close"/);
+  assert.match(error, /Понятно/);
+
+  const calls = [];
+  const custom = uninstallModalBody({ state: 'error', error: '<img src=x>' }, { language: 'ru' }, {
+    esc: value => { calls.push(value); return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); },
+    I: name => '<svg data-icon="' + name + '"></svg>'
+  });
+  assert.match(custom, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(custom, /<img src=x>/);
+  assert.match(custom, /data-icon="check"/);
+  assert.ok(calls.includes('Понятно'));
+});
+
+test('desktop settings include uninstall panel with custom helpers', () => {
+  const calls = [];
+  const html = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {
+    language: 'ru', desktop: true
+  }, {
+    esc: value => { calls.push(value); return String(value); },
+    I: name => '<svg data-icon="' + name + '"></svg>'
+  });
+  assert.match(html, /data-icon="trash"/);
+  assert.match(html, /data-action="uninstall-open"/);
+  assert.match(html, /id="uninstall-panel"/);
+  assert.ok(calls.includes('Удаление программы'));
+  assert.ok(calls.includes('Удалить AO Liana'));
 });

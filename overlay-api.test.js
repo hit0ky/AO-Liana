@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -299,6 +299,41 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.deepEqual(await (await fetch(address + '/api/overlay/loot-edit')).json(), { active: false });
   } finally {
     second.child.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('server start always disables overlays while keeping saved settings', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-start-'));
+  const configPath = path.join(dir, 'overlay.json');
+  const saved = {
+    enabled: true,
+    configured: true,
+    collapsed: true,
+    hidden: true,
+    corner: 'bl',
+    widgets: ['pveFame', 'portal'],
+    x: 640,
+    y: 360,
+    opacity: 0.66,
+    scaleX: 1.25,
+    scaleY: 0.8,
+    loot: { enabled: true, collapsed: true, corner: 'tl', x: 320, y: -13, rows: 3, opacity: 0.65, scaleX: 2, scaleY: 0.5 }
+  };
+  writeFileSync(configPath, JSON.stringify(saved));
+  const server = startServer(configPath);
+  try {
+    const address = await server.address;
+    const started = await (await fetch(address + '/api/overlay/config')).json();
+    assert.deepEqual(started, { ...saved, enabled: false, loot: { ...saved.loot, enabled: false } });
+    assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), started);
+    const capture = await (await fetch(address + '/api/capture/state')).json();
+    assert.equal(capture.status, 'stopped');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.match(server.output(), /AO-OVERLAY:hide/);
+    assert.doesNotMatch(server.output(), /AO-OVERLAY:(loot-)?show:/);
+  } finally {
+    server.child.kill();
     rmSync(dir, { recursive: true, force: true });
   }
 });

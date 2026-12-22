@@ -20,6 +20,16 @@ import {
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
+async function removeDir(pathname) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try { rmSync(pathname, { recursive: true, force: true }); return; }
+    catch (error) {
+      if (attempt === 19) throw error;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
+}
+
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (const byte of buffer) {
@@ -407,11 +417,11 @@ test('update installer script replaces files, restarts the app and reports failu
       assert.equal(readFileSync(path.join(failTarget, 'old-file.txt'), 'utf8'), 'stays');
     } finally {
       await new Promise(resolve => setTimeout(resolve, 300));
-      rmSync(failDir, { recursive: true, force: true });
+      await removeDir(failDir);
     }
   } finally {
     await new Promise(resolve => setTimeout(resolve, 300));
-    rmSync(dir, { recursive: true, force: true });
+    await removeDir(dir);
   }
 });
 

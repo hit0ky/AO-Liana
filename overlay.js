@@ -8,7 +8,7 @@ const moveText = document.getElementById('ov-move-text');
 const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
 const hosted = !!(window.chrome && window.chrome.webview);
-let zones = {}, config = null, state = null, language = 'ru', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
+let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }

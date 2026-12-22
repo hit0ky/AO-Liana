@@ -61,6 +61,9 @@ test('desktop settings persist, sanitize and emit signals', () => {
     assert.deepEqual(off, { version: DESKTOP_VERSION, autostart: false, width: 1280, height: 720 });
     assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720');
 
+    service.uninstall();
+    assert.equal(signals[signals.length - 1], 'uninstall');
+
     const reloaded = createDesktopSettings({ configPath });
     assert.deepEqual(reloaded.get(), off);
     reloaded.signal();

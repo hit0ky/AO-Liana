@@ -22,6 +22,8 @@ const overlay=createOverlayService({
   configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
   onSignal: line => console.log('AO-OVERLAY:' + line)
 });
+const savedOverlay=overlay.get();
+if(savedOverlay.enabled || savedOverlay.loot.enabled) overlay.update({ enabled: false, loot: { enabled: false } });
 const desktop=createDesktopSettings({
   configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'desktop.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
@@ -63,6 +65,7 @@ const files = new Map([
   ['/capture-view.js', ['capture-view.js', 'text/javascript; charset=utf-8']],
   ['/trade-view.js', ['trade-view.js', 'text/javascript; charset=utf-8']],
   ['/kill-view.js', ['kill-view.js', 'text/javascript; charset=utf-8']],
+  ['/mascot.js', ['mascot.js', 'text/javascript; charset=utf-8']],
   ['/settings-view.js', ['settings-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
@@ -131,6 +134,13 @@ const server = http.createServer(async (req, res) => {
       if (isDesktop) {
         if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
         if (req.method === 'POST' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.update(body));
+        if (req.method === 'POST' && url.pathname === '/api/desktop/uninstall') {
+          if (process.env.AO_LIANA_DESKTOP !== '1') return send(res, 403, { error: 'uninstall-desktop-only' });
+          if (body.confirm !== true) return send(res, 400, { error: 'uninstall-confirm-required' });
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ ok: true }), () => desktop.uninstall());
+          return;
+        }
         return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (isUpdate) {
@@ -231,7 +241,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
       return res.end(body);
     }
-    const asset = url.pathname.match(/^\/assets\/([A-Z0-9_]+)\.png$/);
+    const asset = url.pathname.match(/^\/assets\/([A-Za-z0-9_-]+)\.png$/);
     if (asset) {
       try {
         const body = await readFile(path.join(root, 'assets', asset[1] + '.png'));

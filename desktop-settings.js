@@ -54,6 +54,9 @@ export function createDesktopSettings({ configPath = '', onSignal = () => {} } =
       signal();
       return copy(settings);
     },
+    uninstall() {
+      onSignal('uninstall');
+    },
     signal
   };
 }
