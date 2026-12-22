@@ -2,6 +2,7 @@ dist/
 releases/
 checkpoints/
 publish/
+downloads/
 node_modules/
 *.log
 desktop/webview2.nupkg
