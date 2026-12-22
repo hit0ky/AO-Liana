@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { buildCatalog } from './catalog-build.js';
@@ -62,6 +62,7 @@ export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
   const dir=directory||path.join(process.env.LOCALAPPDATA||os.homedir(),'.avalon-atlas','data-cache');
   const metaPath=path.join(dir,'state.json');
   let meta={tags:{},revision:0},running=null,timer=null,ready=false;
+  const cachedFiles=new Map();
   let status={running:false,lastCheck:0,nextCheck:0,revision:0,sources:{}};
   async function atomic(name,value){
     const target=path.join(dir,name),temp=target+'.tmp';
@@ -158,9 +159,15 @@ export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
     if(!allowed.has(name))return null;
     if(name==='zones.json'&&meta.schema!==ZONE_SCHEMA)return null;
     try{
-      const buffer=await readFile(path.join(dir,name));
-      return validSnapshot(name,JSON.parse(buffer.toString('utf8')))?buffer:null;
-    }catch{return null;}
+      const file=path.join(dir,name);
+      const info=await stat(file);
+      const hit=cachedFiles.get(name);
+      if(hit&&hit.mtimeMs===info.mtimeMs&&hit.size===info.size)return hit.buffer;
+      const buffer=await readFile(file);
+      if(!validSnapshot(name,JSON.parse(buffer.toString('utf8')))){cachedFiles.delete(name);return null;}
+      cachedFiles.set(name,{mtimeMs:info.mtimeMs,size:info.size,buffer});
+      return buffer;
+    }catch{cachedFiles.delete(name);return null;}
   }
   return {start,run,cached,status:()=>({...status}),stop:()=>clearInterval(timer)};
 }

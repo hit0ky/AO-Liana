@@ -1,6 +1,6 @@
 import http from 'node:http';
 import os from 'node:os';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
@@ -85,6 +85,27 @@ const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };
+const sendImage = (res, body) => {
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+  res.end(body);
+};
+const staticCache = new Map();
+async function cachedFile(relative) {
+  const full = path.join(root, relative);
+  const info = await stat(full);
+  const hit = staticCache.get(relative);
+  if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.body;
+  const body = await readFile(full);
+  staticCache.set(relative, { mtimeMs: info.mtimeMs, size: info.size, body });
+  return body;
+}
+const imageCache = new Map();
+const IMAGE_CACHE_LIMIT = 200;
+function rememberImage(key, body) {
+  if (body.length > 512 * 1024) return;
+  if (imageCache.size >= IMAGE_CACHE_LIMIT) imageCache.delete(imageCache.keys().next().value);
+  imageCache.set(key, body);
+}
 async function upstream(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Внешний сервис вернул ${response.status}`);
@@ -227,31 +248,36 @@ const server = http.createServer(async (req, res) => {
     }
     const imageId = url.pathname.match(/^\/item-image\/([A-Z0-9_@.-]{2,100})$/);
     if (imageId) {
+      const key = 'item:' + imageId[1];
+      const hit = imageCache.get(key);
+      if (hit) return sendImage(res, hit);
       const response = await fetch('https://render.albiononline.com/v1/item/' + encodeURIComponent(imageId[1]) + '.png?quality=1', { signal: AbortSignal.timeout(15000) });
       if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
       const body = Buffer.from(await response.arrayBuffer());
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
-      return res.end(body);
+      rememberImage(key, body);
+      return sendImage(res, body);
     }
     const spellName = url.pathname.match(/^\/spell-image\/([A-Za-z0-9_]{2,80})$/);
     if (spellName) {
+      const key = 'spell:' + spellName[1];
+      const hit = imageCache.get(key);
+      if (hit) return sendImage(res, hit);
       const response = await fetch('https://render.albiononline.com/v1/spell/' + encodeURIComponent(spellName[1]) + '.png', { signal: AbortSignal.timeout(15000) });
       if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
       const body = Buffer.from(await response.arrayBuffer());
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
-      return res.end(body);
+      rememberImage(key, body);
+      return sendImage(res, body);
     }
     const asset = url.pathname.match(/^\/assets\/([A-Za-z0-9_-]+)\.png$/);
     if (asset) {
       try {
-        const body = await readFile(path.join(root, 'assets', asset[1] + '.png'));
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
-        return res.end(body);
+        const body = await cachedFile('assets/' + asset[1] + '.png');
+        return sendImage(res, body);
       } catch { return send(res, 404, { error: 'Иконка не найдена' }); }
     }
     const file = files.get(url.pathname);
     if (!file) return send(res, 404, { error: 'Страница не найдена' });
-    const body = (url.pathname.startsWith('/data/')?await sync.cached(file[0]):null) || await readFile(path.join(root, file[0]));
+    const body = (url.pathname.startsWith('/data/')?await sync.cached(file[0]):null) || await cachedFile(file[0]);
     res.writeHead(200, { 'Content-Type': file[1], 'Cache-Control':'no-store' });
     res.end(body);
   } catch (error) {

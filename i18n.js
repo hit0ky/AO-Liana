@@ -932,31 +932,58 @@ export function localeOf(language) {
   return LOCALES[language] || 'en-US';
 }
 const dictionaries = { en, de, es };
-const keyCache = {};
-function keysFor(language) {
-  if (!keyCache[language]) keyCache[language] = Object.keys(en).sort((a, b) => b.length - a.length);
-  return keyCache[language];
+const entriesCache = {};
+const translateCache = { en: new Map(), de: new Map(), es: new Map() };
+const TRANSLATE_CACHE_LIMIT = 4000;
+const CYRILLIC = /[\u0400-\u04FF]/;
+const allKeysCyrillic = Object.keys(en).every(key => CYRILLIC.test(key));
+function entriesFor(language) {
+  if (!entriesCache[language]) {
+    const dict = dictionaries[language];
+    entriesCache[language] = Object.keys(en)
+      .sort((a, b) => b.length - a.length)
+      .filter(key => key.length > 2)
+      .map(key => [key, Object.hasOwn(dict, key) ? dict[key] : en[key]]);
+  }
+  return entriesCache[language];
 }
 export function translate(text, language) {
   const dict = dictionaries[language];
   if (!dict || typeof text !== 'string') return text;
   const trimmed = text.trim();
+  if (!trimmed) return text;
   const exact = Object.hasOwn(dict, trimmed) ? dict[trimmed] : Object.hasOwn(en, trimmed) ? en[trimmed] : null;
-  if (exact !== null) return text.replace(trimmed, exact);
+  if (exact !== null) return text === trimmed ? exact : text.replace(trimmed, () => exact);
+  const cache = translateCache[language];
+  const cached = cache.get(text);
+  if (cached !== undefined) return cached;
+  if (allKeysCyrillic && !CYRILLIC.test(text)) return text;
   let out = text;
-  for (const key of keysFor(language)) {
-    if (key.length > 2 && out.includes(key)) out = out.split(key).join(Object.hasOwn(dict, key) ? dict[key] : en[key]);
+  for (const [key, value] of entriesFor(language)) {
+    if (out.includes(key)) out = out.split(key).join(value);
   }
+  if (cache.size >= TRANSLATE_CACHE_LIMIT) cache.clear();
+  cache.set(text, out);
   return out;
 }
+const LOCALIZED_ATTRS = ['title', 'aria-label', 'placeholder'];
 export function localize(root, language) {
   if (!dictionaries[language] || !root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const n of nodes) n.nodeValue = translate(n.nodeValue, language);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const value = node.nodeValue;
+    if (!value || !value.trim()) continue;
+    const next = translate(value, language);
+    if (next !== value) node.nodeValue = next;
+  }
   for (const el of root.querySelectorAll('[title],[aria-label],[placeholder]')) {
-    for (const attr of ['title', 'aria-label', 'placeholder']) if (el.hasAttribute(attr)) el.setAttribute(attr, translate(el.getAttribute(attr), language));
+    for (const attr of LOCALIZED_ATTRS) {
+      if (!el.hasAttribute(attr)) continue;
+      const value = el.getAttribute(attr);
+      const next = translate(value, language);
+      if (next !== value) el.setAttribute(attr, next);
+    }
   }
 }
 export const cityLabel = city => city;

@@ -64,3 +64,11 @@ test('translate replaces embedded keys for German and Spanish', () => {
   assert.equal(translate('Общий лут: 1 000', 'de'), 'Gesamtbeute: 1 000');
   assert.equal(translate('Нажмите, чтобы сделать основным', 'es'), 'Haz clic para marcar como principal');
 });
+
+test('translate caches repeated strings and keeps surrounding whitespace', () => {
+  assert.equal(translate('  Настройки  ', 'de'), '  Einstellungen  ');
+  assert.equal(translate('Общий лут: 1 000', 'de'), 'Gesamtbeute: 1 000');
+  assert.equal(translate('Общий лут: 1 000', 'de'), 'Gesamtbeute: 1 000');
+  assert.equal(translate('12 345 678', 'de'), '12 345 678');
+  assert.equal(translate('Общий лут: 2 500', 'es'), 'Botín total: 2 500');
+});

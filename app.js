@@ -139,7 +139,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.4 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.4.5 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -154,13 +154,16 @@ function updateNpcapNotice(){
   slot.innerHTML=html;
   if(html)localize(slot,language);
 }
-let lastTopStats='',lastTopStatsEl=null;
+let lastTopStats='',lastTopStatsEl=null,lastTopStatsKey='';
 function topStatsMarkup(stats){return topStats(stats,language,I,label=>translate(label,language));}
 function updateTopStats(){
   const el=$('#top-stats');if(!el)return;
-  const html=topStatsMarkup(capture.data?.stats);
+  const stats=capture.data?.stats||{};
+  const key=language+'|'+(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0);
+  if(el===lastTopStatsEl&&key===lastTopStatsKey)return;
+  const html=topStatsMarkup(stats);
   if(el===lastTopStatsEl&&html===lastTopStats)return;
-  lastTopStatsEl=el;lastTopStats=html;el.innerHTML=html;
+  lastTopStatsEl=el;lastTopStats=html;lastTopStatsKey=key;el.innerHTML=html;
 }
 function updateSyncIndicator(){
   const el=$('#sync-status');if(!el)return;
@@ -830,12 +833,41 @@ function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I
 function captureHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
 function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy};}
 function renderCapture(){shell(captureShell(view,capture.data,language,captureHelpers(),captureUi()));}
+let captureStatusCache={el:null,html:''};
+let captureLiveCache={el:null,key:'',html:''};
+function captureLiveKey(data){
+  const stats=data.stats||{};
+  const statKey=(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0);
+  const identity=data.identity?.name||'';
+  const party=(data.party||[]).join('\u0001');
+  if(view==='loot'){
+    const loot=data.loot||{},rows=loot.rows||[],last=rows[0]||{},totals=loot.totals||[],first=totals[0]||{};
+    return language+'|'+(loot.totalEvents||0)+'|'+rows.length+'|'+(last.ts||'')+'|'+(last.looter||'')+'|'+(last.lootedFrom||'')+'|'+(last.itemId||'')+'|'+(last.itemIndex??'')+'|'+(last.quantity||'')+'|'+totals.length+'|'+(first.itemId||'')+'|'+(first.itemIndex??'')+'|'+(first.quantity||'')+'|'+statKey+'|'+identity+'|'+party;
+  }
+  const enc=data.dps?.encounter;
+  if(enc?.active)return '';
+  return language+'|'+(enc?[enc.startedAt||0,enc.lastAt||0,enc.elapsedMs||0,enc.totalDamage||0,enc.totalHealing||0,enc.taken||0].join(','):'')+'|'+JSON.stringify(enc?.rows||[])+'|'+statKey+'|'+identity+'|'+party+'|'+(data.partyKnown?1:0);
+}
 function updateCaptureLive(){
   if(!(view==='loot'||view==='dps')||!capture.data)return;
+  const helpers=captureHelpers();
   const wrap=$('#capture-status-wrap');
-  if(wrap){wrap.innerHTML=captureStatus(capture.data,language,captureHelpers());localize(wrap,language);}
+  if(wrap){
+    const html=captureStatus(capture.data,language,helpers);
+    if(captureStatusCache.el!==wrap||captureStatusCache.html!==html){
+      wrap.innerHTML=html;localize(wrap,language);
+      captureStatusCache={el:wrap,html};
+    }
+  }
   const el=$('#capture-live');
-  if(el){el.innerHTML=captureLive(view,capture.data,language,captureHelpers(),captureUi());localize(el,language);}
+  if(!el)return;
+  const key=captureLiveKey(capture.data);
+  if(key&&captureLiveCache.el===el&&captureLiveCache.key===key)return;
+  const html=captureLive(view,capture.data,language,helpers,captureUi());
+  if(captureLiveCache.el!==el||captureLiveCache.html!==html){
+    el.innerHTML=html;localize(el,language);
+  }
+  captureLiveCache={el,key,html};
 }
 async function apiPost(url,body){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
@@ -853,7 +885,7 @@ async function refreshCaptureAdapters(force=false,rerender=true){
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
 }
 async function pollCapture(){
-  if(capture.polling)return;
+  if(capture.polling||document.hidden)return;
   capture.polling=true;
   try{
     const next=await json('/api/capture/state');
@@ -1102,7 +1134,7 @@ function refreshTradesNow(){
   flushTradesRender();
   void refreshTrades();
 }
-function startTradesPolling(){if(tradesState.timer)return;tradesState.timer=setInterval(()=>{if(view==='trades')void refreshTrades();},2000);}
+function startTradesPolling(){if(tradesState.timer)return;tradesState.timer=setInterval(()=>{if(view==='trades'&&!document.hidden)void refreshTrades();},2000);}
 async function toggleTradeFavorite(id,favorite){
   if(tradesState.busy||!id)return;
   const seq=++tradesState.seq;
@@ -1658,15 +1690,23 @@ async function init(){
     startTradesPolling();void refreshTrades();
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTradesNow();});
-window.addEventListener('focus',()=>{if(!document.hidden)refreshTradesNow();});
-window.addEventListener('pageshow',()=>refreshTradesNow());
+function resumeLivePolling(){
+  refreshTradesNow();
+  if(capture.timer)void pollCapture();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  resumeLivePolling();
+  void pollSync();
+});
+window.addEventListener('focus',()=>{if(!document.hidden)resumeLivePolling();});
+window.addEventListener('pageshow',()=>resumeLivePolling());
 document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
-setInterval(()=>void pollSync(),30000);
+setInterval(()=>{if(!document.hidden)void pollSync();},30000);
 setInterval(()=>{if(!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
-  if(view!=='overlay'||!overlayState.config)return;
+  if(document.hidden||view!=='overlay'||!overlayState.config)return;
   Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{
     if(view!=='overlay'||!overlayState.config)return;
     const active=mv?.active===true;
