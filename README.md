@@ -1,6 +1,6 @@
 # AO Liana
 
-**by hit0ky & platinum.78**
+**by hit0ky. & platinum.78**
 
 **English** · [Русский](#russian)
 
