@@ -19,6 +19,7 @@ test('overlay defaults cover expected widgets and position', () => {
   assert.equal(DEFAULT_OVERLAY.corner, 'tr');
   assert.equal(DEFAULT_OVERLAY.x, null);
   assert.equal(DEFAULT_OVERLAY.y, null);
+  assert.equal(DEFAULT_OVERLAY.scale, 1);
   assert.equal('zone' in DEFAULT_OVERLAY, false);
 });
 

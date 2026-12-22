@@ -2,7 +2,9 @@ import { translate } from './i18n.js';
 
 export const OVERLAY_WIDGETS = ['pveFame', 'fameCredits', 'might', 'favor', 'portal'];
 export const OVERLAY_CORNERS = ['tr', 'tl', 'br', 'bl'];
-export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null };
+export const OVERLAY_SCALE_MIN = 0.5;
+export const OVERLAY_SCALE_MAX = 2;
+export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null, scale: 1 };
 
 const icons = {
   sword: '<path d="M21 3 10 14 M21 3l-1 5-7 7-3-3 7-7z M6 13l5 5 M4 20l4-4"/>',

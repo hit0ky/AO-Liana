@@ -310,7 +310,7 @@ internal sealed class PortalDetector : IDisposable
             if (ReferenceEquals(current, worker)) DisposeWorker();
             return;
         }
-        string found = MatchZone(words, bounds.Value);
+        string found = MatchZone(words, bounds.Value, Screen.PrimaryScreen.Bounds);
         PortalLog.Write("ocr words=" + words.Count + " found=" + found);
         if (found != null && found != currentZone)
         {
@@ -403,29 +403,107 @@ internal sealed class PortalDetector : IDisposable
         return false;
     }
 
-    private string MatchZone(List<OcrWord> words, Rectangle overlay)
+    private sealed class OcrLine
+    {
+        public List<OcrWord> Words;
+        public List<string> Texts;
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int MaxHeight;
+    }
+
+    private string MatchZone(List<OcrWord> words, Rectangle overlay, Rectangle screen)
     {
         if (words.Count == 0 || matcher.Count == 0) return null;
-        var lines = new SortedDictionary<int, List<OcrWord>>();
+        var map = new SortedDictionary<int, List<OcrWord>>();
         foreach (OcrWord word in words)
         {
             int cx = word.X + word.Width / 2;
             int cy = word.Y + word.Height / 2;
             if (cx >= overlay.Left - 2 && cx <= overlay.Right + 2 && cy >= overlay.Top - 2 && cy <= overlay.Bottom + 2) continue;
             List<OcrWord> line;
-            if (!lines.TryGetValue(word.Line, out line)) { line = new List<OcrWord>(); lines.Add(word.Line, line); }
+            if (!map.TryGetValue(word.Line, out line)) { line = new List<OcrWord>(); map.Add(word.Line, line); }
             line.Add(word);
         }
-        var tokens = new List<List<string>>();
-        foreach (KeyValuePair<int, List<OcrWord>> entry in lines)
+        var lines = new List<OcrLine>();
+        foreach (KeyValuePair<int, List<OcrWord>> entry in map)
         {
-            List<OcrWord> line = entry.Value;
-            line.Sort(delegate(OcrWord a, OcrWord b) { return a.X.CompareTo(b.X); });
-            var texts = new List<string>();
-            foreach (OcrWord word in line) texts.Add(word.Text);
-            tokens.Add(texts);
+            List<OcrWord> lineWords = entry.Value;
+            lineWords.Sort(delegate(OcrWord a, OcrWord b) { return a.X.CompareTo(b.X); });
+            var info = new OcrLine();
+            info.Words = lineWords;
+            info.Texts = new List<string>();
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            foreach (OcrWord word in lineWords)
+            {
+                info.Texts.Add(word.Text);
+                left = Math.Min(left, word.X);
+                top = Math.Min(top, word.Y);
+                right = Math.Max(right, word.X + word.Width);
+                bottom = Math.Max(bottom, word.Y + word.Height);
+                info.MaxHeight = Math.Max(info.MaxHeight, word.Height);
+            }
+            info.Left = left;
+            info.Top = top;
+            info.Right = right;
+            info.Bottom = bottom;
+            lines.Add(info);
         }
-        return matcher.Match(tokens);
+        // The HUD zone label near the minimap is tiny and has no header above it, so a match is only
+        // trusted when it looks like the portal tooltip: a bold zone line under an "Avalon path" header
+        // or, as a fallback for other UI languages, text much larger than HUD labels.
+        string fallback = null;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            OcrLine line = lines[i];
+            string hit = matcher.MatchLine(line.Texts);
+            if (hit == null) continue;
+            if (HasTooltipHeader(lines, i)) return hit;
+            if (fallback == null && HasLargeText(line, screen) && !HasAvalonWord(line)) fallback = hit;
+        }
+        return fallback;
+    }
+
+    private static bool HasTooltipHeader(List<OcrLine> lines, int index)
+    {
+        OcrLine zone = lines[index];
+        int zoneHeight = Math.Max(zone.MaxHeight, 1);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == index) continue;
+            OcrLine header = lines[i];
+            if (header.Bottom > zone.Top + zoneHeight / 4) continue;
+            if (zone.Top - header.Bottom > zoneHeight * 2) continue;
+            if (header.Right < zone.Left || header.Left > zone.Right) continue;
+            if (HasAvalonWord(header)) return true;
+        }
+        return false;
+    }
+
+    private static bool HasAvalonWord(OcrLine line)
+    {
+        foreach (string text in line.Texts)
+        {
+            if (string.IsNullOrEmpty(text)) continue;
+            var letters = new StringBuilder();
+            bool separated = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) letters.Append(char.ToLowerInvariant(c));
+                else if (c == '-' || c == '_' || c == '\u2010' || c == '\u2011' || c == '\u2012' || c == '\u2013' || c == '\u2014' || c == '\u2015') separated = true;
+            }
+            if (separated || letters.Length < 5 || letters.Length > 10) continue;
+            if (letters[0] == 'a') return true;
+        }
+        return false;
+    }
+
+    private static bool HasLargeText(OcrLine line, Rectangle screen)
+    {
+        return line.MaxHeight >= screen.Height * 0.021;
     }
 
     private void LoadZones()
@@ -544,6 +622,12 @@ internal sealed class ZoneMatcher
         if (normalized.Length < 4 || exactZones.ContainsKey(normalized)) return;
         exactZones[normalized] = name;
         zoneList.Add(new KeyValuePair<string, string>(normalized, name));
+    }
+
+    public string MatchLine(List<string> line)
+    {
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
+        return Match(new List<List<string>> { line });
     }
 
     public string Match(List<List<string>> lines)
@@ -766,6 +850,7 @@ internal sealed class AtlasWindow : Form
     private string pendingCorner;
     private bool pendingMove;
     private bool pendingHidden;
+    private double pendingScale = 1.0;
     private int? pendingX;
     private int? pendingY;
     private bool closing;
@@ -835,7 +920,7 @@ internal sealed class AtlasWindow : Form
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
                 Path.Combine(baseDir, "app", "zones.json"),
                 Port);
-            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden);
+            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScale);
             web.Source = new Uri("http://127.0.0.1:" + Port + "/");
             status.Visible = false;
             web.Visible = true;
@@ -905,6 +990,7 @@ internal sealed class AtlasWindow : Form
             pendingY = null;
             pendingMove = false;
             pendingHidden = false;
+            pendingScale = 1.0;
             if (overlay != null) overlay.HideOverlay();
             return;
         }
@@ -915,25 +1001,33 @@ internal sealed class AtlasWindow : Form
         int x = 0, y = 0;
         bool hasPos = parts.Length >= 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out y);
         bool move = false, hidden = false;
+        double zoom = 1.0;
         for (int i = 3; i < parts.Length; i++)
         {
             if (parts[i] == "move") move = true;
             else if (parts[i] == "hidden") hidden = true;
+            else if (parts[i].StartsWith("scale=", StringComparison.Ordinal))
+            {
+                double parsed;
+                if (double.TryParse(parts[i].Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                    zoom = Math.Max(0.5, Math.Min(2.0, parsed));
+            }
         }
         pendingCorner = corner;
         pendingX = hasPos ? x : (int?)null;
         pendingY = hasPos ? y : (int?)null;
         pendingMove = move;
         pendingHidden = hidden;
-        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden);
+        pendingScale = zoom;
+        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, zoom);
     }
 
-    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden)
+    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double zoom)
     {
         if (closing || environment == null) return;
         if (overlay == null || overlay.IsDisposed)
             overlay = new OverlayWindow(environment);
-        overlay.ShowCorner(corner, x, y, move, hidden);
+        overlay.ShowCorner(corner, x, y, move, hidden, zoom);
     }
 
     private static void OpenExternal(string uri)
@@ -979,6 +1073,7 @@ internal sealed class OverlayWindow : Form
     private bool moveMode;
     private bool hidden;
     private bool hoverHot;
+    private double zoom = 1.0;
     private float dpiScale = 1f;
     private bool initialized;
     private readonly object boundsGate = new object();
@@ -1036,11 +1131,13 @@ internal sealed class OverlayWindow : Form
         ApplyClickThrough(!moveMode && !hoverHot);
     }
 
-    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden)
+    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden, double zoomFactor)
     {
         corner = string.IsNullOrEmpty(nextCorner) ? "tr" : nextCorner;
         moveMode = move;
         this.hidden = hidden;
+        zoom = Math.Max(0.5, Math.Min(2.0, zoomFactor));
+        ApplyZoom();
         if (animating)
         {
             savedX = null;
@@ -1069,6 +1166,16 @@ internal sealed class OverlayWindow : Form
     {
         double next = hidden && !moveMode && !hoverHot ? HiddenOpacityLevel : OpacityLevel;
         if (Math.Abs(Opacity - next) > 0.001) Opacity = next;
+    }
+
+    private void ApplyZoom()
+    {
+        if (IsDisposed) return;
+        try
+        {
+            if (web.CoreWebView2 != null && Math.Abs(web.ZoomFactor - zoom) > 0.001) web.ZoomFactor = zoom;
+        }
+        catch { }
     }
 
     public void HideOverlay()
@@ -1106,6 +1213,7 @@ internal sealed class OverlayWindow : Form
             CoreWebView2 core = web.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
+            ApplyZoom();
             core.WebMessageReceived += OnMessage;
             core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs args)
             {
@@ -1204,8 +1312,8 @@ internal sealed class OverlayWindow : Form
         if (!Visible) return false;
         NativeInput.POINT point;
         if (!NativeInput.GetCursorPos(out point)) return false;
-        int width = (int)Math.Round(HotspotWidth * dpiScale);
-        int height = (int)Math.Round(HotspotHeight * dpiScale);
+        int width = (int)Math.Round(HotspotWidth * zoom * dpiScale);
+        int height = (int)Math.Round(HotspotHeight * zoom * dpiScale);
         Rectangle bounds = Bounds;
         return point.X >= bounds.Right - width && point.X < bounds.Right && point.Y >= bounds.Top && point.Y < bounds.Top + height;
     }
@@ -1346,8 +1454,8 @@ internal sealed class OverlayWindow : Form
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         float scale = Scale();
         dpiScale = scale;
-        int width = (int)Math.Round(PanelWidth * scale);
-        int height = (int)Math.Round(panelHeight * scale);
+        int width = (int)Math.Round(PanelWidth * zoom * scale);
+        int height = (int)Math.Round(panelHeight * zoom * scale);
         int gap = (int)Math.Round(Gap * scale);
         int x, y;
         if (savedX.HasValue && savedY.HasValue)

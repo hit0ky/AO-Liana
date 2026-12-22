@@ -1,11 +1,48 @@
-import { overlayBody } from './overlay-view.js';
+import { overlayBody, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX } from './overlay-view.js';
 
 const root = document.getElementById('overlay-body');
 const moveBar = document.getElementById('ov-move');
 const moveText = document.getElementById('ov-move-text');
 const moveDone = document.getElementById('ov-move-done');
+const zoomTitle = document.getElementById('ov-zoom-title');
+const zoomLabel = document.getElementById('ov-zoom-label');
+const zoomOut = document.getElementById('ov-zoom-out');
+const zoomIn = document.getElementById('ov-zoom-in');
 let zones = {}, config = null, state = null, language = 'ru', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
 try { if (localStorage.getItem('avalon-language') === 'en') language = 'en'; } catch { }
+
+function scaleOf(cfg) {
+  const value = Number(cfg?.scale);
+  return Number.isFinite(value) ? Math.round(Math.max(OVERLAY_SCALE_MIN, Math.min(OVERLAY_SCALE_MAX, value)) * 100) / 100 : 1;
+}
+
+function updateZoom() {
+  const scale = scaleOf(config);
+  const percent = Math.round(scale * 100);
+  if (zoomLabel) zoomLabel.textContent = percent + '%';
+  if (zoomOut) zoomOut.disabled = scale <= OVERLAY_SCALE_MIN + 0.001;
+  if (zoomIn) zoomIn.disabled = scale >= OVERLAY_SCALE_MAX - 0.001;
+  if (zoomTitle) zoomTitle.textContent = language === 'en' ? 'Scale' : 'Масштаб';
+  const outLabel = language === 'en' ? 'Shrink overlay' : 'Уменьшить оверлей';
+  const inLabel = language === 'en' ? 'Enlarge overlay' : 'Увеличить оверлей';
+  if (zoomOut) { zoomOut.title = outLabel; zoomOut.setAttribute('aria-label', outLabel); }
+  if (zoomIn) { zoomIn.title = inLabel; zoomIn.setAttribute('aria-label', inLabel); }
+}
+
+async function stepScale(direction) {
+  if (!config) return;
+  const current = Math.round(scaleOf(config) * 100);
+  const next = Math.max(Math.round(OVERLAY_SCALE_MIN * 100), Math.min(Math.round(OVERLAY_SCALE_MAX * 100), current + direction * 5)) / 100;
+  if (next === current / 100) return;
+  try {
+    const updated = await fetch('/api/overlay/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scale: next })
+    }).then(res => res.json());
+    if (updated && typeof updated === 'object') { config = updated; updateZoom(); render(); }
+  } catch { }
+}
 
 function post(message) {
   try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage(message); } catch { }
@@ -63,6 +100,7 @@ async function setMove(active) {
 function applyMove(next) {
   if (moveText) moveText.textContent = language === 'en' ? 'Drag the overlay with the mouse' : 'Перетащите оверлей мышью';
   if (moveDone) moveDone.textContent = language === 'en' ? 'Done' : 'Готово';
+  updateZoom();
   const active = next === true;
   if (active === moveMode) return;
   if (!active && dragging) finishDrag();
@@ -85,6 +123,7 @@ async function poll() {
     state = nextState;
     detectedZone = typeof nextLive?.zone === 'string' ? nextLive.zone : '';
     applyMove(nextMove?.active === true);
+    updateZoom();
     if (config.enabled) render();
   } catch { }
 }
@@ -161,6 +200,9 @@ if (moveDone) moveDone.addEventListener('click', () => {
   moveDone.blur();
   void setMove(false);
 });
+
+if (zoomOut) zoomOut.addEventListener('click', () => { zoomOut.blur(); void stepScale(-1); });
+if (zoomIn) zoomIn.addEventListener('click', () => { zoomIn.blur(); void stepScale(1); });
 
 fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });

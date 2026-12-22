@@ -210,6 +210,7 @@ const en = {
   'Не удалось сохранить настройки оверлея':'Could not save overlay settings','Не удалось загрузить настройки оверлея':'Could not load overlay settings',
   'Наведите курсор на портал в игре':'Hover the cursor over a portal in the game','Зона не найдена':'Zone not found',
   'Скрытие':'Stealth','Скрытие включено':'Stealth enabled','Скрытие выключено':'Stealth disabled',
+  'Масштаб':'Scale','Масштаб оверлея':'Overlay scale','Уменьшить оверлей':'Shrink overlay','Увеличить оверлей':'Enlarge overlay',
   'Выберите, что показывать в настройках оверлея.':'Choose what to show in the overlay settings.',
   'Получено за текущую сессию захвата из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность.':'Gained during the current capture session from live game events: PvE fame, fame credits, might and favor.'
 };

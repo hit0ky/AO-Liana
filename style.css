@@ -295,6 +295,12 @@ input:hover,select:hover{border-color:#78549d}
 .modal .overlay-checks{margin-bottom:12px}
 .overlay-on{border-color:#35855b;background:#10291e;color:#a6f5c2}
 .overlay-move{border-color:#6a4a9c;background:#221631;color:#e2d4fa}
+.overlay-scale{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.overlay-scale-label{font-size:12px;font-weight:600;color:var(--text)}
+.overlay-scale-ctl{display:inline-flex;align-items:center;gap:7px}
+.overlay-scale-btn{width:28px;height:28px;min-width:28px;padding:0;margin:0;font-size:15px;font-weight:700;line-height:1}
+.overlay-scale-btn:disabled{opacity:.4;cursor:default;pointer-events:none}
+.overlay-scale-value{min-width:40px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
 /* Topbar live stats */
 .topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;height:auto;min-height:65px;padding-top:6px;padding-bottom:6px}
 .crumb{min-width:0;white-space:nowrap}

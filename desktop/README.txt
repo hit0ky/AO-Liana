@@ -48,7 +48,13 @@ zone is detected automatically: hover the cursor over a portal in the game
 and the tooltip is read from the screen with the built-in Windows OCR (the
 game must run in windowed or borderless mode). If the recognized zone is not
 in the Roads of Avalon zone list, the overlay keeps showing the last found
-zone. During gameplay mouse clicks pass through the mini-window; to move it,
+zone; when you move the cursor away from a portal, the card also keeps the
+last found portal and does not reset to your current-location zone.
+The overlay can be scaled from 50% to 200% in 5% steps: use the "−" / "+"
+buttons in the "Overlay scale" row of the Overlay section or right in the
+overlay's move bar while editing; the size changes both width and height
+and is remembered. During gameplay mouse clicks pass through the mini-window;
+to move it,
 click "Переместить оверлей" ("Move overlay") in the Overlay section, drag it
 smoothly with the mouse to a convenient place and click "Готово" ("Done").
 If the mini-window gets in the way, collapse it into a narrow strip with the
@@ -117,7 +123,12 @@ https://npcap.com/ — при установке отметьте "Install Npcap
 в игре — подсказка распознаётся с экрана через встроенный OCR Windows
 (игра должна быть в оконном или безрамочном режиме). Если распознанной
 зоны нет в списке зон Дорог Авалона, оверлей продолжает показывать
-последнюю найденную зону. Во время игры клики проходят сквозь окошко;
+последнюю найденную зону; когда курсор уходит с портала, карточка тоже
+остаётся на последнем найденном портале и не сбрасывается на зону, где вы
+находитесь. Оверлей можно масштабировать от 50% до 200% с шагом 5%:
+кнопками «−» / «+» в строке «Масштаб оверлея» раздела «Оверлей» или прямо
+в панели перемещения оверлея во время редактирования; размер меняет и
+ширину, и высоту и запоминается. Во время игры клики проходят сквозь окошко;
 чтобы его переместить, нажмите «Переместить оверлей» в разделе «Оверлей»,
 плавно перетащите мышью в удобное место и нажмите «Готово». Если окошко
 мешает, сверните его в узкую полоску кнопкой-стрелкой в правом верхнем

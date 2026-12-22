@@ -1,9 +1,10 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY } from './overlay-view.js';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, DEFAULT_OVERLAY } from './overlay-view.js';
 
 const copy = config => ({ ...config, widgets: [...config.widgets] });
 const coord = value => typeof value === 'number' && Number.isFinite(value) ? Math.max(-20000, Math.min(20000, Math.round(value))) : null;
+const scaleValue = value => typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(OVERLAY_SCALE_MIN, Math.min(OVERLAY_SCALE_MAX, value)) * 100) / 100 : null;
 
 function sanitize(patch, base) {
   const next = copy(base);
@@ -15,6 +16,7 @@ function sanitize(patch, base) {
   if (Array.isArray(patch.widgets)) next.widgets = OVERLAY_WIDGETS.filter(id => patch.widgets.includes(id));
   if (patch.x === null || typeof patch.x === 'number') next.x = coord(patch.x);
   if (patch.y === null || typeof patch.y === 'number') next.y = coord(patch.y);
+  if (typeof patch.scale === 'number') { const scale = scaleValue(patch.scale); if (scale !== null) next.scale = scale; }
   return next;
 }
 
@@ -29,7 +31,8 @@ export function createOverlayService({ configPath = '', onSignal = () => {} } = 
   const signal = () => {
     if (!config.enabled) { moving = false; return onSignal('hide'); }
     const coords = config.x === null || config.y === null ? '::' : ':' + config.x + ':' + config.y;
-    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : ''));
+    const scale = Math.abs(config.scale - 1) > 0.0001 ? ':scale=' + config.scale : '';
+    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : '') + scale);
   };
   return {
     get: () => copy(config),

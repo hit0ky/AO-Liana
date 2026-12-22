@@ -11,11 +11,20 @@
     body{padding:10px 10px 12px;cursor:default}
     body.movable{cursor:grab}
     body.movable.dragging{cursor:grabbing}
-    #ov-move{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding:6px 6px 6px 10px;border:1px solid #51336e;border-radius:9px;background:#221631;color:#e2d4fa;font-size:11.5px;line-height:1.25;animation:ov-in .18s ease-out}
+    #ov-move{margin-bottom:8px;padding:6px 8px 7px 10px;border:1px solid #51336e;border-radius:9px;background:#221631;color:#e2d4fa;font-size:11.5px;line-height:1.25;animation:ov-in .18s ease-out}
     #ov-move[hidden]{display:none}
-    #ov-move button{border:0;border-radius:7px;padding:5px 11px;background:#ae84ff;color:#1a1026;font:inherit;font-weight:700;cursor:pointer;transition:background .12s ease,transform .08s ease}
-    #ov-move button:hover{background:#c1a1ff}
-    #ov-move button:active{transform:scale(.95)}
+    .ov-move-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    #ov-move-done{border:0;border-radius:7px;padding:5px 11px;background:#ae84ff;color:#1a1026;font:inherit;font-weight:700;cursor:pointer;transition:background .12s ease,transform .08s ease}
+    #ov-move-done:hover{background:#c1a1ff}
+    #ov-move-done:active{transform:scale(.95)}
+    .ov-zoom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #3a2950}
+    .ov-zoom-title{font-size:11px;color:#c6a7ff}
+    .ov-zoom-ctl{display:inline-flex;align-items:center;gap:6px}
+    .ov-zoom-ctl b{min-width:38px;text-align:center;font-size:11px;font-weight:700;color:#f0e9fa;font-variant-numeric:tabular-nums}
+    .ov-zoom-ctl button{width:24px;height:24px;padding:0;border:1px solid #51336e;border-radius:7px;background:#2d1d42;color:#f0e9fa;font:inherit;font-size:15px;font-weight:700;line-height:1;cursor:pointer;transition:background .12s ease,transform .08s ease}
+    .ov-zoom-ctl button:hover{background:#3b2654}
+    .ov-zoom-ctl button:active{transform:scale(.93)}
+    .ov-zoom-ctl button:disabled{opacity:.4;cursor:default;transform:none}
     #ov-frame{position:fixed;inset:0;border:2px dashed rgba(174,132,255,.7);border-radius:12px;pointer-events:none;opacity:0;transition:opacity .16s ease}
     body.movable #ov-frame{opacity:1}
     @keyframes ov-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -62,7 +71,10 @@
   </style>
 </head>
 <body>
-  <div id="ov-move" hidden><span id="ov-move-text">Перетащите оверлей мышью</span><button id="ov-move-done" type="button">Готово</button></div>
+  <div id="ov-move" hidden>
+    <div class="ov-move-row"><span id="ov-move-text">Перетащите оверлей мышью</span><button id="ov-move-done" type="button">Готово</button></div>
+    <div class="ov-zoom"><span class="ov-zoom-title" id="ov-zoom-title">Масштаб</span><span class="ov-zoom-ctl"><button id="ov-zoom-out" type="button" title="Уменьшить оверлей" aria-label="Уменьшить оверлей">−</button><b id="ov-zoom-label">100%</b><button id="ov-zoom-in" type="button" title="Увеличить оверлей" aria-label="Увеличить оверлей">+</button></span></div>
+  </div>
   <div id="overlay-body"></div>
   <div id="ov-frame" aria-hidden="true"></div>
   <script type="module" src="/overlay.js"></script>

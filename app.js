@@ -880,6 +880,17 @@ async function saveOverlay(patch,silent=false){
     return true;
   }catch{toast('Не удалось сохранить настройки оверлея');return false;}
 }
+function overlayScalePercent(c){const value=Number(c?.scale);return Number.isFinite(value)?Math.max(50,Math.min(200,Math.round(value*100))):100;}
+async function changeOverlayScale(direction){
+  const c=overlayState.config;if(!c)return;
+  const current=overlayScalePercent(c);
+  const next=Math.max(50,Math.min(200,current+direction*5))/100;
+  if(next===current/100)return;
+  if(await saveOverlay({scale:next},true)){
+    const pct=overlayScalePercent(overlayState.config);
+    toast((language==='en'?'Overlay scale: ':'Масштаб оверлея: ')+pct+'%');
+  }
+}
 function overlayWidgetChecks(selected){
   return overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-widget="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
 }
@@ -899,6 +910,7 @@ function renderOverlay(){
         ?'<div class="notice overlay-move">Перемещение включено: перетащите окошко мышью в удобное место и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
         :'<div class="notice overlay-on">Оверлей включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Переместить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
+    '<div class="overlay-scale"><span class="overlay-scale-label">Масштаб оверлея</span><div class="overlay-scale-ctl"><button class="btn overlay-scale-btn" type="button" data-action="overlay-scale-down" title="Уменьшить оверлей" aria-label="Уменьшить оверлей"'+(overlayScalePercent(c)<=50?' disabled':'')+'>−</button><b class="overlay-scale-value">'+overlayScalePercent(c)+'%</b><button class="btn overlay-scale-btn" type="button" data-action="overlay-scale-up" title="Увеличить оверлей" aria-label="Увеличить оверлей"'+(overlayScalePercent(c)>=200?' disabled':'')+'>+</button></div></div>'+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label></div>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
@@ -935,6 +947,8 @@ function go(action){
   }
   if(action==='overlay-move'){void setOverlayMove(!overlayState.move);return;}
   if(action==='overlay-collapse'){void toggleOverlayCollapsed();return;}
+  if(action==='overlay-scale-down'){void changeOverlayScale(-1);return;}
+  if(action==='overlay-scale-up'){void changeOverlayScale(1);return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}

@@ -54,6 +54,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.equal(initial.enabled, false);
     assert.equal(initial.corner, 'tr');
     assert.equal(initial.hidden, false);
+    assert.equal(initial.scale, 1);
     assert.equal('zone' in initial, false);
 
     for (const route of ['/overlay', '/overlay.js', '/overlay-view.js']) {
@@ -101,6 +102,17 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:hidden');
     const unstealthed = await (await post({ hidden: false })).json();
     assert.equal(unstealthed.hidden, false);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360');
+
+    const scaled = await (await post({ scale: 1.25 })).json();
+    assert.equal(scaled.scale, 1.25);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:scale=1.25');
+    const clampedScale = await (await post({ scale: 9 })).json();
+    assert.equal(clampedScale.scale, 2);
+    const resetScale = await (await post({ scale: 1 })).json();
+    assert.equal(resetScale.scale, 1);
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360');
 

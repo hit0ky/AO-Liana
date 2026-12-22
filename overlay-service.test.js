@@ -162,6 +162,41 @@ test('overlay service keeps move mode as runtime state only', () => {
   }
 });
 
+test('overlay service sanitizes and persists overlay scale', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-scale-'));
+  try {
+    const configPath = path.join(dir, 'overlay.json');
+    const signals = [];
+    const service = createOverlayService({ configPath, onSignal: value => signals.push(value) });
+    assert.equal(service.get().scale, 1);
+    service.update({ enabled: true, corner: 'tr' });
+    assert.equal(signals[signals.length - 1], 'show:tr::');
+
+    const larger = service.update({ scale: 1.257 });
+    assert.equal(larger.scale, 1.26);
+    assert.equal(signals[signals.length - 1], 'show:tr:::scale=1.26');
+    assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).scale, 1.26);
+
+    assert.equal(service.update({ scale: 5 }).scale, 2);
+    assert.equal(signals[signals.length - 1], 'show:tr:::scale=2');
+    assert.equal(service.update({ scale: 0.1 }).scale, 0.5);
+    assert.equal(signals[signals.length - 1], 'show:tr:::scale=0.5');
+    assert.equal(service.update({ scale: 'big' }).scale, 0.5);
+    assert.equal(service.update({ scale: Number.NaN }).scale, 0.5);
+
+    service.setMove(true);
+    assert.equal(signals[signals.length - 1], 'show:tr:::move:scale=0.5');
+    service.update({ hidden: true });
+    assert.equal(signals[signals.length - 1], 'show:tr:::move:hidden:scale=0.5');
+    service.update({ hidden: false, scale: 1 });
+    assert.equal(service.update({ scale: 1 }).scale, 1);
+    assert.equal(signals[signals.length - 1], 'show:tr:::move');
+    assert.equal(createOverlayService({ configPath }).get().scale, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('overlay service works without persistence and ignores bad stored files', () => {
   const signals = [];
   const service = createOverlayService({ onSignal: value => signals.push(value) });
