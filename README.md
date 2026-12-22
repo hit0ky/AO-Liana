@@ -17,8 +17,6 @@ A standalone Windows desktop companion for **Albion Online**: Roads of Avalon ma
 - **Loot Logger & DPS Meter** — passive capture of Albion Online UDP traffic via Npcap: loot log, damage, healing and damage taken, party roster, own character detection, CSV export and session stats.
 - **Trade History** — passive capture of completed trades: partner, items and silver in both directions, local history with favorites.
 - **Overlay** — a separate click-through always-on-top window with PvE fame, fame credits, Might, Favor, optional buff timers and a portal card with automatic OCR zone detection. Supports stealth mode, opacity, free resizing, collapsing into a strip and remembered state. A second overlay shows picked-up items with its own row count, size, opacity and position settings.
-- **Interface** — dark theme, Russian and English localization, and live session counters in the top bar.
-- **Discord** — open the `hit0ky.` profile or copy the nickname.
 
 ## What AO Liana Does NOT Do
 
@@ -89,8 +87,6 @@ Data is refreshed on startup and every 10 minutes; without network the last save
 - **Лут-логер и DPS-метр** — пассивный захват UDP-трафика Albion Online через Npcap: добыча, урон, лечение и полученный урон, состав группы, определение своего персонажа, экспорт в CSV и статистика за сессию.
 - **История трейдов** — пассивный захват завершённых сделок: партнёр, предметы и серебро в обе стороны, локальная история с избранным.
 - **Оверлей** — отдельное окно поверх других окон с прозрачностью для кликов: слава PvE, свободка, могущество, благосклонность, таймеры баффов и карточка портала с автоматическим распознаванием зоны через OCR. Есть режим «Скрытие», прозрачность, изменение размера, сворачивание в полоску и запоминание состояния. Второй оверлей показывает подбираемые предметы и имеет собственные настройки строк, размера, прозрачности и положения.
-- **Интерфейс** — тёмная тема, русский и английский языки и живые счётчики сессии в верхней панели.
-- **Discord** — открыть профиль `hit0ky.` или скопировать ник.
 
 ## Чего в программе нет
 
