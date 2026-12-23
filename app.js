@@ -1,4 +1,4 @@
-import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from './production.js';
+import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, estimatedSalePrice, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from './production.js';
 import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i18n.js';
 import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial, focusCostFor } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
@@ -141,7 +141,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.0 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.1 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -596,9 +596,10 @@ function applyBestCraftParameters(){
 function hasQuality(){return Number(recipe()?.itempower)>0||['armor','accessories','gatherergear','tools'].includes(recipe()?.shopcategory);}
 function saleFees(){return marketFees(craft.premium!==false,craft.saleMode||'order');}
 function priceKey(){return JSON.stringify([region,craft.id,craft.enchant||0,craft.variant||0,craft.city,craft.saleMode||'order']);}
-function clearPriceTracking(){craft.manualPrices={};craft.priceTimes={};craft.priceCities={};lastAutoPriceKey='';priceRequest++;}
+function clearPriceTracking(){craft.manualPrices={};craft.priceTimes={};craft.priceCities={};craft.estimatedPrices={};lastAutoPriceKey='';priceRequest++;}
 function priceSource(key){
   if(craft.manualPrices?.[key])return translate('Вручную',language);
+  if(craft.estimatedPrices?.[key])return translate('Расчётная цена',language);
   const city=craft.priceCities?.[key];
   return city?cityLabel(city,language):'';
 }
@@ -621,6 +622,7 @@ function markManualPrice(key){
   craft.manualPrices||={};craft.manualPrices[key]=true;
   if(craft.priceTimes)delete craft.priceTimes[key];
   if(craft.priceCities)delete craft.priceCities[key];
+  if(craft.estimatedPrices)delete craft.estimatedPrices[key];
   document.querySelectorAll('[data-price-source]').forEach(el=>{if(el.dataset.priceSource===key)el.textContent=priceSource(key);});
 }
 function craftTotals(){
@@ -650,8 +652,8 @@ function updateTotals(){
     (t.focus.perPoint!=null?'<div class="detail-row"><span>Серебра за фокус</span><b>'+fmt2(t.focus.perPoint)+'</b></div>':''):'';
   el.innerHTML='<div class="section-label">Ожидаемая прибыль</div><div class="profit '+(t.profit<0?'negative':'')+'">'+(t.sale===null?'—':fmt(t.profit)+' серебра')+'</div>'+
     '<div class="detail-row"><span>Материалы с возвратом</span><b>'+fmt(t.cost)+'</b></div><div class="detail-row"><span>Плата за производство</span><b>'+fmt(t.fee)+'</b></div>'+
-    '<div class="detail-row"><span>Комиссии рынка</span><b>'+fmt(t.marketFee)+'</b></div>'+
-    '<div class="detail-row"><span>Выручка после налога</span><b>'+fmt(t.revenue)+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>'+focus;
+    '<div class="detail-row"><span>Комиссии рынка</span><b>'+(t.sale===null?'—':fmt(t.marketFee))+'</b></div>'+
+    '<div class="detail-row"><span>Выручка после налога</span><b>'+(t.sale===null?'—':fmt(t.revenue))+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>'+focus;
   localize(el,language);
   updateCraftMascot(t);
 }
@@ -807,7 +809,7 @@ async function loadPrices(automatic=false){
       if(!craft.manualPrices?.sale){
         const best=bestSaleMarket(data,item,saleCities,{quality:qualityItem,premium:craft.premium!==false});
         if(best&&(best.city!==craft.city||best.mode!==craft.saleMode)){
-          craft.city=best.city;craft.saleMode=best.mode;craft.sale=0;craft.qualityPrices={};
+          craft.city=best.city;craft.saleMode=best.mode;craft.sale=0;craft.qualityPrices={};craft.estimatedPrices={};
           for(const k of ['sale','quality:1','quality:2','quality:3','quality:4']){delete craft.manualPrices?.[k];delete craft.priceTimes?.[k];delete craft.priceCities?.[k];}
           lastAutoPriceKey='';priceRequest++;
           if(view==='craft')renderCraft();
@@ -824,6 +826,28 @@ async function loadPrices(automatic=false){
       else delete craft.priceTimes[key];
       found++;
     }
+    function estimateSale(){
+      const estimateCities=mode==='order'&&craft.city!=='Black Market'?cities:saleCities;
+      let estimate=estimatedSalePrice(data,item,estimateCities,{quality:qualityItem,mode});
+      if(!(estimate>0))estimate=estimatedSalePrice(data,item,saleCities,{quality:qualityItem,mode:mode==='order'?'instant':'order'});
+      if(!(estimate>0)){
+        const bonus=currentBonus(),amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Math.ceil(Number(craft.qty)||1));
+        const cost=materialCost(materials(),craft.prices,qty,bonus.rate,craft.returns);
+        const fee=(Math.max(0,Number(craft.fee)||0)+Number(variant()?.silver||0))*qty;
+        const keep=1-saleFees().total/100;
+        if(cost+fee>0&&amount*qty>0&&keep>0)estimate=(cost+fee)/(amount*qty)/keep;
+      }
+      if(!(estimate>0)){
+        craft.sale=0;delete craft.priceCities.sale;delete craft.priceTimes.sale;
+        if(craft.estimatedPrices)delete craft.estimatedPrices.sale;
+        return false;
+      }
+      craft.sale=Math.round(estimate);
+      craft.estimatedPrices||={};craft.estimatedPrices.sale=true;
+      delete craft.priceCities.sale;delete craft.priceTimes.sale;
+      found++;
+      return true;
+    }
     for(const id of ids){
       if(id===item&&qualityItem){
         if(craft.manualPrices.sale)continue;
@@ -836,22 +860,29 @@ async function loadPrices(automatic=false){
           if(price>0){craft.qualityPrices[q]=price;found++;if(date&&Number.isFinite(Date.parse(date)))times.push(date);}
         }
         const average=averageQualityPrice(craft.qualityPrices,true);
-        craft.sale=average===null?0:Math.round(average);
-        if(times.length)craft.priceTimes.sale=times.sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
-        else delete craft.priceTimes.sale;
+        if(average===null)estimateSale();
+        else{
+          craft.sale=Math.round(average);
+          craft.priceCities.sale=craft.city;
+          if(craft.estimatedPrices)delete craft.estimatedPrices.sale;
+          if(times.length)craft.priceTimes.sale=times.sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
+          else delete craft.priceTimes.sale;
+        }
         continue;
       }
       const row=id===item?data.find(x=>x.item_id===id&&x.quality===1&&x.city===craft.city):cheapestMarketRow(data,id,cities);
       if(id===item){
-        const instant=mode==='instant';
-        apply('sale',instant?row?.buy_price_max:row?.sell_price_min,instant?row?.buy_price_max_date:row?.sell_price_min_date,v=>craft.sale=v);
+        const instant=mode==='instant',price=instant?row?.buy_price_max:row?.sell_price_min;
+        if(price>0)apply('sale',price,instant?row?.buy_price_max_date:row?.sell_price_min_date,v=>{craft.sale=v;craft.priceCities.sale=craft.city;if(craft.estimatedPrices)delete craft.estimatedPrices.sale;});
+        else if(!craft.manualPrices.sale)estimateSale();
       }else if(row){
         apply(id,row.sell_price_min,row.sell_price_min_date,v=>{craft.prices[id]=v;craft.priceCities[id]=row.city;});
       }else if(!craft.manualPrices[id]){
         delete craft.prices[id];delete craft.priceCities[id];delete craft.priceTimes[id];
       }
     }
-    if(view==='craft'){syncPriceInputs();status(found?'':'Нет рыночных цен.');}
+    const hasSale=Number(craft.sale)>0||!!craft.manualPrices?.sale;
+    if(view==='craft'){syncPriceInputs();status(found&&hasSale?'':'Нет рыночных цен.');}
     if(!automatic&&!found)toast('Свежие цены не найдены');
   }catch(e){if(request!==priceRequest||key!==priceKey())return;if(saleAuto&&saleToken===bestSaleToken)craftBestSalePending=false;if(view==='craft')status('Не удалось загрузить цены.');if(!automatic)toast(e.message);}
 }
@@ -1710,6 +1741,7 @@ document.addEventListener('change',e=>{
     if(['enchant','variant'].includes(key)){craft.sale=0;craft.qualityPrices={};craft.prices={};craft.returns={};clearPriceTracking();}
     if(key==='city'){
       craft.sale=0;craft.qualityPrices={};delete craft.manualPrices?.sale;delete craft.priceTimes?.sale;
+      if(craft.estimatedPrices)delete craft.estimatedPrices.sale;
       if(craft.city==='Black Market'&&(craft.saleMode||'order')==='order'){
         craft.saleMode='instant';
         for(const k of ['sale','quality:1','quality:2','quality:3','quality:4']){delete craft.manualPrices?.[k];delete craft.priceTimes?.[k];}
@@ -1718,6 +1750,7 @@ document.addEventListener('change',e=>{
     }
     if(key==='saleMode'){
       craft.sale=0;craft.qualityPrices={};
+      if(craft.estimatedPrices)delete craft.estimatedPrices.sale;
       for(const k of ['sale','quality:1','quality:2','quality:3','quality:4']){delete craft.manualPrices?.[k];delete craft.priceTimes?.[k];}
       lastAutoPriceKey='';priceRequest++;cancelBestSalePending();
     }

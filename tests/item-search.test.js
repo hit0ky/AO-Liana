@@ -48,6 +48,7 @@ test('interface translation handles text and dynamic labels', () => {
   assert.equal(translate('Материалы и цены','en'),'Materials and prices');
   assert.equal(translate('8 шт. / крафт','en'),'8 units / craft');
   assert.match(translate('Цены берутся из Albion Online Data Project. Данные могут быть устаревшими. При необходимости измените цены вручную.','en'),/^Prices come/);
+  assert.equal(translate('Расчётная цена','en'),'Estimated price');
   assert.equal(translate('Материалы и цены','ru'),'Материалы и цены');
 });
 test('focus cost resolves for base, enchanted and refined recipes', () => {

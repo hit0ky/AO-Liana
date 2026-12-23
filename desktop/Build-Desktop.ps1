@@ -1,7 +1,7 @@
 ﻿param([switch]$CreateShortcut)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$output = Join-Path $root 'dist/AO Liana 2.5.0'
+$output = Join-Path $root 'dist/AO Liana 2.5.1'
 $app = Join-Path $output 'app'
 $runtime = Join-Path $output 'runtime'
 $vendor = Join-Path $PSScriptRoot 'vendor'

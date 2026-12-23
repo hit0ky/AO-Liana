@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from '../production.js';
+import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, salePriceAvailable, estimatedSalePrice, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from '../production.js';
 
 const bag = { uniquename: 'T4_BAG', shopcategory: 'accessories', craftingcategory: 'bag' };
 const cloth = { uniquename: 'T4_CLOTH_LEVEL2', shopcategory: 'resources', craftingcategory: 'fiber' };
@@ -163,6 +163,34 @@ test('best sale market compares Black Market buy orders with cities',()=>{
   assert.equal(best.city,'Black Market');
   assert.equal(best.mode,'instant');
   assert.ok(Math.abs(best.net-6000*0.96)<1e-8);
+});
+test('sale price availability detects empty city and sale mode listings',()=>{
+  const rows=[
+    {item_id:'T5_ARMOR',city:'Fort Sterling',quality:1,sell_price_min:0,buy_price_max:0},
+    {item_id:'T5_ARMOR',city:'Fort Sterling',quality:2,sell_price_min:0,buy_price_max:0},
+    {item_id:'T5_ARMOR',city:'Lymhurst',quality:2,sell_price_min:200000,buy_price_max:0},
+    {item_id:'T4_BAG',city:'Caerleon',quality:1,sell_price_min:500,buy_price_max:450}
+  ];
+  assert.equal(salePriceAvailable(rows,'T5_ARMOR','Fort Sterling','order',{quality:true}),false);
+  assert.equal(salePriceAvailable(rows,'T5_ARMOR','Lymhurst','order',{quality:true}),true);
+  assert.equal(salePriceAvailable(rows,'T5_ARMOR','Lymhurst','instant',{quality:true}),false);
+  assert.equal(salePriceAvailable(rows,'T4_BAG','Caerleon','order'),true);
+  assert.equal(salePriceAvailable(rows,'T4_BAG','Fort Sterling','order'),false);
+});
+test('estimated sale price averages available markets by mode and quality',()=>{
+  const rows=[
+    {item_id:'T5_ROBE',city:'A',quality:1,sell_price_min:100,buy_price_max:80},
+    {item_id:'T5_ROBE',city:'B',quality:1,sell_price_min:200,buy_price_max:0},
+    {item_id:'T5_ROBE',city:'C',quality:1,sell_price_min:0,buy_price_max:300},
+    {item_id:'T5_ROBE',city:'A',quality:2,sell_price_min:400,buy_price_max:0},
+    {item_id:'T5_ROBE',city:'B',quality:2,sell_price_min:0,buy_price_max:500}
+  ];
+  assert.equal(estimatedSalePrice(rows,'T5_ROBE',['A','B','C'],{mode:'order'}),150);
+  assert.equal(estimatedSalePrice(rows,'T5_ROBE',['A','B','C'],{mode:'instant'}),190);
+  const weighted=(68.9*150+25*400)/93.9;
+  assert.ok(Math.abs(estimatedSalePrice(rows,'T5_ROBE',['A','B'],{quality:true,mode:'order'})-weighted)<1e-8);
+  assert.equal(estimatedSalePrice(rows,'T5_ROBE',['B','C'],{quality:true,mode:'order'}),200);
+  assert.equal(estimatedSalePrice(rows,'T5_MISSING',['A','B']),null);
 });
 test('validated reference updates production and market fees',()=>{
   assert.equal(setProductionReference({}),false);

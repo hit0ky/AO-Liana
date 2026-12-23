@@ -162,6 +162,37 @@ export function bestCraftSetup(recipe, focus=false, daily=0) {
     hideoutRate:hideout.rate
   };
 }
+export function salePriceAvailable(rows, itemId, city, mode='order', options={}) {
+  const field=mode==='instant'?'buy_price_max':'sell_price_min';
+  if(options.quality){
+    for(let q=1;q<=4;q++){
+      const row=rows.find(r=>r.item_id===itemId&&r.quality===q&&r.city===city);
+      if(Number(row?.[field])>0)return true;
+    }
+    return false;
+  }
+  const row=rows.find(r=>r.item_id===itemId&&r.quality===1&&r.city===city);
+  return Number(row?.[field])>0;
+}
+export function estimatedSalePrice(rows, itemId, cities, options={}) {
+  const mode=options.mode||'order', field=mode==='instant'?'buy_price_max':'sell_price_min';
+  const marketPrice=quality=>{
+    const values=cities.map(city=>{
+      const row=rows.find(r=>r.item_id===itemId&&r.quality===quality&&r.city===city);
+      return Number(row?.[field]);
+    }).filter(value=>value>0);
+    return values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
+  };
+  if(options.quality){
+    const averages={};
+    for(let q=1;q<=4;q++){
+      const value=marketPrice(q);
+      if(value!==null)averages[q]=value;
+    }
+    return averageQualityPrice(averages,true);
+  }
+  return marketPrice(1);
+}
 export function bestSaleMarket(rows, itemId, cities, options={}) {
   const quality=!!options.quality, premium=options.premium!==false;
   let best=null;
