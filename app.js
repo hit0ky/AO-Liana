@@ -6,11 +6,11 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, NPCAP_ERROR_CODES } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_INSTALL_URL } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
-import { settingsBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
-import { welcomeMascotBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml } from './mascot.js';
+import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
+import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml, mascotImg } from './mascot.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -105,12 +105,14 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',dpsScope:'all'};
+let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',dpsScope:'all'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
 let npcapDismissed=false;
+let npcapReminderPending=false,npcapReminderShown=false,npcapLaunchChecked=false,appReady=false;
+let updateReminderPending=false,updateReminderShown=false,updateLaunchChecked=false;
 let uninstallState={busy:false,error:'',timer:null};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
@@ -141,7 +143,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.1 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.2 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -161,6 +163,85 @@ function updateNpcapNotice(){
   const html=npcapDismissed?'':npcapBanner(npcapErrorCode(),currentNpcap());
   slot.innerHTML=html;
   if(html)localize(slot,language);
+}
+function npcapUiState(){
+  const installer=currentNpcap();
+  const installStatus=installer?.status||'';
+  const canInstall=capture.npcapInstallAvailable!==false;
+  const code=npcapErrorCode();
+  const busy=capture.installBusy||['downloading','installing'].includes(installStatus);
+  const base={installer,code,canInstall};
+  if(busy)return {...base,state:'installing'};
+  if(capture.adaptersLoading)return {...base,state:'checking'};
+  if(capture.data?.status==='running'||capture.data?.status==='starting')return {...base,state:'working',code:''};
+  if(code)return {...base,state:'missing'};
+  if(capture.adaptersError)return {...base,state:'error',code:capture.adaptersError};
+  if(capture.adapters)return {...base,state:'working',code:''};
+  return {...base,state:'checking'};
+}
+function updateNpcapPanel(){
+  const panel=$('#npcap-panel');if(!panel)return;
+  panel.innerHTML=npcapPanelBody(npcapUiState(),{language,region,theme},{heading,button,esc,I});
+  localize(panel,language);
+}
+function overlayNpcapWarning(widgets=[]){
+  if(!Array.isArray(widgets)||!widgets.includes('buffs'))return '';
+  const ui=npcapUiState();
+  if(ui.state!=='missing')return '';
+  const canInstall=ui.canInstall!==false;
+  const missing=ui.code==='npcap_missing';
+  const detail=translate(missing
+    ?'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.'
+    :'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.',language);
+  return '<div class="overlay-npcap-warning" role="status">'+
+    '<div class="overlay-npcap-copy"><span class="npcap-banner-mascot" aria-hidden="true">'+mascotImg('think')+'</span>'+
+    '<div><b>'+esc(translate('Баффам нужен Npcap',language))+'</b><span>'+esc(detail)+'</span></div></div>'+
+    '<div class="overlay-npcap-actions">'+
+    (canInstall?button('Установить Npcap','download','npcap-install','primary small'):'')+
+    '<a class="btn small" href="'+NPCAP_INSTALL_URL+'" target="_blank" rel="noopener noreferrer">'+esc(translate('Скачать вручную',language))+'</a>'+
+    button('Проверить снова','refresh','npcap-check','small')+
+    '</div></div>';
+}
+function updateOverlayNpcapNotice(){
+  const slot=$('#overlay-npcap-slot');if(!slot||view!=='overlay')return;
+  slot.innerHTML=overlayNpcapWarning(overlayState.config?.widgets||[]);
+  localize(slot,language);
+}
+async function npcapCheckNow(){
+  if(capture.adaptersLoading)return;
+  capture.adaptersError='';
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  await refreshCaptureAdapters(true,true);
+}
+async function checkNpcapOnLaunch(){
+  if(npcapLaunchChecked)return;
+  npcapLaunchChecked=true;
+  await refreshCaptureAdapters(true,false);
+  npcapReminderPending=NPCAP_ERROR_CODES.includes(capture.adaptersError);
+  maybeShowReminders();
+}
+function reminderBlocked(){
+  return !appReady||welcomeOpen||!welcomeSeen()||Boolean($('#modal-root')?.children.length);
+}
+function maybeShowUpdateReminder(){
+  if(reminderBlocked()||!updateReminderPending||updateReminderShown)return false;
+  const data=updateState.data;
+  if(!data||!(data.status==='ready'||(data.status==='available'&&data.updateAvailable)))return false;
+  updateReminderShown=true;updateReminderPending=false;
+  modal('Обновления',updateReminderBody(data,language),'','update-reminder-modal',true,true);
+  setTimeout(()=>$('#modal-root .update-reminder-actions .btn.primary')?.focus(),0);
+  return true;
+}
+function maybeShowNpcapReminder(){
+  if(reminderBlocked()||!npcapReminderPending||npcapReminderShown)return false;
+  npcapReminderShown=true;npcapReminderPending=false;
+  modal('Npcap',npcapReminderBody(language),'','npcap-reminder-modal',true,true);
+  setTimeout(()=>$('#modal-root [data-action="npcap-remind-install"]')?.focus(),0);
+  return true;
+}
+function maybeShowReminders(){
+  if(maybeShowUpdateReminder())return true;
+  return maybeShowNpcapReminder();
 }
 let lastTopStats='',lastTopStatsEl=null,lastTopStatsKey='';
 function topStatsMarkup(stats){return topStats(stats,language,I,label=>translate(label,language));}
@@ -248,9 +329,10 @@ function setLanguage(next){
 function closeModal(){
   if(uninstallState.busy||welcomeOpen)return;
   const back=$('#modal-root .modal-back');
-  if(back){dismissModal(back);return;}
+  if(back){dismissModal(back);setTimeout(()=>maybeShowReminders(),220);return;}
   clearModalRoot();
   if(view==='trades'&&tradesState.pendingRender&&canRefreshTrades())renderTrades();
+  maybeShowReminders();
 }
 const actions = label => '<div class="modal-actions">'+button('Отмена',null,'close')+'<button class="btn primary" type="submit">'+esc(label)+'</button></div>';
 let mapSearchMatches=[],mapSearchActive=0;
@@ -999,10 +1081,11 @@ async function apiPost(url,body){
 async function refreshCaptureAdapters(force=false,rerender=true){
   if(capture.adaptersLoading&&!force)return;
   capture.adaptersLoading=true;
-  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
+  updateNpcapPanel();updateOverlayNpcapNotice();
+  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
   catch{capture.adapters=[];capture.adaptersError='helper_failed';}
   capture.adaptersLoading=false;
-  updateNpcapNotice();
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
 }
 async function pollCapture(){
@@ -1012,6 +1095,7 @@ async function pollCapture(){
     const next=await json('/api/capture/state');
     const prev=capture.data;capture.data=next;
     if(next.npcap)capture.npcap=next.npcap;
+    if(typeof next.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=next.npcapInstallAvailable;
     updateTopStats();
     const prevNpcap=prev?.npcap,nextNpcap=next.npcap;
     const npcapChanged=(prevNpcap?.status||'')!==(nextNpcap?.status||'')||(prevNpcap?.error||'')!==(nextNpcap?.error||'');
@@ -1020,7 +1104,7 @@ async function pollCapture(){
     if(npcapChanged&&nextNpcap?.status==='installed'&&prevNpcap?.status&&prevNpcap.status!=='installed'){
       capture.adaptersError='';capture.needsFullRender=true;void refreshCaptureAdapters(true,false);
     }
-    if(npcapChanged)updateNpcapNotice();
+    if(npcapChanged){updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();}
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     if(!(view==='loot'||view==='dps'))return;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||npcapChanged;
@@ -1062,18 +1146,25 @@ async function captureStart(){
 }
 async function npcapInstall(){
   if(capture.installBusy)return;
-  capture.installBusy=true;npcapDismissed=false;capture.adaptersError='';
-  updateNpcapNotice();
+  const previousError=capture.adaptersError;
+  capture.installBusy=true;npcapDismissed=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   if(view==='loot'||view==='dps')renderCapture();
   try{
     const res=await apiPost('/api/capture/install-npcap',{});
     if(res.npcap)capture.npcap=res.npcap;
+    if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
   }catch(e){
-    if(String(e?.message)==='helper_missing')toast('Не найден модуль захвата. Переустановите приложение.');
-    else toast('Не удалось запустить установку Npcap');
+    if(String(e?.message)==='helper_missing'){
+      capture.npcapInstallAvailable=false;capture.adaptersError='helper_missing';
+      toast('Не найден модуль захвата. Переустановите приложение.');
+    }else{
+      capture.adaptersError=previousError;
+      toast('Не удалось запустить установку Npcap');
+    }
   }
   capture.installBusy=false;
-  updateNpcapNotice();
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   if(view==='loot'||view==='dps')renderCapture();
 }
 async function captureStop(){
@@ -1223,6 +1314,7 @@ function renderOverlay(){
   shell(head+'<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Что показывать в окошке</div></div>'+
     '<div class="pad stack" id="overlay-settings">'+
     '<div class="overlay-checks">'+overlayWidgetChecks(c.widgets||[])+'</div>'+
+    '<div id="overlay-npcap-slot">'+overlayNpcapWarning(c.widgets||[])+'</div>'+
     '</div></section>'+
     '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('diamond')+'Подбираемые предметы</div></div><div class="pad stack">'+
     '<p class="muted overlay-loot-note">Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.</p>'+
@@ -1310,7 +1402,7 @@ async function toggleTradeFavorite(id,favorite){
   finally{tradesState.busy=false;}
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState()},{heading,button,esc,I}));
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -1362,6 +1454,15 @@ async function pollUpdate(){
   if(data?.status==='ready'&&updateState.autoApply){updateState.autoApply=false;void applyUpdate();}
   else if(['error','available','up-to-date'].includes(data?.status))updateState.autoApply=false;
 }
+async function checkUpdatesOnLaunch(){
+  if(updateLaunchChecked)return;
+  updateLaunchChecked=true;
+  await refreshUpdateState();
+  await checkUpdates(true);
+  const data=updateState.data;
+  updateReminderPending=Boolean(data&&(data.status==='ready'||(data.status==='available'&&data.updateAvailable)));
+  maybeShowReminders();
+}
 async function checkUpdates(force=false){
   if(updateState.busy)return;
   updateState.busy=true;
@@ -1379,6 +1480,7 @@ async function checkUpdates(force=false){
 }
 async function installUpdate(){
   if(updateState.busy||updateInProgress())return;
+  updateReminderPending=false;
   updateState.busy=true;updateState.autoApply=true;
   updateState.data={...(updateState.data||{}),status:'downloading',progress:0,downloaded:0,error:'',errorDetail:''};
   updateUpdateIndicator();
@@ -1387,7 +1489,7 @@ async function installUpdate(){
   try{updateState.data=await apiPost('/api/update/prepare',{});}
   catch{updateState.autoApply=false;updateState.data={...(updateState.data||{}),status:'error',error:'update-prepare-failed',errorDetail:''};}
   finally{updateState.busy=false;}
-  if(updateState.data?.status==='error')updateState.autoApply=false;
+  if(updateState.data?.status==='error'){updateState.autoApply=false;toast('Не удалось скачать обновление');}
   updateUpdateIndicator();
   if(view==='settings')renderUpdatePanel();
   ensureUpdatePolling();
@@ -1395,6 +1497,7 @@ async function installUpdate(){
 }
 async function applyUpdate(){
   if(updateState.busy)return;
+  updateReminderPending=false;
   updateState.busy=true;
   try{updateState.data=await apiPost('/api/update/apply',{});}
   catch{updateState.data={...(updateState.data||{}),status:'error',error:'update-apply-failed',errorDetail:''};}
@@ -1497,6 +1600,7 @@ function go(action){
     try{localStorage.setItem(WELCOME_SEEN_KEY,'1');}catch{}
     const back=$('#modal-root .modal-back');
     if(back)dismissModal(back);else clearModalRoot();
+    setTimeout(()=>maybeShowReminders(),220);
     return;
   }
   if(action==='close'){closeModal();return;}
@@ -1520,6 +1624,12 @@ function go(action){
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
   if(action==='npcap-install'){void npcapInstall();return;}
+  if(action==='npcap-check'){void npcapCheckNow();return;}
+  if(action==='npcap-remind-later'){closeModal();return;}
+  if(action==='npcap-remind-install'){closeModal();void npcapInstall();return;}
+  if(action==='update-remind-later'){closeModal();return;}
+  if(action==='update-remind-install'){closeModal();void installUpdate();return;}
+  if(action==='update-remind-apply'){closeModal();void applyUpdate();return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
   if(action.startsWith('capture-dps-tab-')){
     const tab=action.slice(16);
@@ -1869,13 +1979,15 @@ async function requestSync(){
 }
 async function init(){
   app.innerHTML='<div class="empty">'+esc(translate('Загрузка AO Liana…',language))+'</div>';
-  void refreshUpdateState().then(()=>void checkUpdates(true));
-  void refreshCaptureAdapters(true,false);
+  void checkUpdatesOnLaunch();
+  void checkNpcapOnLaunch();
   try{
     await loadStaticData();
     markViewEnter();
     render();void pollSync();
+    appReady=true;
     if(!$('#modal-root')?.children.length&&!welcomeSeen())showWelcomeModal();
+    maybeShowReminders();
     startCapturePolling();void pollCapture();
     startTradesPolling();void refreshTrades();
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}

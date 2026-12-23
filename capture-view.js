@@ -1,4 +1,5 @@
-import { localeOf } from './i18n.js';
+import { translate, normalizeLanguage, localeOf } from './i18n.js';
+import { mascotImg } from './mascot.js';
 const locale = lang => localeOf(lang);
 const numFmt = (value, lang, digits = 0) => Number(value || 0).toLocaleString(locale(lang), { maximumFractionDigits: digits });
 const clock = (ts, lang) => ts ? new Date(ts).toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
@@ -20,6 +21,8 @@ const installErrorText = {
   cancelled: 'Установка Npcap отменена. Вы можете повторить установку или скачать установщик вручную.',
   helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.'
 };
+export const npcapInstallErrorMessage = (code, language = 'ru') =>
+  translate(installErrorText[code] || installErrorText.install_failed, normalizeLanguage(language));
 export const npcapInstallLink = () =>
   '<a class="npcap-link" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">Скачать вручную</a>';
 export function npcapAction(state) {
@@ -46,7 +49,9 @@ export function npcapBanner(code, state = {}) {
   const actions = status === 'installed' ? '' : npcapAction(state) +
     '<button class="btn icon-btn npcap-dismiss" type="button" data-action="npcap-dismiss" title="Скрыть" aria-label="Скрыть">' +
     '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button>';
-  return '<div class="npcap-banner" role="status"><div class="npcap-banner-copy"><span class="npcap-banner-badge">Npcap</span><span>' + message + '</span></div>' +
+  const mascot = status === 'installed' ? 'happy' : (status === 'error' || status === 'cancelled') ? 'sad' : 'think';
+  return '<div class="npcap-banner" role="status"><span class="npcap-banner-mascot" aria-hidden="true">' + mascotImg(mascot) + '</span>' +
+    '<div class="npcap-banner-copy"><span class="npcap-banner-badge">Npcap</span><span>' + message + '</span></div>' +
     '<div class="npcap-banner-actions">' + actions + '</div></div>';
 }
 
@@ -67,6 +72,8 @@ const errorText = {
   unexpected: 'Непредвиденная ошибка модуля захвата.',
   server_unreachable: 'Сервер AO Liana не отвечает. Перезапустите приложение.'
 };
+export const npcapCaptureErrorMessage = (code, language = 'ru') =>
+  translate(errorText[code] || errorText.helper_failed, normalizeLanguage(language));
 const backendLabel = backend => ({ npcap: 'Npcap' }[backend] || '');
 
 const statusText = data => {

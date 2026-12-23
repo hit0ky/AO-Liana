@@ -32,7 +32,7 @@ const npcapInstaller=createNpcapInstaller({
     void capture.start('').catch(() => {});
   }
 });
-const withNpcap = payload => ({ ...payload, npcap: npcapInstaller.state() });
+const withNpcap = payload => ({ ...payload, npcap: npcapInstaller.state(), npcapInstallAvailable: canInstallNpcap() });
 function canInstallNpcap() {
   if (process.platform !== 'win32') return false;
   try { return existsSync(capture.helperPath); } catch { return false; }
@@ -223,7 +223,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, withNpcap(await capture.adapters()));
       if (req.method === 'GET' && url.pathname === '/api/capture/npcap') return send(res, 200, withNpcap({ error: '' }));
       if (req.method === 'POST' && url.pathname === '/api/capture/install-npcap') {
-        if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state() });
+        if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state(), npcapInstallAvailable: false });
         npcapInstaller.start();
         return send(res, 200, withNpcap(capture.state()));
       }

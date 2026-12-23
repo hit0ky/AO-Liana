@@ -1,4 +1,4 @@
-AO Liana 2.5.1 for Windows x64
+AO Liana 2.5.2 for Windows x64
 ================================
 
 ENGLISH
@@ -21,6 +21,10 @@ In Settings you can choose language, server region, window theme (dark/light),
 window resolution and autostart with Albion Online (tray icon).
 Settings also checks GitHub Releases for updates: a new version can be
 downloaded and installed right from the app, after which AO Liana restarts.
+If an update is available on launch, Liana reminds you about it and offers to
+download it. The Settings Npcap section shows whether Npcap is working and
+can install it automatically; if Npcap is missing on launch, Liana reminds you
+about installing it.
 Liana, the purple rabbit mascot, greets you on launch and reacts to kills,
 deaths, battle balance and crafting: she rejoices over good results and gets
 angry about bad ones. In desktop Settings you can uninstall AO Liana: program
@@ -125,7 +129,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.1 для Windows x64
+AO Liana 2.5.2 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -145,6 +149,10 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 разрешение окна и автозапуск с Albion Online (значок в трее).
 Там же есть раздел «Обновления»: новая версия с GitHub скачивается и
 устанавливается прямо в программе, после чего AO Liana перезапускается.
+Если при запуске доступно обновление, Лиана напоминает о нём и предлагает
+скачать его. В разделе «Настройки» есть проверка Npcap с автоматической
+установкой; если Npcap не установлен, Лиана напоминает об установке при
+запуске.
 Фиолетовая Лиана — маскот программы: она встречает при запуске и реагирует
 на убийства, смерти, баланс боёв и расчёт крафта: радуется хорошим результатам
 и злится из-за плохих. В настольных настройках можно удалить AO Liana: файлы

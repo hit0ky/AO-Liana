@@ -330,7 +330,29 @@ const en = {
   'Удаление доступно только в настольной версии AO Liana.':'Uninstall is available only in the desktop version of AO Liana.',
   'Подтвердите удаление AO Liana.':'Confirm that you want to uninstall AO Liana.',
   'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'Could not start the uninstall. Close AO Liana and delete the program folder and %LOCALAPPDATA%\\AvalonAtlas manually.',
-  'Понятно':'Got it'
+  'Понятно':'Got it',
+  'Лиана напоминает: нужен Npcap':'Liana reminds you: Npcap is required',
+  'Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, баффы и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.':'Without a working Npcap, the loot logger, DPS meter, trade history, buffs and live overlay stats will not work. AO Liana will download the official installer and open it with a UAC prompt.',
+  'Установить Npcap можно сейчас или позже в разделе «Настройки». Вручную установщик доступен на npcap.com.':'You can install Npcap now or later in Settings. The installer is also available manually at npcap.com.',
+  'Позже':'Later',
+  'Npcap работает':'Npcap is working',
+  'Проверяю Npcap…':'Checking Npcap…',
+  'Npcap не найден':'Npcap not found',
+  'Проверяю, работает ли Npcap на этом компьютере…':'Checking whether Npcap is working on this computer…',
+  'Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.':'Npcap is working: passive capture is ready, and the loot logger, DPS meter, trade history and overlay receive game data.',
+  'Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.':'The loot logger, DPS meter, trade history, buffs and overlay stats require Npcap. Install it right from here: the installer will open with a UAC prompt.',
+  'Не удалось проверить Npcap':'Could not check Npcap',
+  'Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.':'Npcap is only needed for passive traffic capture. AO Liana does not read game memory or modify the client.',
+  'Баффам нужен Npcap':'Buffs require Npcap',
+  'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.':'Until Npcap is installed, buff timers in the overlay are unavailable. Install Npcap right from here.',
+  'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.':'Npcap is unavailable, so overlay buff timers are not working right now.',
+  'Лиана напоминает: доступно обновление':'Liana reminds you: update available',
+  'Лиана напоминает: обновление готово':'Liana reminds you: update ready',
+  'Новая версия уже на GitHub. Нажмите «Скачать обновление» — AO Liana загрузит, проверит и установит её автоматически с перезапуском.':'The new version is already on GitHub. Press “Download update” — AO Liana will download, verify and install it automatically with a restart.',
+  'Обновление уже скачано. Нажмите «Перезапустить и установить», чтобы обновить AO Liana.':'The update is already downloaded. Press “Restart and install” to update AO Liana.',
+  'Новая версия уже на GitHub. Скачайте архив на странице релиза и распакуйте его поверх текущей версии.':'The new version is already on GitHub. Download the archive from the release page and extract it over the current version.',
+  'Обновить можно сейчас или позже в разделе «Настройки».':'You can update now or later in Settings.',
+  'Скачать обновление':'Download update'
 };
 
 const de = {
@@ -665,7 +687,29 @@ const de = {
   'Удаление доступно только в настольной версии AO Liana.':'Die Deinstallation ist nur in der Desktop-Version von AO Liana verfügbar.',
   'Подтвердите удаление AO Liana.':'Bestätige die Deinstallation von AO Liana.',
   'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'Die Deinstallation konnte nicht gestartet werden. Schließe AO Liana und lösche den Programmordner und %LOCALAPPDATA%\\AvalonAtlas manuell.',
-  'Понятно':'Verstanden'
+  'Понятно':'Verstanden',
+  'Лиана напоминает: нужен Npcap':'Liana erinnert: Npcap wird benötigt',
+  'Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, баффы и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.':'Ohne funktionierendes Npcap funktionieren Loot-Logger, DPS-Meter, Trade-Verlauf, Buffs und Live-Statistiken im Overlay nicht. AO Liana lädt den offiziellen Installer herunter und öffnet ihn mit einer UAC-Abfrage.',
+  'Установить Npcap можно сейчас или позже в разделе «Настройки». Вручную установщик доступен на npcap.com.':'Du kannst Npcap jetzt oder später in den Einstellungen installieren. Der Installer ist auch manuell auf npcap.com verfügbar.',
+  'Позже':'Später',
+  'Npcap работает':'Npcap funktioniert',
+  'Проверяю Npcap…':'Npcap wird geprüft…',
+  'Npcap не найден':'Npcap nicht gefunden',
+  'Проверяю, работает ли Npcap на этом компьютере…':'Prüfe, ob Npcap auf diesem Computer funktioniert…',
+  'Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.':'Npcap funktioniert: Die passive Erfassung ist bereit, und Loot-Logger, DPS-Meter, Trade-Verlauf und Overlay erhalten Spieldaten.',
+  'Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.':'Für Loot-Logger, DPS-Meter, Trade-Verlauf, Buffs und Overlay-Statistiken wird Npcap benötigt. Installiere es direkt hier: Der Installer öffnet sich mit einer UAC-Abfrage.',
+  'Не удалось проверить Npcap':'Npcap konnte nicht geprüft werden',
+  'Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.':'Npcap wird nur für die passive Verkehrserfassung benötigt. AO Liana liest keinen Spielspeicher und verändert keinen Client.',
+  'Баффам нужен Npcap':'Buffs benötigen Npcap',
+  'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.':'Solange Npcap nicht installiert ist, sind Buff-Timer im Overlay nicht verfügbar. Installiere Npcap direkt hier.',
+  'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.':'Npcap ist nicht verfügbar, daher funktionieren die Buff-Timer im Overlay gerade nicht.',
+  'Лиана напоминает: доступно обновление':'Liana erinnert: Update verfügbar',
+  'Лиана напоминает: обновление готово':'Liana erinnert: Update bereit',
+  'Новая версия уже на GitHub. Нажмите «Скачать обновление» — AO Liana загрузит, проверит и установит её автоматически с перезапуском.':'Die neue Version ist bereits auf GitHub. Klicke auf „Update herunterladen“ – AO Liana lädt sie herunter, prüft sie und installiert sie automatisch mit Neustart.',
+  'Обновление уже скачано. Нажмите «Перезапустить и установить», чтобы обновить AO Liana.':'Das Update wurde bereits heruntergeladen. Klicke auf „Neu starten und installieren“, um AO Liana zu aktualisieren.',
+  'Новая версия уже на GitHub. Скачайте архив на странице релиза и распакуйте его поверх текущей версии.':'Die neue Version ist bereits auf GitHub. Lade das Archiv von der Release-Seite herunter und entpacke es über die aktuelle Version.',
+  'Обновить можно сейчас или позже в разделе «Настройки».':'Du kannst jetzt oder später in den Einstellungen aktualisieren.',
+  'Скачать обновление':'Update herunterladen'
 };
 
 const es = {
@@ -1000,7 +1044,29 @@ const es = {
   'Удаление доступно только в настольной версии AO Liana.':'La desinstalación solo está disponible en la versión de escritorio de AO Liana.',
   'Подтвердите удаление AO Liana.':'Confirma que quieres desinstalar AO Liana.',
   'Не удалось запустить удаление. Закройте AO Liana и удалите папку программы и %LOCALAPPDATA%\\AvalonAtlas вручную.':'No se pudo iniciar la desinstalación. Cierra AO Liana y elimina la carpeta del programa y %LOCALAPPDATA%\\AvalonAtlas manualmente.',
-  'Понятно':'Entendido'
+  'Понятно':'Entendido',
+  'Лиана напоминает: нужен Npcap':'Liana recuerda: se necesita Npcap',
+  'Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, баффы и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.':'Sin un Npcap funcional no funcionarán el registro de botín, el medidor DPS, el historial de intercambios, los buffs ni las estadísticas en vivo del overlay. AO Liana descargará el instalador oficial y lo abrirá con una solicitud de UAC.',
+  'Установить Npcap можно сейчас или позже в разделе «Настройки». Вручную установщик доступен на npcap.com.':'Puedes instalar Npcap ahora o más tarde en Ajustes. El instalador también está disponible manualmente en npcap.com.',
+  'Позже':'Más tarde',
+  'Npcap работает':'Npcap funciona',
+  'Проверяю Npcap…':'Comprobando Npcap…',
+  'Npcap не найден':'No se encontró Npcap',
+  'Проверяю, работает ли Npcap на этом компьютере…':'Comprobando si Npcap funciona en este equipo…',
+  'Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.':'Npcap funciona: la captura pasiva está lista y el registro de botín, el medidor DPS, el historial de intercambios y el overlay reciben datos del juego.',
+  'Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.':'El registro de botín, el medidor DPS, el historial de intercambios, los buffs y las estadísticas del overlay necesitan Npcap. Instálalo desde aquí: el instalador se abrirá con una solicitud de UAC.',
+  'Не удалось проверить Npcap':'No se pudo comprobar Npcap',
+  'Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.':'Npcap solo es necesario para la captura pasiva de tráfico. AO Liana no lee la memoria del juego ni modifica el cliente.',
+  'Баффам нужен Npcap':'Los buffs necesitan Npcap',
+  'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.':'Mientras Npcap no esté instalado, los temporizadores de buffs del overlay no estarán disponibles. Instala Npcap desde aquí.',
+  'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.':'Npcap no está disponible, por lo que los temporizadores de buffs del overlay no funcionan en este momento.',
+  'Лиана напоминает: доступно обновление':'Liana recuerda: actualización disponible',
+  'Лиана напоминает: обновление готово':'Liana recuerda: actualización lista',
+  'Новая версия уже на GitHub. Нажмите «Скачать обновление» — AO Liana загрузит, проверит и установит её автоматически с перезапуском.':'La nueva versión ya está en GitHub. Pulsa «Descargar actualización»: AO Liana la descargará, comprobará e instalará automáticamente con un reinicio.',
+  'Обновление уже скачано. Нажмите «Перезапустить и установить», чтобы обновить AO Liana.':'La actualización ya está descargada. Pulsa «Reiniciar e instalar» para actualizar AO Liana.',
+  'Новая версия уже на GitHub. Скачайте архив на странице релиза и распакуйте его поверх текущей версии.':'La nueva versión ya está en GitHub. Descarga el archivo desde la página del release y extráelo sobre la versión actual.',
+  'Обновить можно сейчас или позже в разделе «Настройки».':'Puedes actualizar ahora o más tarde en Ajustes.',
+  'Скачать обновление':'Descargar actualización'
 };
 
 export const LANGUAGES = ['ru', 'en', 'de', 'es'];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MASCOT_EMOTIONS, mascotAsset, mascotImg, moodHtml, welcomeMascotBody,
+  MASCOT_EMOTIONS, mascotAsset, mascotImg, moodHtml, welcomeMascotBody, npcapReminderBody, updateReminderBody,
   eventFameAverages, killReaction, killPillHtml, statsReaction,
   statsMascotHtml, craftReaction, craftMascotHtml
 } from '../mascot.js';
@@ -43,6 +43,83 @@ test('welcome mascot greets in all languages', () => {
   const fallback = welcomeMascotBody();
   assert.match(fallback, /Hi! I am Liana/);
   assert.match(fallback, /data-welcome-language="en" aria-pressed="true"/);
+});
+
+test('npcap reminder uses the mascot and translates in all languages', () => {
+  const ru = npcapReminderBody('ru');
+  assert.match(ru, /src="\/assets\/mascot-think\.png"/);
+  assert.match(ru, /Лиана напоминает: нужен Npcap/);
+  assert.match(ru, /лут-логер, DPS-метр, история трейдов, баффы/);
+  assert.match(ru, /data-action="npcap-remind-install"/);
+  assert.match(ru, /data-action="npcap-remind-later"/);
+  assert.match(ru, /href="https:\/\/npcap\.com\/"/);
+  assert.match(ru, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(ru, /Скачать вручную/);
+  assert.match(ru, /Установить Npcap/);
+  assert.match(ru, /Позже/);
+
+  const en = npcapReminderBody('en');
+  assert.match(en, /Liana reminds you: Npcap is required/);
+  assert.match(en, /Later/);
+  assert.doesNotMatch(en, /Лиана напоминает/);
+
+  assert.match(npcapReminderBody('de'), /Liana erinnert: Npcap wird benötigt/);
+  assert.match(npcapReminderBody('es'), /Liana recuerda: se necesita Npcap/);
+});
+
+test('update reminder offers installing a new version with the mascot in all languages', () => {
+  const available = {
+    desktop: true, status: 'available', updateAvailable: true, latestVersion: '2.6.0',
+    assetName: 'AO-Liana-2.6.0-Windows-x64.zip',
+    releaseUrl: 'https://github.com/hit0ky/AO-Liana/releases/tag/v2.6.0'
+  };
+  const ru = updateReminderBody(available, 'ru');
+  assert.match(ru, /mascot-sparkle\.png/);
+  assert.match(ru, /update-reminder-stage/);
+  assert.match(ru, /Лиана напоминает: доступно обновление/);
+  assert.match(ru, /v2\.6\.0/);
+  assert.match(ru, /data-action="update-remind-install"/);
+  assert.match(ru, /data-action="update-remind-later"/);
+  assert.match(ru, /Скачать обновление/);
+  assert.match(ru, /href="https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/tag\/v2\.6\.0"/);
+  assert.match(ru, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(ru, /разделе «Настройки»/);
+  assert.doesNotMatch(ru, /data-action="update-remind-apply"/);
+
+  const ready = updateReminderBody({ ...available, status: 'ready' }, 'ru');
+  assert.match(ready, /Лиана напоминает: обновление готово/);
+  assert.match(ready, /data-action="update-remind-apply"/);
+  assert.match(ready, /Перезапустить и установить/);
+  assert.doesNotMatch(ready, /data-action="update-remind-install"/);
+
+  const browser = updateReminderBody({ ...available, desktop: false }, 'en');
+  assert.match(browser, /Liana reminds you: update available/);
+  assert.match(browser, />Download update</);
+  assert.doesNotMatch(browser, /data-action="update-remind-install"/);
+  assert.match(browser, />Download update<\/a>/);
+
+  const en = updateReminderBody(available, 'en');
+  assert.match(en, /Liana reminds you: update available/);
+  assert.match(en, /Download update/);
+  assert.match(en, /Open release on GitHub/);
+  assert.match(en, /Later/);
+  assert.doesNotMatch(en, /Лиана напоминает/);
+
+  const de = updateReminderBody(available, 'de');
+  assert.match(de, /Liana erinnert: Update verfügbar/);
+  assert.match(de, /Update herunterladen/);
+  assert.match(de, /Später/);
+
+  const es = updateReminderBody({ ...available, status: 'ready' }, 'es');
+  assert.match(es, /Liana recuerda: actualización lista/);
+  assert.match(es, /Reiniciar e instalar/);
+  assert.match(es, /Más tarde/);
+
+  const unsafe = updateReminderBody({ desktop: false, status: 'available', latestVersion: '2.6.0<b>', releaseUrl: 'javascript:alert(1)' }, 'ru');
+  assert.doesNotMatch(unsafe, /javascript:/);
+  assert.match(unsafe, /v2\.6\.0&lt;b&gt;/);
+  assert.doesNotMatch(unsafe, /v2\.6\.0<b>/);
+  assert.match(unsafe, /https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/latest/);
 });
 
 test('event fame averages ignore empty entries', () => {

@@ -71,6 +71,61 @@ export function welcomeMascotBody(language = 'en') {
     '<div class="mascot-welcome-actions"><button class="btn primary" type="button" data-action="welcome-start">' + escape(t('Начать')) + '</button></div>';
 }
 
+export function npcapReminderBody(language = 'ru') {
+  const t = text => translate(text, language);
+  return '<div class="npcap-reminder">' +
+    '<div class="mascot-stage mascot-stage-think npcap-reminder-stage">' + mascotImg('think', { className: 'mascot-hero' }) + '</div>' +
+    '<div class="npcap-reminder-copy">' +
+      '<h3>' + escape(t('Лиана напоминает: нужен Npcap')) + '</h3>' +
+      '<p>' + escape(t('Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, баффы и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.')) + '</p>' +
+      '<p class="muted">' + escape(t('Установить Npcap можно сейчас или позже в разделе «Настройки». Вручную установщик доступен на npcap.com.')) + '</p>' +
+    '</div>' +
+    '<div class="npcap-reminder-actions">' +
+      '<a class="btn" href="https://npcap.com/" target="_blank" rel="noopener noreferrer">' + escape(t('Скачать вручную')) + '</a>' +
+      '<button class="btn" type="button" data-action="npcap-remind-later">' + escape(t('Позже')) + '</button>' +
+      '<button class="btn primary" type="button" data-action="npcap-remind-install">' + escape(t('Установить Npcap')) + '</button>' +
+    '</div>' +
+  '</div>';
+}
+
+export function updateReminderBody(update = {}, language = 'ru') {
+  const t = text => translate(text, language);
+  const latest = String(update?.latestVersion ?? '').trim().slice(0, 32);
+  const version = latest ? ' v' + escape(latest) : '';
+  const ready = update?.status === 'ready';
+  const canAuto = update?.desktop === true && Boolean(update?.assetName);
+  const releaseText = String(update?.releaseUrl || '');
+  const releaseUrl = /^https:\/\/github\.com\//i.test(releaseText)
+    ? releaseText
+    : 'https://github.com/hit0ky/AO-Liana/releases/latest';
+  const title = ready ? t('Лиана напоминает: обновление готово') : t('Лиана напоминает: доступно обновление');
+  const message = ready
+    ? t('Обновление уже скачано. Нажмите «Перезапустить и установить», чтобы обновить AO Liana.')
+    : canAuto
+      ? t('Новая версия уже на GitHub. Нажмите «Скачать обновление» — AO Liana загрузит, проверит и установит её автоматически с перезапуском.')
+      : t('Новая версия уже на GitHub. Скачайте архив на странице релиза и распакуйте его поверх текущей версии.');
+  const primary = canAuto
+    ? (ready
+      ? '<button class="btn primary" type="button" data-action="update-remind-apply">' + escape(t('Перезапустить и установить')) + '</button>'
+      : '<button class="btn primary" type="button" data-action="update-remind-install">' + escape(t('Скачать обновление')) + '</button>')
+    : '';
+  const manual = '<a class="btn' + (canAuto ? '' : ' primary') + '" href="' + escape(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' +
+    escape(t(canAuto ? 'Открыть релиз на GitHub' : 'Скачать обновление')) + '</a>';
+  return '<div class="update-reminder">' +
+    '<div class="mascot-stage mascot-stage-happy update-reminder-stage">' + mascotImg('sparkle', { className: 'mascot-hero' }) + '</div>' +
+    '<div class="update-reminder-copy">' +
+      '<h3>' + escape(title) + version + '</h3>' +
+      '<p>' + escape(message) + '</p>' +
+      '<p class="muted">' + escape(t('Обновить можно сейчас или позже в разделе «Настройки».')) + '</p>' +
+    '</div>' +
+    '<div class="update-reminder-actions">' +
+      manual +
+      '<button class="btn" type="button" data-action="update-remind-later">' + escape(t('Позже')) + '</button>' +
+      primary +
+    '</div>' +
+  '</div>';
+}
+
 export function eventFameAverages(entries = []) {
   const sums = { kill: 0, death: 0 };
   const counts = { kill: 0, death: 0 };

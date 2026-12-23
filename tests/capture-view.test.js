@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL } from '../capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -71,6 +71,8 @@ test('npcapBanner renders automatic install actions, progress and errors', () =>
   assert.equal(npcapBanner('helper_missing'), '');
   const missing = npcapBanner('npcap_missing');
   assert.match(missing, /class="npcap-banner"/);
+  assert.match(missing, /npcap-banner-mascot/);
+  assert.match(missing, /src="\/assets\/mascot-think\.png"/);
   assert.match(missing, /Npcap не установлен/);
   assert.match(missing, /Лут-логер, DPS-метр и оверлей/);
   assert.match(missing, /data-action="npcap-install"/);
@@ -98,7 +100,19 @@ test('npcapBanner renders automatic install actions, progress and errors', () =>
   assert.match(failed, /data-action="npcap-install"/);
   const installed = npcapBanner('npcap_missing', { status: 'installed' });
   assert.match(installed, /Npcap установлен\. Запускаем захват/);
+  assert.match(installed, /src="\/assets\/mascot-happy\.png"/);
   assert.doesNotMatch(installed, /data-action="npcap-install"/);
+  assert.match(npcapBanner('', { status: 'error', error: 'verify_failed' }), /src="\/assets\/mascot-sad\.png"/);
+});
+
+test('npcap error messages are localized for settings', () => {
+  assert.match(npcapInstallErrorMessage('verify_failed', 'en'), /digital signature/);
+  assert.match(npcapInstallErrorMessage('cancelled', 'de'), /abgebrochen/);
+  assert.match(npcapInstallErrorMessage('unknown', 'es'), /instalación de Npcap no se completó/);
+  assert.match(npcapInstallErrorMessage('verify_failed'), /цифровую подпись/);
+  assert.equal(npcapCaptureErrorMessage('helper_missing', 'en'), 'The capture module capture-host.exe was not found. Reinstall the application.');
+  assert.equal(npcapCaptureErrorMessage('helper_missing', 'ru'), 'Не найден модуль захвата capture-host.exe. Переустановите приложение.');
+  assert.match(npcapCaptureErrorMessage('unknown', 'de'), /Erfassungsmodul/);
 });
 
 test('captureShell builds controls, adapter options and start/stop buttons', () => {

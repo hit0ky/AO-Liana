@@ -43,6 +43,7 @@ test('capture API validates requests and exposes state', async () => {
     assert.deepEqual(state.stats, { pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
     assert.equal(state.npcap.status, 'idle');
     assert.equal(state.npcap.busy, false);
+    assert.equal(state.npcapInstallAvailable, false);
     assert.deepEqual(state.npcap, { ...state.npcap, status: 'idle', busy: false, error: '' });
 
     const adapters = await (await fetch(address + '/api/capture/adapters')).json();
@@ -50,6 +51,7 @@ test('capture API validates requests and exposes state', async () => {
     assert.equal(adapters.error, 'helper_missing');
     assert.deepEqual(adapters.adapters, []);
     assert.equal(adapters.npcap.status, 'idle');
+    assert.equal(adapters.npcapInstallAvailable, false);
 
     const npcapState = await (await fetch(address + '/api/capture/npcap')).json();
     assert.equal(npcapState.npcap.status, 'idle');

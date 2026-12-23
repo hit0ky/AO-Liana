@@ -1,5 +1,6 @@
 import { translate, normalizeLanguage, localeOf } from './i18n.js';
 import { mascotImg } from './mascot.js';
+import { NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from './capture-view.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -195,6 +196,88 @@ export function uninstallModalBody(state = {}, prefs = {}, h = {}) {
     '<button class="btn danger" type="button" data-action="uninstall-confirm">' + I('trash') + '<span>' + esc(t('Удалить AO Liana')) + '</span></button></div></div>';
 }
 
+export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
+  const language = normalizeLanguage(prefs.language);
+  const t = text => translate(text, language);
+  const esc = typeof h.esc === 'function' ? h.esc : escape;
+  const I = typeof h.I === 'function' ? h.I : BARE_UPDATE_ICON;
+  const installer = npcap?.installer || {};
+  const installStatus = installer.status || '';
+  const canInstall = npcap?.canInstall !== false;
+  const rawState = npcap?.state || 'checking';
+  const code = String(npcap?.code || '');
+  const busy = rawState === 'installing' || ['downloading', 'installing'].includes(installStatus);
+  const progressBar = label => '<div class="update-progress indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(t(label)) + '"><i></i></div>';
+  const checkButton = disabled => '<button class="btn" type="button" data-action="npcap-check"' + (disabled ? ' disabled' : '') + '>' +
+    I('refresh') + '<span>' + esc(t('Проверить снова')) + '</span></button>';
+  const manualLink = '<a class="btn" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">' + esc(t('Скачать вручную')) + '</a>';
+  const installButton = '<button class="btn primary" type="button" data-action="npcap-install">' + I('download') + '<span>' + esc(t('Установить Npcap')) + '</span></button>';
+  let emotion = 'think';
+  let headline = '';
+  let detail = '';
+  let detailError = false;
+  let actions = '';
+  let progressHtml = '';
+
+  if (busy) {
+    if (installStatus === 'downloading') {
+      headline = t('Загрузка установщика Npcap…');
+      detail = t('Загрузка установщика Npcap… Подождите, это займёт несколько секунд.');
+      progressHtml = progressBar('Загрузка установщика Npcap…');
+    } else {
+      headline = t('Идёт установка Npcap…');
+      detail = t('Установите Npcap в открывшемся окне: подтвердите запрос UAC и следуйте шагам установщика. Захват запустится автоматически.');
+      progressHtml = progressBar('Идёт установка Npcap…');
+    }
+    actions = checkButton(true);
+  } else if (rawState === 'working') {
+    emotion = 'happy';
+    headline = t('Npcap работает');
+    detail = t('Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.');
+    actions = checkButton(false);
+  } else if (rawState === 'missing') {
+    const broken = installStatus === 'error' || installStatus === 'cancelled' || code === 'npcap_bad_arch' || code === 'npcap_unavailable';
+    emotion = broken ? 'sad' : 'think';
+    headline = t('Npcap не найден');
+    if (installStatus === 'error') {
+      detail = npcapInstallErrorMessage(installer.error, language);
+      detailError = true;
+    } else if (installStatus === 'cancelled') {
+      detail = npcapInstallErrorMessage('cancelled', language);
+      detailError = true;
+    } else if (code === 'npcap_bad_arch') {
+      detail = t('Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.');
+    } else if (code === 'npcap_unavailable') {
+      detail = t('Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.');
+    } else {
+      detail = t('Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.');
+    }
+    actions = (canInstall ? installButton : '') + manualLink + checkButton(false);
+  } else if (rawState === 'error') {
+    emotion = 'sad';
+    headline = t('Не удалось проверить Npcap');
+    detail = npcapCaptureErrorMessage(code || 'helper_failed', language);
+    detailError = true;
+    actions = manualLink + checkButton(false);
+  } else {
+    headline = t('Проверяю Npcap…');
+    detail = t('Проверяю, работает ли Npcap на этом компьютере…');
+    actions = checkButton(true);
+  }
+
+  return '<div class="panel-head"><div class="panel-title">' + I('route') + esc(t('Npcap')) + '</div></div>' +
+    '<div class="pad stack npcap-body">' +
+      '<div class="npcap-intro">' +
+        mascotStage(emotion, 'mascot-stage-sm') +
+        '<div class="npcap-copy"><b>' + esc(headline) + '</b>' +
+        '<p class="muted' + (detailError ? ' npcap-copy-error' : '') + '">' + esc(detail) + '</p></div>' +
+      '</div>' +
+      progressHtml +
+      '<div class="npcap-actions">' + actions + '</div>' +
+      '<p class="muted settings-hint">' + esc(t('Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.')) + '</p>' +
+    '</div>';
+}
+
 export function settingsBody(settings, prefs = {}, h = {}) {
   const language = normalizeLanguage(prefs.language);
   const t = text => translate(text, language);
@@ -269,6 +352,7 @@ export function settingsBody(settings, prefs = {}, h = {}) {
         '</section>' +
       '</div>' +
     '</div>' +
+    '<section class="panel settings-panel npcap-panel" id="npcap-panel">' + npcapPanelBody(prefs.npcap, prefs, h) + '</section>' +
     '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>' +
     (prefs.desktop === true ? '<section class="panel settings-panel uninstall-panel" id="uninstall-panel">' + uninstallPanelBody(prefs, h) + '</section>' : '');
 }
