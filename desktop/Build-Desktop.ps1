@@ -1,7 +1,7 @@
 ﻿param([switch]$CreateShortcut)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$output = Join-Path $root 'dist/AO Liana 2.4.5'
+$output = Join-Path $root 'dist/AO Liana 2.4.6'
 $app = Join-Path $output 'app'
 $runtime = Join-Path $output 'runtime'
 $vendor = Join-Path $PSScriptRoot 'vendor'
@@ -18,6 +18,12 @@ Copy-Item -LiteralPath $node -Destination (Join-Path $runtime 'node.exe') -Force
 foreach ($file in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
     Copy-Item -LiteralPath (Join-Path $vendor $file) -Destination $output -Force
 }
+$windivert = Join-Path $PSScriptRoot 'vendor/windivert'
+foreach ($file in @('WinDivert.dll','WinDivert64.sys')) {
+    Copy-Item -LiteralPath (Join-Path $windivert $file) -Destination $app -Force
+}
+Copy-Item -LiteralPath (Join-Path $windivert 'LICENSE.txt') -Destination (Join-Path $output 'licenses/WINDIVERT-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $windivert 'README.txt') -Destination (Join-Path $output 'licenses/WINDIVERT-README.txt') -Force
 Copy-Item -LiteralPath (Join-Path $vendor 'LICENSE.txt') -Destination (Join-Path $output 'licenses/WEBVIEW2-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $vendor 'NOTICE.txt') -Destination (Join-Path $output 'licenses/WEBVIEW2-NOTICE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $vendor 'NODE-LICENSE.txt') -Destination (Join-Path $output 'licenses') -Force

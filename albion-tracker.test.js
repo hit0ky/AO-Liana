@@ -506,6 +506,124 @@ test('exports and imports known nicknames across capture sessions', () => {
   assert.equal(second.snapshot({ now: 1700 }).dps.encounter.rows.find(r => r.id === '200').isParty, true);
 });
 
+test('tracks equipped weapons from character equipment, casts and party equipment', () => {
+  const itemIndex = {
+    6847: 'T7_2H_DEMONICSTAFF@4',
+    777: 'T8_MAIN_SWORD@1',
+    3636: 'T6_ARMOR_PLATE_SET3@2',
+    2148: 'T7_OFF_SPIKEDSHIELD_MORGANA@4'
+  };
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex });
+  const heroGuid = guid(0x11);
+  const mateGuid = guid(0x22);
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, {
+    0: 100, 1: 'Hero', 7: heroGuid, 40: [6847, 2148, 3636, 0, 0, 0, 0, 0, 0, 0]
+  }, 10));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 100 }, 1000));
+  let rows = tracker.snapshot({ now: 1500 }).dps.encounter.rows;
+  assert.equal(rows.find(row => row.id === '100').weaponId, 'T7_2H_DEMONICSTAFF@4');
+
+  tracker.handleMessage(ev(EVENTS.CHARACTER_EQUIPMENT_CHANGED, {
+    0: 100, 2: [777, 2148, 3636, 0, 0, 0, 0, 0, 0, 0]
+  }, 1100));
+  rows = tracker.snapshot({ now: 1500 }).dps.encounter.rows;
+  assert.equal(rows.find(row => row.id === '100').weaponId, 'T8_MAIN_SWORD@1');
+
+  tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 200, 5: 999, 6: 777 }, 1200));
+  tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 200, 5: 998, 6: 3636 }, 1210));
+  tracker.handleMessage(ev(EVENTS.CHARACTER_EQUIPMENT_CHANGED, {
+    0: 201, 2: [6847, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  }, 1220));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 300, 1: 'Mate', 7: mateGuid }, 1300));
+  tracker.handleMessage(ev(EVENTS.PARTY_MEMBER_EQUIPMENT, {
+    0: mateGuid, 2: [777, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  }, 1400));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 200 }, 1500));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -15, 6: 201 }, 1600));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 300 }, 1700));
+  rows = tracker.snapshot({ now: 2000 }).dps.encounter.rows;
+  assert.equal(rows.find(row => row.id === '200').weaponId, 'T8_MAIN_SWORD@1');
+  assert.equal(rows.find(row => row.id === '201').weaponId, 'T7_2H_DEMONICSTAFF@4');
+  assert.equal(rows.find(row => row.id === '300').weaponId, 'T8_MAIN_SWORD@1');
+
+  const cache = JSON.parse(JSON.stringify(tracker.exportNames()));
+  assert.equal(cache.weapons[heroGuid.toString('hex')], 777);
+  assert.equal(cache.weapons[mateGuid.toString('hex')], 777);
+  assert.equal(cache.entities['300'].weapon, 777);
+  const restored = new AlbionTracker({ now: () => 0, itemIndex });
+  restored.importNames(cache);
+  assert.equal(restored.entities.get('300').weaponId, 'T8_MAIN_SWORD@1');
+  restored.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 500, 1: 'Mate', 7: mateGuid }, 100));
+  restored.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 500 }, 200));
+  const restoredRow = restored.snapshot({ now: 300 }).dps.encounter.rows.find(row => row.id === '500');
+  assert.equal(restoredRow.weaponId, 'T8_MAIN_SWORD@1');
+});
+
+test('maps aligned party object ids from party on cluster joined and applies updates', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const localGuid = guid(0x11);
+  const mateGuid = guid(0x22);
+  const otherGuid = guid(0x33);
+  const knownGuid = guid(0x44);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 62300, 1: localGuid, 2: 'Local' }, 10));
+  tracker.handleMessage(ev(EVENTS.PARTY_ON_CLUSTER_JOINED, {
+    0: Buffer.concat([localGuid, mateGuid]), 1: [62300, 62359], 2: ['Local', 'Mate']
+  }, 20));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -40, 6: 62359 }, 100));
+  let snap = tracker.snapshot({ now: 200 });
+  assert.equal(snap.dps.encounter.rows[0].name, 'Mate');
+  assert.equal(snap.dps.encounter.rows[0].isParty, true);
+  assert.ok(snap.party.includes('Mate'));
+
+  tracker.handleMessage(ev(EVENTS.PARTY_ON_CLUSTER_JOINED, {
+    0: Buffer.concat([otherGuid]), 1: [999], 2: ['Other']
+  }, 300));
+  assert.equal(tracker.entities.get('999'), undefined);
+
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 7777, 1: 'Known', 7: knownGuid }, 350));
+  tracker.handleMessage(ev(EVENTS.PARTY_ON_CLUSTER_JOINED, {
+    0: Buffer.concat([knownGuid, otherGuid]), 1: [7777, 8888], 2: ['Known', 'Other']
+  }, 360));
+  assert.equal(tracker.entities.get('8888').name, 'Other');
+  assert.equal(tracker.entities.get('8888').guid, otherGuid.toString('hex'));
+
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_UPDATED, { 0: 1, 1: mateGuid, 2: 'MateRenamed' }, 400));
+  snap = tracker.snapshot({ now: 500 });
+  assert.equal(snap.dps.encounter.rows.find(row => row.id === '62359').name, 'MateRenamed');
+  assert.ok(snap.party.includes('MateRenamed'));
+});
+
+test('assigns an unknown meter row to a party member by name', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const localGuid = guid(0x11);
+  const mateGuid = guid(0x22);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: localGuid, 2: 'Hero' }, 10));
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, {
+    8: Buffer.concat([localGuid, mateGuid]), 9: ['Hero', 'Mate']
+  }, 20));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 48059 }, 1000));
+  let row = tracker.snapshot({ now: 1500 }).dps.encounter.rows[0];
+  assert.equal(row.name, '#48059');
+  assert.equal(row.isParty, false);
+
+  assert.equal(tracker.assignPlayer({ objectId: '48059', name: 'Stranger' }), false);
+  assert.equal(tracker.assignPlayer({ objectId: '48059', name: 'Mate' }), true);
+  row = tracker.snapshot({ now: 1500 }).dps.encounter.rows[0];
+  assert.equal(row.name, 'Mate');
+  assert.equal(row.isParty, true);
+  assert.equal(row.kind, 'player');
+  assert.equal(tracker.entities.get('48059').guid, mateGuid.toString('hex'));
+  assert.equal(tracker.assignPlayer({ objectId: '0', name: 'Mate' }), false);
+
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 48060 }, 1100));
+  assert.equal(tracker.assignPlayer({ objectId: '48060', name: 'Hero' }), true);
+  const snap = tracker.snapshot({ now: 1500 });
+  const selfRow = snap.dps.encounter.rows.find(row => row.id === '48060');
+  assert.equal(selfRow.name, 'Hero');
+  assert.equal(selfRow.isLocal, true);
+  assert.equal(snap.identity.objectId, '48060');
+});
+
 test('reset scopes clear only the requested data and keep identity', () => {
   const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });

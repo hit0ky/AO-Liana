@@ -263,7 +263,7 @@ export function settingsBody(settings, prefs = {}, h = {}) {
             '<label class="settings-toggle">' +
               '<input type="checkbox" data-setting-autostart' + (autostart ? ' checked' : '') + '>' +
               '<span><b>' + esc(t('Автозапуск с Albion Online')) + '</b>' +
-              '<small>' + esc(t('AO Liana появится в системном трее при входе в Windows и запустит рабочую часть вместе с Albion Online. Закрытие окна будет сворачивать программу в трей; полный выход — через меню значка в трее.')) + '</small></span>' +
+              '<small>' + esc(t('AO Liana появится в системном трее при входе в Windows и запустит рабочую часть вместе с Albion Online. При закрытии окна можно свернуть её в трей (оверлей и захват продолжат работать) или закрыть полностью.')) + '</small></span>' +
             '</label>' +
           '</div>' +
         '</section>' +

@@ -206,6 +206,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, capture.stop());
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, capture.reset(typeof body.scope === 'string' ? body.scope : 'all'));
       if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, capture.setIdentity(body));
+      if (req.method === 'POST' && url.pathname === '/api/capture/assign') return send(res, 200, capture.assignPlayer(body));
       return send(res, 404, { error: 'Маршрут не найден' });
     }
     if (url.pathname.startsWith('/api/')) {

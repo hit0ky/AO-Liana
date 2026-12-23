@@ -44,7 +44,10 @@ test('mascot and uninstall strings are translated in every language', () => {
     'Приложение закроется, а все файлы и данные AO Liana будут удалены.',
     'Npcap не установлен. Лут-логер, DPS-метр и оверлей используют пассивный захват трафика: установите Npcap в режиме WinPcap API-compatible и перезапустите AO Liana.',
     'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.',
-    'Установить Npcap', 'Скрыть'
+    'Установить Npcap', 'Скрыть',
+    'Запуск резервного захвата отменён. Для него нужны права администратора: подтвердите запрос UAC или установите Npcap в режиме WinPcap API-compatible.',
+    'Не удалось запустить резервный захват с правами администратора. Установите Npcap в режиме WinPcap API-compatible.',
+    'Резервный захват недоступен: не удалось запустить встроенный WinDivert или raw-сокет. Установите Npcap в режиме WinPcap API-compatible.'
   ];
   for (const key of keys) {
     assert.equal(translate(key, 'ru'), key);

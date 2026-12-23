@@ -1,4 +1,4 @@
-AO Liana 2.4.5 for Windows x64
+AO Liana 2.4.6 for Windows x64
 ================================
 
 ENGLISH
@@ -36,8 +36,11 @@ The loot splitter calculates shares from the total amount and the number of
 participants.
 
 The loot logger and DPS meter use passive local capture of Albion Online
-UDP traffic (Photon protocol). They require Npcap: https://npcap.com/ —
+UDP traffic (Photon protocol). Npcap is recommended: https://npcap.com/ —
 enable "Install Npcap in WinPcap API-compatible Mode" during setup.
+If Npcap is not installed, AO Liana automatically uses the bundled WinDivert
+driver: Windows asks for administrator permission (UAC) when capture starts.
+If the WinDivert driver is blocked, a raw socket is used as a last resort.
 After installing Npcap, restart AO Liana, select the network adapter
 (usually Wi-Fi) and click "Запуск захвата" (Start capture).
 
@@ -121,7 +124,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.4.5 для Windows x64
+AO Liana 2.4.6 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -155,10 +158,13 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 Лут-сплитер рассчитывает доли по общей сумме и числу участников.
 
 Лут-логер и DPS-метр работают через пассивный локальный захват UDP-трафика
-Albion Online (протокол Photon). Для них требуется установленный Npcap:
+Albion Online (протокол Photon). Рекомендуется установить Npcap:
 https://npcap.com/ — при установке отметьте "Install Npcap in WinPcap API-compatible Mode".
-После установки Npcap перезапустите AO Liana, выберите сетевой адаптер
-(обычно Wi-Fi) и нажмите «Запуск захвата».
+Если Npcap не установлен, AO Liana автоматически использует встроенный
+драйвер WinDivert: при запуске захвата Windows запросит права администратора
+(UAC). Если драйвер WinDivert заблокирован, последним резервом используется
+raw-сокет. После установки Npcap перезапустите AO Liana, выберите сетевой
+адаптер (обычно Wi-Fi) и нажмите «Запуск захвата».
 
 Запускайте захват до входа в игровой мир Albion Online — тогда сразу
 определятся ники и состав группы. Если включить захват после входа в игру,

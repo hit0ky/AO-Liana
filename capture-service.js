@@ -8,7 +8,7 @@ import { AlbionTracker } from './albion-tracker.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const MAX_RECORD = 65535 + 12;
 const MAX_BUFFER = 1024 * 1024;
-const READY_TIMEOUT_MS = 8000;
+const READY_TIMEOUT_MS = 60000;
 const LIST_TIMEOUT_MS = 10000;
 
 function loadItemIndex() {
@@ -94,6 +94,7 @@ export function createCaptureService({
   let stdoutBuffer = Buffer.alloc(0);
   let stderrBuffer = '';
   let status = 'stopped';
+  let backend = '';
   let adapter = null;
   let error = '';
   let errorDetail = '';
@@ -156,7 +157,7 @@ export function createCaptureService({
         clearTimeout(timer);
         try {
           const data = JSON.parse(out.trim());
-          finish({ ok: !!data.ok, adapters: Array.isArray(data.adapters) ? data.adapters : [], error: data.error || '', message: data.message || '' });
+          finish({ ok: !!data.ok, adapters: Array.isArray(data.adapters) ? data.adapters : [], error: data.error || '', message: data.message || '', backend: data.backend || '' });
         } catch {
           finish({ ok: false, adapters: [], error: 'helper_failed', message: 'Invalid helper output' });
         }
@@ -228,6 +229,7 @@ export function createCaptureService({
           status = 'running';
           startedAt = Date.now();
         }
+        if (msg.backend && typeof msg.backend === 'string') backend = msg.backend;
         if (readyWaiter) {
           const done = readyWaiter;
           readyWaiter = null;
@@ -243,6 +245,7 @@ export function createCaptureService({
     if (child) stop();
     error = '';
     errorDetail = '';
+    backend = '';
     stdoutBuffer = Buffer.alloc(0);
     stderrBuffer = '';
     stopRequested = false;
@@ -363,6 +366,14 @@ export function createCaptureService({
     return state();
   }
 
+  function assignPlayer(payload = {}) {
+    const name = typeof payload.name === 'string' ? payload.name.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 64) : '';
+    const rawId = payload.objectId === undefined || payload.objectId === null ? '' : String(payload.objectId).trim();
+    if (!name || !/^\d{1,20}$/.test(rawId) || /^0+$/.test(rawId)) return state();
+    tracker.assignPlayer({ objectId: rawId, name });
+    return state();
+  }
+
   function buffs(now = Date.now()) {
     return tracker.buffs(now);
   }
@@ -378,6 +389,7 @@ export function createCaptureService({
     };
     return {
       status,
+      backend,
       adapter,
       error,
       errorDetail,
@@ -392,7 +404,7 @@ export function createCaptureService({
   async function adapters() {
     const result = await listAdapters(true);
     const recommended = result.ok ? pickAdapter(result.adapters) : null;
-    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', recommended: recommended ? recommended.name : '' };
+    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', recommended: recommended ? recommended.name : '' };
   }
 
   function destroy() {
@@ -401,5 +413,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, state, buffs, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, state, buffs, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
 }

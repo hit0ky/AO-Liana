@@ -11,6 +11,7 @@ const duration = ms => {
 
 export const NPCAP_INSTALL_URL = 'https://npcap.com/';
 export const NPCAP_ERROR_CODES = ['npcap_missing', 'npcap_bad_arch'];
+export const FALLBACK_ERROR_CODES = ['capture_elevation_denied', 'capture_elevation_failed', 'capture_fallback_failed'];
 export const npcapInstallLink = () =>
   '<a class="npcap-link" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">Установить Npcap</a>';
 export function npcapBanner(code) {
@@ -37,9 +38,13 @@ const errorText = {
   list_timeout: 'Модуль захвата не ответил вовремя.',
   start_timeout: 'Захват не запустился вовремя.',
   capture_failed: 'Ошибка во время захвата трафика.',
+  capture_elevation_denied: 'Запуск резервного захвата отменён. Для него нужны права администратора: подтвердите запрос UAC или установите Npcap в режиме WinPcap API-compatible.',
+  capture_elevation_failed: 'Не удалось запустить резервный захват с правами администратора. Установите Npcap в режиме WinPcap API-compatible.',
+  capture_fallback_failed: 'Резервный захват недоступен: не удалось запустить встроенный WinDivert или raw-сокет. Установите Npcap в режиме WinPcap API-compatible.',
   unexpected: 'Непредвиденная ошибка модуля захвата.',
   server_unreachable: 'Сервер AO Liana не отвечает. Перезапустите приложение.'
 };
+const backendLabel = backend => ({ npcap: 'Npcap', windivert: 'WinDivert', raw_socket: 'Raw socket' }[backend] || '');
 
 const statusText = data => {
   if (!data) return 'Загрузка…';
@@ -65,20 +70,22 @@ function trafficLine(data, lang) {
 export function captureStatus(data, lang, h) {
   const status = data?.status || 'stopped';
   const cls = status === 'running' ? 'ok' : status === 'error' ? 'err' : status === 'starting' ? 'busy' : 'idle';
+  const backend = (status === 'running' || status === 'starting') ? backendLabel(data?.backend) : '';
+  const adapterText = (data?.adapter?.description ? escName(data.adapter.description) : 'Адаптер не выбран') + (backend ? ' · ' + backend : '');
   let html = '<div class="capture-status"><span class="capture-dot ' + cls + '"></span><div class="capture-status-main"><b>' +
-    statusText(data) + '</b><span>' + (data?.adapter?.description ? escName(data.adapter.description) : 'Адаптер не выбран') + '</span></div>';
+    statusText(data) + '</b><span>' + adapterText + '</span></div>';
   if (status === 'running' || status === 'starting') html += '<div class="capture-traffic">' + trafficLine(data, lang) + '</div>';
   html += '</div>';
   if (status === 'error' && data?.error) {
     const message = errorText[data.error] || errorText.unexpected;
     html += '<div class="notice capture-error">' + message + (data.errorDetail ? ' <span class="capture-error-detail">' + escName(data.errorDetail) + '</span>' : '') +
-      (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapInstallLink() : '') + '</div>';
+      (NPCAP_ERROR_CODES.includes(data.error) || FALLBACK_ERROR_CODES.includes(data.error) ? ' ' + npcapInstallLink() : '') + '</div>';
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
     html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой сетевой адаптер.</div>';
   }
   if (status === 'running' && (data?.traffic?.events || 0) > 0 && data?.identity && !data.identity.auto) {
-    html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
+    html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру, либо укажите имя из группы в строке игрока. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
   }
   return html;
 }
@@ -127,14 +134,14 @@ export function captureShell(view, data, lang, h, ui = {}) {
     '<div class="capture-start">' + startStop + '</div></div>' +
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapInstallLink() : '') + '</div>' : '') +
-    '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap: приложение не читает память игры, не изменяет клиент и не рисует поверх игры.</div>' +
+    '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap или встроенный резервный WinDivert: приложение не читает память игры, не изменяет клиент и не рисует поверх игры.</div>' +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }
 
 export function captureLive(view, data, lang, h, ui = {}) {
   if (!data) return '<div class="empty">Загрузка…</div>';
-  return view === 'loot' ? lootLive(data, lang, h) : dpsLive(data, lang, h);
+  return view === 'loot' ? lootLive(data, lang, h) : dpsLive(data, lang, h, ui);
 }
 
 export function topStats(stats, lang, I, t = value => value) {
@@ -224,6 +231,56 @@ function lootLive(data, lang, h) {
 const samePlayer = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 const isUnknownName = name => !name || /^#\d+$/.test(String(name));
 
+export const WEAPON_COLORS = {
+  sword: '#FAA307', spear: '#DAB10B', quarterstaff: '#9F5EC5', shapeshifter: '#1D9090',
+  nature: '#2DB53D', mace: '#D35F91', holy: '#AFAFAF', hammer: '#7373D9', frost: '#0797DF',
+  fire: '#C9561D', dagger: '#A2AD1F', cursed: '#61358D', crossbow: '#00576E', bow: '#004D39',
+  axe: '#C5242E', arcane: '#732653', knuckles: '#914210', unknown: '#5A6577'
+};
+
+const WEAPON_RULES = [
+  ['shapeshifter', /SHAPESHIFTER/],
+  ['fire', /FIRESTAFF|INFERNO|FIRE_RINGPAIR|BLAZING/],
+  ['frost', /FROSTSTAFF|GLACIAL|ICECRYSTAL|ICESTAFF|PERMAFROST/],
+  ['cursed', /CURSEDSTAFF|DEMONICSTAFF|SKULLORB|LIFECURSE/],
+  ['arcane', /ARCANESTAFF|ARCANE_RINGPAIR|ENIGMATIC/],
+  ['holy', /HOLYSTAFF|DIVINESTAFF|REDEMPTION|FALLENSTAFF/],
+  ['nature', /NATURESTAFF|WILDSTAFF|DRUIDSTAFF|BLIGHTSTAFF/],
+  ['quarterstaff', /QUARTERSTAFF|DOUBLEBLADEDSTAFF|IRONCLADEDSTAFF|COMBATSTAFF|ROCKSTAFF/],
+  ['crossbow', /CROSSBOW/],
+  ['bow', /BOW/],
+  ['dagger', /DAGGER|CLAWPAIR|RAPIER/],
+  ['spear', /SPEAR|GLAIVE|TRIDENT|HARPOON/],
+  ['knuckles', /KNUCKLES|GAUNTLETS/],
+  ['hammer', /HAMMER|RAM_KEEPER/],
+  ['mace', /MACE|FLAIL/],
+  ['axe', /_AXE|AXE_|DUALAXE|HALBERD|SCYTHE|SICKLE|CLEAVER/],
+  ['sword', /SWORD|CLAYMORE|SCIMITAR|KINGMAKER|GALATINE/]
+];
+
+export function weaponType(itemId) {
+  const id = String(itemId || '').toUpperCase();
+  if (!id) return 'unknown';
+  const rule = WEAPON_RULES.find(([, pattern]) => pattern.test(id));
+  return rule ? rule[0] : 'unknown';
+}
+
+const DPS_TABS = ['meter', 'top', 'self'];
+const DPS_SORTS = ['damage', 'dps', 'healing', 'hps'];
+const DPS_SCOPES = ['all', 'party', 'others'];
+const dpsMetric = (row, key) => Number(row?.[key] || 0);
+const dpsDigits = key => key === 'dps' || key === 'hps' ? 1 : 0;
+
+function dpsShares(rows, enc, key) {
+  const healing = key === 'healing' || key === 'hps';
+  const total = healing
+    ? (enc?.totalHealing || rows.reduce((sum, row) => sum + (row.healing || 0), 0))
+    : (enc?.totalDamage || rows.reduce((sum, row) => sum + (row.damage || 0), 0));
+  return row => total > 0
+    ? Math.max(0, Math.min(1, (healing ? (row.healing || 0) : (row.damage || 0)) / total))
+    : 0;
+}
+
 function dpsUnknownName(row) {
   return '<span class="dps-unknown">Ник неизвестен<small>' + escName(row.name || ('#' + row.id)) + '</small></span>';
 }
@@ -234,41 +291,171 @@ function dpsAvatar(row, unknown) {
   return '<span class="' + cls + '">' + escName(letter || '?') + '</span>';
 }
 
-const DPS_TONES = 8;
+function dpsSlot(row, unknown, h) {
+  if (!row.weaponId) return dpsAvatar(row, unknown);
+  const type = weaponType(row.weaponId);
+  return '<span class="dps-slot weapon" data-weapon="' + type + '">' + h.itemImage(row.weaponId) + '</span>';
+}
 
-function dpsRow(row, index, maxShare, lang) {
+function dpsRow(row, index, opts, lang, h, partyChoices) {
   const unknown = isUnknownName(row.name);
+  const type = weaponType(row.weaponId);
+  const color = WEAPON_COLORS[type] || WEAPON_COLORS.unknown;
+  const value = dpsMetric(row, opts.sortKey);
+  const width = opts.maxValue > 0 ? Math.max(0, Math.min(1, value / opts.maxValue)) * 100 : 0;
+  const share = opts.shareOf(row);
+  const healWidth = opts.maxHeal > 0 ? Math.max(0, Math.min(1, (row.healing || 0) / opts.maxHeal)) * 100 : 0;
   const badges = (row.isLocal ? '<span class="pill capture-you">Вы</span>' : '') +
     (row.isParty ? '<span class="pill capture-party">Группа</span>' : '');
   const bind = row.isLocal ? '' :
     '<button class="btn small capture-bind" data-action="capture-bind-' + escName(row.id) + '">Это я</button>';
-  const share = Math.max(0, Math.min(1, row.share || 0));
-  const bar = maxShare > 0 ? Math.max(0, Math.min(1, share / maxShare)) : 0;
+  const weapon = row.weaponId
+    ? '<span class="dps-weapon"><span class="dps-weapon-name">' + escName(itemName(row.weaponId, h)) + '</span></span>'
+    : '';
+  const assign = unknown && partyChoices && partyChoices.length
+    ? '<select class="capture-assign" data-capture-assign="' + escName(row.id) + '" title="Выбрать имя из группы" aria-label="Выбрать имя из группы">' +
+      '<option value="">Выбрать имя из группы</option>' +
+      partyChoices.map(name => '<option value="' + escName(name) + '">' + escName(name) + '</option>').join('') +
+      '</select>'
+    : '';
+  const meta = weapon || assign || (row.healing || 0) > 0;
   const guild = row.guild ? '<small class="dps-guild">' + escName(row.guild) + '</small>' : '';
-  const cls = 'dps-row dps-tone-' + (index % DPS_TONES) +
-    (row.isLocal ? ' capture-local-row local' : row.isParty ? ' party' : '') + (unknown ? ' unknown' : '');
-  const heal = (row.healing || 0) > 0
+  let secondary = 'DPS ' + numFmt(row.dps, lang, 1);
+  if (opts.sortKey === 'dps') secondary = 'Урон ' + numFmt(row.damage, lang);
+  else if (opts.sortKey === 'healing') secondary = 'HPS ' + numFmt(row.hps, lang, 1);
+  else if (opts.sortKey === 'hps') secondary = 'Исцеление ' + numFmt(row.healing, lang);
+  const healText = (row.healing || 0) > 0
     ? '<div class="dps-row-heal"><span>Исцеление</span><b>' + numFmt(row.healing, lang) + '</b>' +
       '<span class="dps-meta">HPS ' + numFmt(row.hps, lang, 1) + '</span></div>'
     : '';
-  return '<div class="' + cls + '">' + dpsAvatar(row, unknown) +
+  return '<div class="dps-row dps-type-' + type + (row.isLocal ? ' capture-local-row local' : row.isParty ? ' party' : '') +
+    (unknown ? ' unknown' : '') + '" data-weapon="' + type + '" style="--bar:' + color + '">' +
+    '<div class="dps-bar" style="width:' + width.toFixed(1) + '%" aria-hidden="true">' +
+    ((row.healing || 0) > 0 ? '<span class="dps-heal-line" style="width:' + healWidth.toFixed(1) + '%"></span>' : '') + '</div>' +
+    '<div class="dps-row-content"><span class="dps-rank">' + (index + 1) + '</span>' + dpsSlot(row, unknown, h) +
     '<div class="dps-row-body"><div class="dps-row-head">' +
     '<div class="dps-row-name"><span class="capture-player">' +
     (unknown ? dpsUnknownName(row) : '<span class="dps-name">' + escName(row.name) + '</span>') + badges + bind + '</span>' + guild + '</div>' +
-    '<div class="dps-row-nums"><b>' + numFmt(row.damage, lang) + '</b>' +
-    '<span class="dps-meta">DPS ' + numFmt(row.dps, lang, 1) + '</span>' +
-    '<span class="dps-meta">' + (share * 100).toFixed(1) + '%</span></div></div>' +
-    '<div class="dps-bar"><span style="width:' + (bar * 100).toFixed(1) + '%"></span></div>' + heal +
-    '</div></div>';
+    '<div class="dps-row-nums"><b class="dps-pct">' + (share * 100).toFixed(1) + '%</b>' +
+    '<b class="dps-value">' + numFmt(value, lang, dpsDigits(opts.sortKey)) + '</b>' +
+    '<span class="dps-meta">' + secondary + '</span></div></div>' +
+    (meta ? '<div class="dps-row-meta">' + weapon + healText + assign + '</div>' : '') +
+    '</div></div></div>';
 }
 
-function dpsGroup(label, rows, maxShare, lang) {
-  if (!rows.length) return '';
-  return '<div class="dps-group"><div class="dps-group-head"><span>' + label + '</span><b>' + rows.length + '</b></div>' +
-    '<div class="dps-list">' + rows.map((row, index) => dpsRow(row, index, maxShare, lang)).join('') + '</div></div>';
+function dpsTabs(active, h) {
+  const tabs = [['meter', 'swords', 'Метр'], ['top', 'star', 'Топ'], ['self', 'user', 'Мои статы']];
+  return '<div class="dps-tabs" role="tablist">' + tabs.map(([id, icon, label]) =>
+    '<button type="button" role="tab" class="dps-tab' + (active === id ? ' active' : '') + '" data-action="capture-dps-tab-' + id +
+    '" aria-selected="' + (active === id ? 'true' : 'false') + '">' + h.I(icon) + '<span>' + label + '</span></button>').join('') + '</div>';
 }
 
-function dpsLive(data, lang, h) {
+function dpsSelect(attr, label, options, current) {
+  return '<label class="dps-control"><span>' + label + '</span><select ' + attr + ' aria-label="' + label + '">' +
+    options.map(([value, text]) => '<option value="' + value + '"' + (value === current ? ' selected' : '') + '>' + text + '</option>').join('') +
+    '</select></label>';
+}
+
+function dpsMeter(rows, enc, lang, h, partyChoices, ui) {
+  const sortKey = DPS_SORTS.includes(ui?.dpsSort) ? ui.dpsSort : 'damage';
+  const scope = DPS_SCOPES.includes(ui?.dpsScope) ? ui.dpsScope : 'all';
+  const visibleRows = rows.filter(row => scope === 'party' ? (row.isLocal || row.isParty) : scope === 'others' ? !row.isLocal && !row.isParty : true);
+  let html = '<div class="dps-toolbar">' +
+    dpsSelect('data-capture-dps-sort', 'Показ', [['damage', 'По урону'], ['dps', 'По DPS'], ['healing', 'По исцелению'], ['hps', 'По HPS']], sortKey) +
+    dpsSelect('data-capture-dps-scope', 'Игроки', [['all', 'Все игроки'], ['party', 'Группа'], ['others', 'Другие игроки']], scope) +
+    '</div>' +
+    '<div class="capture-fight-meta"><span>Длительность: <b>' + duration(enc.elapsedMs) + '</b></span>' +
+    '<span>Получено урона: <b>' + numFmt(enc.taken || 0, lang) + '</b></span>' +
+    '<span>Игроков в бою: <b>' + rows.length + '</b></span></div>';
+  if (!visibleRows.length) return html + '<div class="empty">В выбранном составе пока нет игроков.</div>';
+  const sorted = visibleRows.slice().sort((a, b) => dpsMetric(b, sortKey) - dpsMetric(a, sortKey) || (b.damage || 0) - (a.damage || 0));
+  const maxValue = sorted.reduce((max, row) => Math.max(max, dpsMetric(row, sortKey)), 0);
+  const maxHeal = sorted.reduce((max, row) => Math.max(max, row.healing || 0), 0);
+  const shareOf = dpsShares(sorted, enc, sortKey);
+  html += '<div class="dps-list">' +
+    sorted.map((row, index) => dpsRow(row, index, { sortKey, maxValue, maxHeal, shareOf }, lang, h, partyChoices)).join('') +
+    '</div>';
+  return html;
+}
+
+function dpsTopName(row) {
+  return isUnknownName(row.name) ? '<span class="dps-top-unknown">#' + escName(row.id) + '</span>' : escName(row.name);
+}
+
+function dpsHighlight(title, icon, key, rows, lang, h) {
+  const top = rows.filter(row => dpsMetric(row, key) > 0).sort((a, b) => dpsMetric(b, key) - dpsMetric(a, key))[0];
+  return '<div class="dps-highlight dps-highlight-' + key + '"><span class="dps-highlight-icon">' + h.I(icon) + '</span>' +
+    '<div class="dps-highlight-body"><span class="dps-highlight-label">' + title + '</span>' +
+    '<b>' + (top ? numFmt(dpsMetric(top, key), lang, dpsDigits(key)) : '—') + '</b>' +
+    '<span class="dps-highlight-who">' + (top ? dpsTopName(top) : 'Нет данных') + '</span></div></div>';
+}
+
+function dpsTopList(title, key, rows, lang, emptyText) {
+  const sorted = rows.filter(row => dpsMetric(row, key) > 0)
+    .sort((a, b) => dpsMetric(b, key) - dpsMetric(a, key)).slice(0, 5);
+  let html = '<div class="dps-top-card"><div class="dps-top-card-head"><span>' + title + '</span></div>';
+  if (!sorted.length) return html + '<div class="empty small">' + (emptyText || 'Нет данных') + '</div></div>';
+  const max = dpsMetric(sorted[0], key) || 1;
+  html += '<div class="dps-top-rows">' + sorted.map((row, index) => {
+    const type = weaponType(row.weaponId);
+    const color = WEAPON_COLORS[type] || WEAPON_COLORS.unknown;
+    const width = Math.max(0, Math.min(1, dpsMetric(row, key) / max)) * 100;
+    return '<div class="dps-top-row" data-weapon="' + type + '" style="--bar:' + color + '">' +
+      '<div class="dps-top-fill" style="width:' + width.toFixed(1) + '%"></div>' +
+      '<span class="dps-top-rank">' + (index + 1) + '</span>' +
+      '<span class="dps-top-name">' + dpsTopName(row) + '</span>' +
+      '<b>' + numFmt(dpsMetric(row, key), lang, dpsDigits(key)) + '</b></div>';
+  }).join('') + '</div></div>';
+  return html;
+}
+
+function dpsTop(rows, lang, h) {
+  return '<div class="dps-top-highlights">' +
+    dpsHighlight('Лучший урон', 'swords', 'damage', rows, lang, h) +
+    dpsHighlight('Лучший DPS', 'target', 'dps', rows, lang, h) +
+    dpsHighlight('Лучший хилер', 'heart', 'healing', rows, lang, h) +
+    dpsHighlight('Лучший HPS', 'spark', 'hps', rows, lang, h) +
+    '</div><div class="dps-top-grid">' +
+    dpsTopList('Топ по урону', 'damage', rows, lang) +
+    dpsTopList('Топ по DPS', 'dps', rows, lang) +
+    dpsTopList('Топ по исцелению', 'healing', rows, lang, 'Исцеления в этом бою пока нет.') +
+    dpsTopList('Топ по HPS', 'hps', rows, lang, 'Исцеления в этом бою пока нет.') +
+    '</div>';
+}
+
+function dpsSelf(rows, enc, lang, h) {
+  const local = rows.find(row => row.isLocal);
+  if (!local) return '<div class="empty">Ваш персонаж пока не определён. Нажмите «Это я» в строке игрока в метре или укажите ник в настройках захвата.</div>';
+  const type = weaponType(local.weaponId);
+  const color = WEAPON_COLORS[type] || WEAPON_COLORS.unknown;
+  const rank = rows.slice().sort((a, b) => (b.damage || 0) - (a.damage || 0)).findIndex(row => row.id === local.id) + 1;
+  const totalDamage = enc?.totalDamage || rows.reduce((sum, row) => sum + (row.damage || 0), 0);
+  const share = totalDamage > 0 ? (local.damage || 0) / totalDamage : 0;
+  const unknown = isUnknownName(local.name);
+  const badges = '<span class="pill capture-you">Вы</span>' + (local.isParty ? '<span class="pill capture-party">Группа</span>' : '');
+  const guild = local.guild ? '<small class="dps-guild">' + escName(local.guild) + '</small>' : '';
+  const weapon = local.weaponId
+    ? '<span class="dps-weapon"><span class="dps-weapon-name">' + escName(itemName(local.weaponId, h)) + '</span></span>'
+    : '';
+  const boxes = [
+    ['Ваш урон', numFmt(local.damage, lang)],
+    ['Ваш DPS', numFmt(local.dps, lang, 1)],
+    ['Доля урона', (share * 100).toFixed(1) + '%'],
+    ['Ваше исцеление', numFmt(local.healing, lang)],
+    ['Ваш HPS', numFmt(local.hps, lang, 1)],
+    ['Получено урона', numFmt(enc?.taken || 0, lang)],
+    ['Место в бою', '#' + rank + ' / ' + rows.length]
+  ];
+  return '<div class="dps-self-card" data-weapon="' + type + '" style="--bar:' + color + '">' +
+    '<div class="dps-self-head">' + dpsSlot(local, unknown, h) +
+    '<div class="dps-self-who"><div class="dps-row-name">' +
+    (unknown ? dpsUnknownName(local) : '<span class="dps-name">' + escName(local.name) + '</span>') + badges + '</div>' + guild + weapon + '</div>' +
+    '<div class="dps-self-main"><b>' + numFmt(local.damage, lang) + '</b><span>Ваш урон</span></div></div>' +
+    '<div class="dps-self-grid">' + boxes.map(([label, value]) =>
+      '<div class="dps-self-stat"><b>' + value + '</b><span>' + label + '</span></div>').join('') + '</div></div>';
+}
+
+function dpsLive(data, lang, h, ui = {}) {
   const { I } = h;
   const dps = data.dps || { encounter: null };
   const enc = dps.encounter;
@@ -296,25 +483,27 @@ function dpsLive(data, lang, h) {
   if (!rows.length) {
     html += '<div class="empty">Боевых событий пока нет. Запустите захват и начните бой в Albion Online.</div>';
   } else {
-    const teamRows = rows.filter(row => row.isLocal || row.isParty);
-    const otherRows = rows.filter(row => !row.isLocal && !row.isParty);
-    const maxShare = rows.reduce((max, row) => Math.max(max, row.share || 0), 0);
+    const tab = DPS_TABS.includes(ui?.dpsTab) ? ui.dpsTab : 'meter';
+    const boundNames = new Set();
+    if (identityName) boundNames.add(String(identityName).toLowerCase());
+    for (const row of rows) {
+      if (!isUnknownName(row.name)) boundNames.add(String(row.name).toLowerCase());
+    }
+    const partyChoices = [...new Set(party)].filter(name =>
+      name && !isUnknownName(name) && !boundNames.has(String(name).toLowerCase()));
     const notes = [];
     if (rows.some(row => isUnknownName(row.name))) {
-      notes.push('Ник неизвестен у части игроков: он появится, когда персонаж снова попадёт в зону видимости (смена локации или перезаход в игру с запущенным захватом).');
+      notes.push('Ник неизвестен у части игроков: выберите имя из группы в строке игрока или дождитесь, когда персонаж снова попадёт в зону видимости (смена локации или перезаход в игру с запущенным захватом).');
     }
     if (!rows.some(row => row.isLocal)) {
       notes.push('Нажмите «Это я» в строке своего персонажа, чтобы отметить себя и учитывать полученный урон.');
     }
     notes.push('Метр суммирует весь бой до нажатия «Сбросить бой» или смены локации.');
-    html += '<div class="capture-fight-meta"><span>Длительность: <b>' + duration(enc.elapsedMs) + '</b></span>' +
-      '<span>Получено урона: <b>' + numFmt(enc.taken || 0, lang) + '</b></span>' +
-      '<span>Игроков в бою: <b>' + rows.length + '</b></span></div>' +
-      '<div class="dps-groups">' +
-      dpsGroup('Вы и группа', teamRows, maxShare, lang) +
-      dpsGroup('Другие игроки', otherRows, maxShare, lang) +
-      '</div>' +
-      '<div class="muted capture-note capture-fight-note">' + notes.map(note => '<div>' + note + '</div>').join('') + '</div>';
+    html += dpsTabs(tab, h);
+    if (tab === 'top') html += dpsTop(rows, lang, h);
+    else if (tab === 'self') html += dpsSelf(rows, enc, lang, h);
+    else html += dpsMeter(rows, enc, lang, h, partyChoices, ui);
+    html += '<div class="muted capture-note capture-fight-note">' + notes.map(note => '<div>' + note + '</div>').join('') + '</div>';
   }
   html += '</section>';
   return html;

@@ -943,6 +943,182 @@ internal static class Program
     }
 }
 
+internal enum CloseWindowChoice { Cancel, Tray, Exit }
+
+internal sealed class CloseChoiceDialog : Form
+{
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private readonly Font bodyFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+    private readonly Font titleFont = new Font("Segoe UI", 13.5f, FontStyle.Bold);
+    private readonly Font buttonFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+    private readonly Font primaryFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+
+    public CloseWindowChoice Choice { get; private set; }
+
+    public CloseChoiceDialog()
+    {
+        Choice = CloseWindowChoice.Cancel;
+        Text = "AO Liana";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
+        ShowIcon = false;
+        StartPosition = FormStartPosition.CenterParent;
+        TopMost = true;
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = Color.FromArgb(15, 21, 31);
+        ForeColor = Color.FromArgb(232, 238, 246);
+
+        Font = bodyFont;
+
+        float scale = 1f;
+        try
+        {
+            using (var graphics = Graphics.FromHwnd(IntPtr.Zero)) scale = graphics.DpiX / 96f;
+        }
+        catch { }
+        if (scale <= 0f || float.IsNaN(scale) || float.IsInfinity(scale)) scale = 1f;
+
+        const string titleText = "Закрыть окно AO Liana?";
+        const string bodyText = "Выберите, закрыть программу полностью или скрыть окно в трей.\r\nВ трее AO Liana продолжит работать: захват, лут-логер и оверлей останутся активными.";
+        const string cancelText = "Отмена";
+        const string exitText = "Закрыть полностью";
+        const string trayText = "Оставить в трее";
+
+        int accentHeight = Scaled(3f, scale);
+        int marginX = Scaled(26f, scale);
+        int marginTop = Scaled(24f, scale);
+        int marginBottom = Scaled(24f, scale);
+        int gap = Scaled(10f, scale);
+        int padX = Scaled(12f, scale);
+
+        var cancel = CreateButton(cancelText, buttonFont, Color.FromArgb(22, 30, 42), Color.FromArgb(42, 54, 71), Color.FromArgb(203, 213, 225), Color.FromArgb(30, 41, 59));
+        var exit = CreateButton(exitText, buttonFont, Color.FromArgb(36, 26, 32), Color.FromArgb(91, 42, 51), Color.FromArgb(252, 165, 165), Color.FromArgb(49, 33, 42));
+        var tray = CreateButton(trayText, primaryFont, Color.FromArgb(15, 118, 110), Color.FromArgb(20, 184, 166), Color.White, Color.FromArgb(20, 184, 166));
+
+        SizeButton(cancel, cancelText, buttonFont, padX, Scaled(38f, scale), scale);
+        SizeButton(exit, exitText, buttonFont, padX, Scaled(38f, scale), scale);
+        SizeButton(tray, trayText, primaryFont, padX, Scaled(38f, scale), scale);
+        int buttonHeight = Math.Max(cancel.Height, Math.Max(exit.Height, tray.Height));
+        cancel.Height = buttonHeight;
+        exit.Height = buttonHeight;
+        tray.Height = buttonHeight;
+
+        int totalButtons = cancel.Width + gap + exit.Width + gap + tray.Width;
+        int clientWidth = Math.Max(Scaled(500f, scale), totalButtons + marginX * 2);
+        int contentWidth = clientWidth - marginX * 2;
+
+        int titleHeight = TextRenderer.MeasureText(titleText, titleFont, new Size(contentWidth, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Scaled(4f, scale);
+        int bodyHeight = TextRenderer.MeasureText(bodyText, bodyFont, new Size(contentWidth, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Scaled(6f, scale);
+        int titleY = marginTop + accentHeight;
+        int bodyY = titleY + titleHeight + Scaled(10f, scale);
+        int buttonsY = bodyY + bodyHeight + Scaled(20f, scale);
+        int clientHeight = buttonsY + buttonHeight + marginBottom;
+        ClientSize = new Size(clientWidth, clientHeight);
+
+        var accent = new Panel
+        {
+            Location = new Point(0, 0),
+            Size = new Size(clientWidth, accentHeight),
+            BackColor = Color.FromArgb(45, 212, 191)
+        };
+        var title = new Label
+        {
+            AutoSize = false,
+            Location = new Point(marginX, titleY),
+            Size = new Size(contentWidth, titleHeight),
+            Text = titleText,
+            Font = titleFont,
+            ForeColor = Color.FromArgb(240, 245, 250),
+            BackColor = BackColor
+        };
+        var body = new Label
+        {
+            AutoSize = false,
+            Location = new Point(marginX, bodyY),
+            Size = new Size(contentWidth, bodyHeight),
+            Text = bodyText,
+            Font = bodyFont,
+            ForeColor = Color.FromArgb(148, 163, 184),
+            BackColor = BackColor
+        };
+
+        int right = clientWidth - marginX;
+        tray.Location = new Point(right - tray.Width, buttonsY);
+        exit.Location = new Point(tray.Left - gap - exit.Width, buttonsY);
+        cancel.Location = new Point(exit.Left - gap - cancel.Width, buttonsY);
+
+        cancel.Click += delegate { Choice = CloseWindowChoice.Cancel; DialogResult = DialogResult.Cancel; };
+        exit.Click += delegate { Choice = CloseWindowChoice.Exit; DialogResult = DialogResult.OK; };
+        tray.Click += delegate { Choice = CloseWindowChoice.Tray; DialogResult = DialogResult.Yes; };
+
+        Controls.Add(accent);
+        Controls.Add(title);
+        Controls.Add(body);
+        Controls.Add(cancel);
+        Controls.Add(exit);
+        Controls.Add(tray);
+        AcceptButton = tray;
+        CancelButton = cancel;
+    }
+
+    private static int Scaled(float value, float scale)
+    {
+        return (int)Math.Round(value * scale);
+    }
+
+    private static void SizeButton(Button button, string text, Font font, int padX, int minHeight, float scale)
+    {
+        Size textSize = TextRenderer.MeasureText(text, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        button.Size = new Size(textSize.Width + padX * 2 + Scaled(8f, scale), Math.Max(minHeight, textSize.Height + Scaled(14f, scale)));
+    }
+
+    private static Button CreateButton(string text, Font font, Color back, Color border, Color fore, Color hover)
+    {
+        var button = new Button
+        {
+            Text = text,
+            AutoSize = false,
+            Font = font,
+            FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
+            BackColor = back,
+            ForeColor = fore,
+            Cursor = Cursors.Hand
+        };
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = border;
+        button.FlatAppearance.MouseOverBackColor = hover;
+        button.FlatAppearance.MouseDownBackColor = hover;
+        return button;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        try
+        {
+            int enabled = 1;
+            if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
+                DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
+        }
+        catch { }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (!disposing) return;
+        try { bodyFont.Dispose(); } catch { }
+        try { titleFont.Dispose(); } catch { }
+        try { buttonFont.Dispose(); } catch { }
+        try { primaryFont.Dispose(); } catch { }
+    }
+}
+
 internal sealed class AtlasWindow : Form
 {
     private readonly WebView2 web;
@@ -985,6 +1161,7 @@ internal sealed class AtlasWindow : Form
     private bool albionHandled;
     private bool autostartEnabled;
     private bool exiting;
+    private bool closeChoiceOpen;
     private bool trayHintShown;
     private NotifyIcon trayIcon;
     private ContextMenuStrip trayMenu;
@@ -1039,10 +1216,36 @@ internal sealed class AtlasWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (e.CloseReason == CloseReason.UserClosing && autostartEnabled && !exiting)
+        if (e.CloseReason == CloseReason.UserClosing && !exiting)
         {
             e.Cancel = true;
-            HideToTray();
+            if (closeChoiceOpen) return;
+            closeChoiceOpen = true;
+            try
+            {
+                using (var dialog = new CloseChoiceDialog())
+                {
+                    dialog.ShowDialog(this);
+                    if (dialog.Choice == CloseWindowChoice.Tray)
+                    {
+                        HideToTray();
+                    }
+                    else if (dialog.Choice == CloseWindowChoice.Exit)
+                    {
+                        exiting = true;
+                        BeginInvoke(new Action(delegate { Close(); }));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                PortalLog.Write("close choice dialog failed: " + ex);
+                HideToTray();
+            }
+            finally
+            {
+                closeChoiceOpen = false;
+            }
             return;
         }
         closing = true;
@@ -1109,6 +1312,7 @@ internal sealed class AtlasWindow : Form
         startHidden = false;
         allowVisible = true;
         EnsureTrayReady();
+        if (trayIcon != null) { try { trayIcon.Text = "AO Liana"; } catch { } }
         if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         try { Activate(); BringToFront(); } catch { }
@@ -1119,10 +1323,11 @@ internal sealed class AtlasWindow : Form
     {
         if (closing || IsDisposed) return;
         Hide();
+        if (trayIcon != null) { try { trayIcon.Text = "AO Liana — работает в трее"; } catch { } }
         if (!trayHintShown)
         {
             trayHintShown = true;
-            ShowTrayBalloon("AO Liana", "AO Liana свёрнута в трей. Значок остаётся рядом с часами.", ToolTipIcon.Info);
+            ShowTrayBalloon("AO Liana", "Окно скрыто в трей. Захват, лут-логер и оверлей продолжают работать.", ToolTipIcon.Info);
         }
     }
 

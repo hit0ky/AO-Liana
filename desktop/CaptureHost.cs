@@ -1,16 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-// Passive Npcap capture helper for AO Liana.
+// Passive capture helper for AO Liana.
+// Backends: Npcap (preferred), WinDivert (bundled fallback), raw sockets (last resort).
 // Modes:
 //   CaptureHost.exe --list
-//     stdout: {"ok":true,"adapters":[{index,name,description,flags,ipv4[],up,running,wireless}],"error":""}
+//     stdout: {"ok":true,"adapters":[{index,name,description,flags,ipv4[],up,running,wireless}],"error":"","backend":"npcap|windivert"}
 //   CaptureHost.exe --capture <adapter name or index> [--filter "<bpf>"]
-//     stderr: JSON status lines {"event":"ready",...} / {"event":"error","code":"...","message":"..."}
+//     stderr: JSON status lines {"event":"ready",...,"backend":"..."} / {"event":"error","code":"...","message":"..."}
 //     stdout: binary records per UDP datagram:
 //       [uint32 BE recordLength][int64 BE timestampMs UTC][uint16 BE srcPort][uint16 BE dstPort][udp payload]
 //       where recordLength = 12 + payload length.
@@ -46,6 +54,19 @@ class CaptureHost
         public IntPtr dstaddr;
     }
 
+    class ManagedAdapter
+    {
+        public int Index;
+        public string Name;
+        public string Description;
+        public bool Up;
+        public bool Running;
+        public bool Loopback;
+        public bool Wireless;
+        public List<string> Ipv4 = new List<string>();
+        public string PrimaryIPv4;
+    }
+
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern int pcap_findalldevs(out IntPtr alldevs, StringBuilder errbuf);
 
@@ -73,7 +94,40 @@ class CaptureHost
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern void pcap_freealldevs(IntPtr alldevs);
 
-    static readonly byte[] Utf8Bom = new byte[0];
+    [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi, SetLastError = true)]
+    static extern IntPtr WinDivertOpen(string filter, int layer, short priority, ulong flags);
+
+    [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool WinDivertRecv(IntPtr handle, byte[] pPacket, uint packetLen, out uint pRecvLen, byte[] pAddr);
+
+    [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool WinDivertShutdown(IntPtr handle, int how);
+
+    [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool WinDivertClose(IntPtr handle);
+
+    const int WINDIVERT_LAYER_NETWORK = 0;
+    const ulong WINDIVERT_FLAG_SNIFF = 0x0001;
+    const ulong WINDIVERT_FLAG_RECV_ONLY = 0x0004;
+    const int WINDIVERT_SHUTDOWN_BOTH = 0x3;
+    const int SIO_RCVALL = unchecked((int)0x98000001);
+    const int ERROR_ACCESS_DENIED = 5;
+    const int ERROR_INSUFFICIENT_BUFFER = 122;
+    const int ERROR_NO_DATA = 232;
+    const int ERROR_OPERATION_ABORTED = 995;
+    static readonly int[] AlbionPorts = new int[] { 4535, 5055, 5056, 5057, 5058 };
+
+    static Stream stdoutStream;
+    static Stream stderrStream;
+    static readonly object stdoutLock = new object();
+    static readonly object stderrLock = new object();
+    static readonly object activeLock = new object();
+    static IntPtr activeDivertHandle = IntPtr.Zero;
+    static Socket activeRawSocket = null;
+    static volatile bool stopRequested = false;
 
     static string JsonEscape(string value)
     {
@@ -98,28 +152,52 @@ class CaptureHost
         return sb.ToString();
     }
 
-    static void WriteStdoutJson(string json)
+    static Stream OutStream()
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
-        using (Stream stdout = Console.OpenStandardOutput())
+        if (stdoutStream == null) stdoutStream = Console.OpenStandardOutput();
+        return stdoutStream;
+    }
+
+    static Stream ErrStream()
+    {
+        if (stderrStream == null) stderrStream = Console.OpenStandardError();
+        return stderrStream;
+    }
+
+    static void WriteAll(Stream stream, byte[] bytes, int count)
+    {
+        lock (stdoutLock)
         {
-            stdout.Write(bytes, 0, bytes.Length);
-            stdout.Flush();
+            Stream s = stream == null ? OutStream() : stream;
+            s.Write(bytes, 0, count);
+            s.Flush();
         }
     }
 
-    static void StatusLine(string json)
+    static void WriteStdoutJson(string json, Stream stream = null)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
+        WriteAll(stream ?? OutStream(), bytes, bytes.Length);
+    }
+
+    static void StatusLine(string json, Stream stream = null)
     {
         try
         {
             byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
-            using (Stream err = Console.OpenStandardError())
+            lock (stderrLock)
             {
-                err.Write(bytes, 0, bytes.Length);
-                err.Flush();
+                Stream s = stream ?? ErrStream();
+                s.Write(bytes, 0, bytes.Length);
+                s.Flush();
             }
         }
         catch { }
+    }
+
+    static void ErrorLine(string code, string message, Stream stream = null)
+    {
+        StatusLine("{\"event\":\"error\",\"code\":\"" + JsonEscape(code) + "\",\"message\":\"" + JsonEscape(message) + "\"}", stream);
     }
 
     static string PtrToString(IntPtr ptr)
@@ -175,14 +253,89 @@ class CaptureHost
         return sb.ToString();
     }
 
-    static int ListAdapters()
+    static List<ManagedAdapter> GetManagedAdapters()
+    {
+        List<ManagedAdapter> list = new List<ManagedAdapter>();
+        try
+        {
+            NetworkInterface[] nics = NetworkInterface.GetAllNetworkInterfaces();
+            int index = 0;
+            foreach (NetworkInterface nic in nics)
+            {
+                ManagedAdapter a = new ManagedAdapter();
+                a.Index = index++;
+                a.Name = nic.Id;
+                a.Description = string.IsNullOrEmpty(nic.Description) ? nic.Name : nic.Description;
+                a.Up = nic.OperationalStatus == OperationalStatus.Up;
+                a.Running = a.Up;
+                a.Loopback = nic.NetworkInterfaceType == NetworkInterfaceType.Loopback || nic.Id.ToLowerInvariant().Contains("loopback");
+                a.Wireless = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+                try
+                {
+                    foreach (UnicastIPAddressInformation ua in nic.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        string ip = ua.Address.ToString();
+                        a.Ipv4.Add(ip);
+                        if (a.PrimaryIPv4 == null && !ip.StartsWith("169.254.")) a.PrimaryIPv4 = ip;
+                    }
+                    if (a.PrimaryIPv4 == null && a.Ipv4.Count > 0) a.PrimaryIPv4 = a.Ipv4[0];
+                }
+                catch { }
+                list.Add(a);
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    static string BuildManagedAdapterJson(ManagedAdapter a)
+    {
+        int flags = (a.Loopback ? 1 : 0) | (a.Up ? 2 : 0) | (a.Running ? 4 : 0) | (a.Wireless ? 8 : 0);
+        StringBuilder ipv4 = new StringBuilder();
+        foreach (string ip in a.Ipv4)
+        {
+            if (ipv4.Length > 0) ipv4.Append(",");
+            ipv4.Append("\"").Append(JsonEscape(ip)).Append("\"");
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.Append("{");
+        sb.Append("\"index\":").Append(a.Index).Append(",");
+        sb.Append("\"name\":\"").Append(JsonEscape(a.Name)).Append("\",");
+        sb.Append("\"description\":\"").Append(JsonEscape(a.Description)).Append("\",");
+        sb.Append("\"flags\":").Append(flags).Append(",");
+        sb.Append("\"ipv4\":[").Append(ipv4.ToString()).Append("],");
+        sb.Append("\"loopback\":").Append(a.Loopback ? "true" : "false").Append(",");
+        sb.Append("\"up\":").Append(a.Up ? "true" : "false").Append(",");
+        sb.Append("\"running\":").Append(a.Running ? "true" : "false").Append(",");
+        sb.Append("\"wireless\":").Append(a.Wireless ? "true" : "false");
+        sb.Append("}");
+        return sb.ToString();
+    }
+
+    static bool NpcapAvailable()
+    {
+        if (Environment.GetEnvironmentVariable("AO_LIANA_CAPTURE_DISABLE_NPCAP") == "1") return false;
+        try
+        {
+            IntPtr alldevs;
+            StringBuilder errbuf = new StringBuilder(256);
+            if (pcap_findalldevs(out alldevs, errbuf) != 0) return false;
+            pcap_freealldevs(alldevs);
+            return true;
+        }
+        catch (DllNotFoundException) { return false; }
+        catch (BadImageFormatException) { return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static int ListNpcapAdapters()
     {
         IntPtr alldevs;
         StringBuilder errbuf = new StringBuilder(256);
         if (pcap_findalldevs(out alldevs, errbuf) != 0)
         {
-            WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"findalldevs_failed\",\"message\":\"" + JsonEscape(errbuf.ToString()) + "\"}");
-            return 3;
+            return ListManagedAdapters();
         }
         List<string> items = new List<string>();
         int index = 0;
@@ -198,11 +351,24 @@ class CaptureHost
         {
             pcap_freealldevs(alldevs);
         }
-        WriteStdoutJson("{\"ok\":true,\"adapters\":[" + string.Join(",", items.ToArray()) + "],\"error\":\"\"}");
+        WriteStdoutJson("{\"ok\":true,\"adapters\":[" + string.Join(",", items.ToArray()) + "],\"error\":\"\",\"backend\":\"npcap\"}");
         return 0;
     }
 
-    static volatile bool stopRequested = false;
+    static int ListManagedAdapters()
+    {
+        List<ManagedAdapter> list = GetManagedAdapters();
+        List<string> items = new List<string>();
+        foreach (ManagedAdapter a in list) items.Add(BuildManagedAdapterJson(a));
+        WriteStdoutJson("{\"ok\":true,\"adapters\":[" + string.Join(",", items.ToArray()) + "],\"error\":\"\",\"backend\":\"windivert\"}");
+        return 0;
+    }
+
+    static int ListAdapters()
+    {
+        if (NpcapAvailable()) return ListNpcapAdapters();
+        return ListManagedAdapters();
+    }
 
     static void StdinWatcher()
     {
@@ -211,14 +377,92 @@ class CaptureHost
             while (true)
             {
                 string line = Console.In.ReadLine();
-                if (line == null) { stopRequested = true; return; }
-                if (line.Trim() == "stop") { stopRequested = true; return; }
+                if (line == null) { stopRequested = true; ShutdownActiveBackend(); return; }
+                if (line.Trim() == "stop") { stopRequested = true; ShutdownActiveBackend(); return; }
             }
         }
-        catch { stopRequested = true; }
+        catch { stopRequested = true; ShutdownActiveBackend(); }
     }
 
-    static int RunCapture(string target, string filter)
+    static void ShutdownActiveBackend()
+    {
+        IntPtr handle;
+        Socket raw;
+        lock (activeLock)
+        {
+            handle = activeDivertHandle;
+            raw = activeRawSocket;
+        }
+        if (handle != IntPtr.Zero)
+        {
+            try { WinDivertShutdown(handle, WINDIVERT_SHUTDOWN_BOTH); } catch { }
+        }
+        if (raw != null)
+        {
+            try { raw.Close(); } catch { }
+        }
+    }
+
+    static long NowMs()
+    {
+        return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+    }
+
+    static bool IsAlbionPort(int port)
+    {
+        for (int i = 0; i < AlbionPorts.Length; i++)
+        {
+            if (AlbionPorts[i] == port) return true;
+        }
+        return false;
+    }
+
+    static bool EmitUdpPacket(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, bool filterPorts, ref long packets)
+    {
+        if (caplen < off + 20) return false;
+        if ((data[off] >> 4) != 4) return false;
+        int ihl = (data[off] & 0x0f) * 4;
+        if (ihl < 20 || caplen < off + ihl) return false;
+        if (data[off + 9] != 17) return false;
+        int fragField = (data[off + 6] << 8) | data[off + 7];
+        if ((fragField & 0x3fff) != 0) return false;
+        int u = off + ihl;
+        if (caplen < u + 8) return false;
+        int sp = (data[u] << 8) | data[u + 1];
+        int dp = (data[u + 2] << 8) | data[u + 3];
+        if (filterPorts && !IsAlbionPort(sp) && !IsAlbionPort(dp)) return false;
+        int ulen = (data[u + 4] << 8) | data[u + 5];
+        if (ulen < 8) return false;
+        int plen = ulen - 8;
+        int poff = u + 8;
+        if (plen <= 0 || poff + plen > caplen) plen = caplen - poff;
+        if (plen <= 0 || plen > 65535) return false;
+
+        int recLen = 12 + plen;
+        lenBuf[0] = (byte)(recLen >> 24);
+        lenBuf[1] = (byte)(recLen >> 16);
+        lenBuf[2] = (byte)(recLen >> 8);
+        lenBuf[3] = (byte)recLen;
+        udp[0] = (byte)(ms >> 56);
+        udp[1] = (byte)(ms >> 48);
+        udp[2] = (byte)(ms >> 40);
+        udp[3] = (byte)(ms >> 32);
+        udp[4] = (byte)(ms >> 24);
+        udp[5] = (byte)(ms >> 16);
+        udp[6] = (byte)(ms >> 8);
+        udp[7] = (byte)ms;
+        udp[8] = (byte)(sp >> 8);
+        udp[9] = (byte)sp;
+        udp[10] = (byte)(dp >> 8);
+        udp[11] = (byte)dp;
+        Buffer.BlockCopy(data, poff, udp, 12, plen);
+        WriteAll(stdout, lenBuf, 4);
+        WriteAll(stdout, udp, recLen);
+        packets++;
+        return true;
+    }
+
+    static int RunNpcapCapture(string target, string filter, bool silentOpenFailure = false)
     {
         IntPtr alldevs;
         StringBuilder errbuf = new StringBuilder(256);
@@ -228,6 +472,7 @@ class CaptureHost
             return 3;
         }
         string chosen = null;
+        string chosenDescription = target;
         int index = 0;
         try
         {
@@ -239,6 +484,7 @@ class CaptureHost
                 if (name == target || description == target || index.ToString() == target)
                 {
                     chosen = name;
+                    if (description.Length > 0) chosenDescription = description;
                     break;
                 }
                 index++;
@@ -257,6 +503,7 @@ class CaptureHost
         IntPtr handle = pcap_open_live(chosen, 65536, 0, 100, errbuf);
         if (handle == IntPtr.Zero)
         {
+            if (silentOpenFailure) return -1;
             StatusLine("{\"event\":\"error\",\"code\":\"open_failed\",\"message\":\"" + JsonEscape(errbuf.ToString()) + "\"}");
             return 5;
         }
@@ -286,11 +533,11 @@ class CaptureHost
         watcher.IsBackground = true;
         watcher.Start();
 
-        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(chosen) + "\"}");
+        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(chosenDescription) + "\",\"backend\":\"npcap\"}");
 
-        Stream stdout = Console.OpenStandardOutput();
+        Stream stdout = OutStream();
         byte[] lenBuf = new byte[4];
-        byte[] udp = new byte[65536];
+        byte[] udp = new byte[65536 + 12];
         long packets = 0;
         try
         {
@@ -314,63 +561,420 @@ class CaptureHost
                     ether = (data[16] << 8) | data[17];
                 }
                 if (ether != 0x0800) continue;
-                if (caplen < off + 20) continue;
-                if ((data[off] >> 4) != 4) continue;
-                int ihl = (data[off] & 0x0f) * 4;
-                if (ihl < 20) continue;
-                if (data[off + 9] != 17) continue;
-                int fragField = (data[off + 6] << 8) | data[off + 7];
-                if ((fragField & 0x3fff) != 0) continue;
-                int u = off + ihl;
-                if (caplen < u + 8) continue;
-                int sp = (data[u] << 8) | data[u + 1];
-                int dp = (data[u + 2] << 8) | data[u + 3];
-                int ulen = (data[u + 4] << 8) | data[u + 5];
-                int plen = ulen - 8;
-                int poff = u + 8;
-                if (plen <= 0 || poff + plen > caplen) plen = caplen - poff;
-                if (plen <= 0 || plen > 65535) continue;
-
                 long ms = (long)hdr.ts.tv_sec * 1000L + hdr.ts.tv_usec / 1000L;
-                int recLen = 12 + plen;
-                lenBuf[0] = (byte)(recLen >> 24);
-                lenBuf[1] = (byte)(recLen >> 16);
-                lenBuf[2] = (byte)(recLen >> 8);
-                lenBuf[3] = (byte)recLen;
-                udp[0] = (byte)(ms >> 56);
-                udp[1] = (byte)(ms >> 48);
-                udp[2] = (byte)(ms >> 40);
-                udp[3] = (byte)(ms >> 32);
-                udp[4] = (byte)(ms >> 24);
-                udp[5] = (byte)(ms >> 16);
-                udp[6] = (byte)(ms >> 8);
-                udp[7] = (byte)ms;
-                udp[8] = (byte)(sp >> 8);
-                udp[9] = (byte)sp;
-                udp[10] = (byte)(dp >> 8);
-                udp[11] = (byte)dp;
-                Buffer.BlockCopy(data, poff, udp, 12, plen);
-                stdout.Write(lenBuf, 0, 4);
-                stdout.Write(udp, 0, recLen);
-                stdout.Flush();
-                packets++;
+                EmitUdpPacket(data, caplen, off, ms, lenBuf, udp, stdout, false, ref packets);
             }
         }
         catch (Exception ex)
         {
-            StatusLine("{\"event\":\"error\",\"code\":\"capture_failed\",\"message\":\"" + JsonEscape(ex.Message) + "\"}");
+            ErrorLine("capture_failed", ex.Message);
             pcap_close(handle);
             return 9;
         }
         pcap_close(handle);
-        StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + "}");
+        StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + ",\"backend\":\"npcap\"}");
         return 0;
+    }
+
+    static bool IsAdministrator()
+    {
+        try
+        {
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+            {
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            }
+        }
+        catch { return false; }
+    }
+
+    static string QuoteArg(string value)
+    {
+        if (value == null) value = "";
+        if (value.Length > 0 && value.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0) return value;
+        StringBuilder sb = new StringBuilder();
+        sb.Append('"');
+        int backslashes = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0) { sb.Append('\\', backslashes); backslashes = 0; }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0) sb.Append('\\', backslashes * 2);
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    static void CopyPipe(NamedPipeServerStream server, Stream dest)
+    {
+        try
+        {
+            server.WaitForConnection();
+            byte[] buffer = new byte[65536];
+            while (true)
+            {
+                int read = server.Read(buffer, 0, buffer.Length);
+                if (read <= 0) break;
+                dest.Write(buffer, 0, read);
+                dest.Flush();
+            }
+        }
+        catch { }
+    }
+
+    static int RunElevatedRelay(string target, string filter)
+    {
+        string token = Process.GetCurrentProcess().Id + "-" + Guid.NewGuid().ToString("N");
+        string outName = "ao-liana-capture-" + token + "-out";
+        string errName = "ao-liana-capture-" + token + "-err";
+        using (NamedPipeServerStream outServer = new NamedPipeServerStream(outName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None))
+        using (NamedPipeServerStream errServer = new NamedPipeServerStream(errName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None))
+        {
+            Stream outDest = OutStream();
+            Stream errDest = ErrStream();
+            Thread outThread = new Thread(() => CopyPipe(outServer, outDest));
+            Thread errThread = new Thread(() => CopyPipe(errServer, errDest));
+            outThread.IsBackground = true;
+            errThread.IsBackground = true;
+            outThread.Start();
+            errThread.Start();
+
+            string exe = Process.GetCurrentProcess().MainModule.FileName;
+            string workerArgs = "--elevated-worker " + QuoteArg(outName) + " " + QuoteArg(errName) + " " +
+                Process.GetCurrentProcess().Id + " " + QuoteArg(target) + " " + QuoteArg(filter);
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = exe;
+            psi.Arguments = workerArgs;
+            psi.Verb = "runas";
+            psi.UseShellExecute = true;
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+            Process child = null;
+            try
+            {
+                child = Process.Start(psi);
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223)
+                    ErrorLine("capture_elevation_denied", "Administrator permission was not granted");
+                else
+                    ErrorLine("capture_elevation_failed", ex.Message);
+                return 11;
+            }
+            if (child == null)
+            {
+                ErrorLine("capture_elevation_failed", "Could not start elevated capture helper");
+                return 11;
+            }
+            child.WaitForExit();
+            outThread.Join(2000);
+            errThread.Join(2000);
+            return child.ExitCode;
+        }
+    }
+
+    static void StartParentWatch(int parentPid)
+    {
+        Thread watch = new Thread(() =>
+        {
+            while (!stopRequested)
+            {
+                Thread.Sleep(500);
+                try
+                {
+                    Process parent = Process.GetProcessById(parentPid);
+                    if (parent.HasExited) { stopRequested = true; ShutdownActiveBackend(); return; }
+                }
+                catch
+                {
+                    stopRequested = true;
+                    ShutdownActiveBackend();
+                    return;
+                }
+            }
+        });
+        watch.IsBackground = true;
+        watch.Start();
+    }
+
+    static int RunElevatedWorker(string[] args)
+    {
+        if (args.Length < 6)
+        {
+            Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Invalid elevated worker args\"}");
+            return 1;
+        }
+        string outName = args[1];
+        string errName = args[2];
+        int parentPid;
+        if (!int.TryParse(args[3], out parentPid)) return 1;
+        string target = args[4];
+        string filter = args[5];
+        try
+        {
+            NamedPipeClientStream outClient = new NamedPipeClientStream(".", outName, PipeDirection.Out);
+            NamedPipeClientStream errClient = new NamedPipeClientStream(".", errName, PipeDirection.Out);
+            outClient.Connect(20000);
+            errClient.Connect(20000);
+            stdoutStream = outClient;
+            stderrStream = errClient;
+        }
+        catch (Exception ex)
+        {
+            try { Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"capture_elevation_failed\",\"message\":\"" + JsonEscape(ex.Message) + "\"}"); } catch { }
+            return 12;
+        }
+        StartParentWatch(parentPid);
+        return RunPrivilegedBackend(target, filter);
+    }
+
+    static int RunFallbackCapture(string target, string filter)
+    {
+        if (!IsAdministrator()) return RunElevatedRelay(target, filter);
+        return RunPrivilegedBackend(target, filter);
+    }
+
+    static int RunPrivilegedBackend(string target, string filter)
+    {
+        string divertError = "";
+        int divertCode = 0;
+        if (TryWinDivertCapture(target, out divertCode, out divertError)) return 0;
+        string rawError = "";
+        if (TryRawSocketCapture(target, out rawError)) return 0;
+        string code = (divertCode == ERROR_ACCESS_DENIED || rawError.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0)
+            ? "capture_elevation_denied" : "capture_fallback_failed";
+        ErrorLine(code, "WinDivert: " + (divertError.Length > 0 ? divertError : "unavailable") + "; raw socket: " + (rawError.Length > 0 ? rawError : "unavailable"));
+        return 13;
+    }
+
+    static string WinDivertAlbionFilter()
+    {
+        StringBuilder sb = new StringBuilder("udp and (");
+        for (int i = 0; i < AlbionPorts.Length; i++)
+        {
+            if (i > 0) sb.Append(" or ");
+            sb.Append("udp.SrcPort == ").Append(AlbionPorts[i]).Append(" or udp.DstPort == ").Append(AlbionPorts[i]);
+        }
+        sb.Append(")");
+        return sb.ToString();
+    }
+
+    static bool TryWinDivertCapture(string target, out int openError, out string errorText)
+    {
+        openError = 0;
+        errorText = "";
+        string dir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
+        string dll = Path.Combine(dir, "WinDivert.dll");
+        string sys = Path.Combine(dir, "WinDivert64.sys");
+        if (!File.Exists(dll) || !File.Exists(sys))
+        {
+            errorText = "WinDivert files are missing";
+            return false;
+        }
+        IntPtr handle;
+        try
+        {
+            handle = WinDivertOpen(WinDivertAlbionFilter(), WINDIVERT_LAYER_NETWORK, 0, WINDIVERT_FLAG_SNIFF | WINDIVERT_FLAG_RECV_ONLY);
+        }
+        catch (DllNotFoundException) { errorText = "WinDivert library not found"; return false; }
+        catch (BadImageFormatException) { errorText = "WinDivert library architecture mismatch"; return false; }
+        catch (EntryPointNotFoundException) { errorText = "WinDivert library is incompatible"; return false; }
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+        {
+            openError = Marshal.GetLastWin32Error();
+            errorText = "WinDivertOpen failed (" + openError + "): " + new Win32Exception(openError).Message;
+            return false;
+        }
+        lock (activeLock) activeDivertHandle = handle;
+        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(target) + "\",\"backend\":\"windivert\"}");
+        Stream stdout = OutStream();
+        byte[] pkt = new byte[65536];
+        byte[] addr = new byte[128];
+        byte[] lenBuf = new byte[4];
+        byte[] udp = new byte[65536 + 12];
+        long packets = 0;
+        try
+        {
+            while (!stopRequested)
+            {
+                uint recvLen;
+                bool ok = WinDivertRecv(handle, pkt, (uint)pkt.Length, out recvLen, addr);
+                if (!ok)
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    if (stopRequested || err == ERROR_NO_DATA || err == ERROR_OPERATION_ABORTED) break;
+                    if (err == ERROR_INSUFFICIENT_BUFFER) continue;
+                    ErrorLine("capture_failed", "WinDivertRecv failed (" + err + "): " + new Win32Exception(err).Message);
+                    break;
+                }
+                if (recvLen < 20) continue;
+                EmitUdpPacket(pkt, (int)recvLen, 0, NowMs(), lenBuf, udp, stdout, true, ref packets);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLine("capture_failed", ex.Message);
+        }
+        finally
+        {
+            lock (activeLock) { if (activeDivertHandle == handle) activeDivertHandle = IntPtr.Zero; }
+            try { WinDivertClose(handle); } catch { }
+        }
+        StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + ",\"backend\":\"windivert\"}");
+        return true;
+    }
+
+    static ManagedAdapter PickManagedAdapter(string target)
+    {
+        List<ManagedAdapter> list = GetManagedAdapters();
+        ManagedAdapter chosen = null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            ManagedAdapter a = list[i];
+            if (a.Name == target || a.Description == target || i.ToString() == target)
+            {
+                chosen = a;
+                break;
+            }
+        }
+        if (chosen != null && chosen.Up && !chosen.Loopback && chosen.PrimaryIPv4 != null) return chosen;
+
+        ManagedAdapter best = null;
+        int bestScore = int.MinValue;
+        foreach (ManagedAdapter a in list)
+        {
+            if (a.Loopback || !a.Up || a.PrimaryIPv4 == null) continue;
+            string desc = a.Description ?? "";
+            int score = 0;
+            if (a.Wireless) score += 20;
+            if (desc.IndexOf("wi-fi", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("wifi", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("wireless", StringComparison.OrdinalIgnoreCase) >= 0) score += 30;
+            if (desc.IndexOf("ethernet", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("gbe", StringComparison.OrdinalIgnoreCase) >= 0) score += 10;
+            score += 15;
+            if (desc.IndexOf("wan miniport", StringComparison.OrdinalIgnoreCase) >= 0) score -= 100;
+            if (desc.IndexOf("bluetooth", StringComparison.OrdinalIgnoreCase) >= 0) score -= 80;
+            if (desc.IndexOf("virtual", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("vpn", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("tap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("tun", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("hyper-v", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("vmware", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("virtualbox", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("radmin", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                desc.IndexOf("wintun", StringComparison.OrdinalIgnoreCase) >= 0) score -= 60;
+            if (score > bestScore) { bestScore = score; best = a; }
+        }
+        return best;
+    }
+
+    static bool TryRawSocketCapture(string target, out string errorText)
+    {
+        errorText = "";
+        ManagedAdapter adapter = PickManagedAdapter(target);
+        if (adapter == null || string.IsNullOrEmpty(adapter.PrimaryIPv4))
+        {
+            errorText = "No active IPv4 network interface";
+            return false;
+        }
+        IPAddress ip;
+        if (!IPAddress.TryParse(adapter.PrimaryIPv4, out ip))
+        {
+            errorText = "Invalid IPv4 address";
+            return false;
+        }
+        Socket socket = null;
+        string lastError = "";
+        ProtocolType[] protocols = new ProtocolType[] { ProtocolType.IP, ProtocolType.Udp };
+        foreach (ProtocolType protocol in protocols)
+        {
+            Socket candidate = null;
+            try
+            {
+                candidate = new Socket(AddressFamily.InterNetwork, SocketType.Raw, protocol);
+                candidate.Bind(new IPEndPoint(ip, 0));
+                candidate.IOControl(SIO_RCVALL, new byte[] { 1, 0, 0, 0 }, null);
+                socket = candidate;
+                break;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message;
+                try { if (candidate != null) candidate.Close(); } catch { }
+            }
+        }
+        if (socket == null)
+        {
+            errorText = lastError.Length > 0 ? lastError : "Could not open raw socket";
+            return false;
+        }
+        socket.ReceiveTimeout = 500;
+        lock (activeLock) activeRawSocket = socket;
+        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(adapter.Description) + "\",\"backend\":\"raw_socket\"}");
+        Stream stdout = OutStream();
+        byte[] pkt = new byte[65536];
+        byte[] lenBuf = new byte[4];
+        byte[] udp = new byte[65536 + 12];
+        long packets = 0;
+        try
+        {
+            while (!stopRequested)
+            {
+                int n;
+                try
+                {
+                    n = socket.Receive(pkt);
+                }
+                catch (ObjectDisposedException)
+                {
+                    if (stopRequested) break;
+                    throw;
+                }
+                catch (SocketException ex)
+                {
+                    if (ex.SocketErrorCode == SocketError.TimedOut || ex.SocketErrorCode == SocketError.WouldBlock || ex.SocketErrorCode == SocketError.Interrupted) continue;
+                    if (stopRequested || ex.SocketErrorCode == SocketError.OperationAborted) break;
+                    ErrorLine("capture_failed", "Raw socket receive failed: " + ex.Message);
+                    break;
+                }
+                if (n < 20) continue;
+                EmitUdpPacket(pkt, n, 0, NowMs(), lenBuf, udp, stdout, true, ref packets);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLine("capture_failed", ex.Message);
+        }
+        finally
+        {
+            lock (activeLock) { if (activeRawSocket == socket) activeRawSocket = null; }
+            try { socket.Close(); } catch { }
+        }
+        StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + ",\"backend\":\"raw_socket\"}");
+        return true;
     }
 
     static int Main(string[] args)
     {
         try
         {
+            stdoutStream = Console.OpenStandardOutput();
+            stderrStream = Console.OpenStandardError();
             if (args.Length >= 1 && args[0] == "--list")
             {
                 return ListAdapters();
@@ -383,7 +987,16 @@ class CaptureHost
                 {
                     if (args[i] == "--filter") filter = args[i + 1];
                 }
-                return RunCapture(target, filter);
+                if (NpcapAvailable())
+                {
+                    int npcapCode = RunNpcapCapture(target, filter, true);
+                    if (npcapCode != -1) return npcapCode;
+                }
+                return RunFallbackCapture(target, filter);
+            }
+            if (args.Length >= 1 && args[0] == "--elevated-worker")
+            {
+                return RunElevatedWorker(args);
             }
             Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Usage: CaptureHost --list | --capture <adapter> [--filter <expr>]\"}");
             return 1;
@@ -396,7 +1009,7 @@ class CaptureHost
             }
             else
             {
-                StatusLine("{\"event\":\"error\",\"code\":\"npcap_missing\",\"message\":\"Npcap is not installed\"}");
+                ErrorLine("npcap_missing", "Npcap is not installed");
             }
             return 2;
         }
@@ -408,13 +1021,13 @@ class CaptureHost
             }
             else
             {
-                StatusLine("{\"event\":\"error\",\"code\":\"npcap_bad_arch\",\"message\":\"Npcap library architecture mismatch\"}");
+                ErrorLine("npcap_bad_arch", "Npcap library architecture mismatch");
             }
             return 2;
         }
         catch (Exception ex)
         {
-            StatusLine("{\"event\":\"error\",\"code\":\"unexpected\",\"message\":\"" + JsonEscape(ex.Message) + "\"}");
+            ErrorLine("unexpected", ex.Message);
             return 10;
         }
     }

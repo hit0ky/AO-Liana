@@ -68,6 +68,17 @@ test('capture API validates requests and exposes state', async () => {
     const ignored = await (await post('/api/capture/identity', { objectId: 'not-a-number' })).json();
     assert.equal(ignored.identity.objectId, '12345');
 
+    assert.equal((await post('/api/capture/assign', '{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/capture/assign', '{oops')).status, 400);
+    const rejectedAssign = await (await post('/api/capture/assign', { objectId: '0', name: 'Tester' })).json();
+    assert.equal(rejectedAssign.identity.objectId, '12345');
+    const strangerAssign = await (await post('/api/capture/assign', { objectId: '48059', name: 'Stranger' })).json();
+    assert.equal(strangerAssign.identity.objectId, '12345');
+    assert.equal(strangerAssign.dps.encounter, null);
+    const selfAssign = await (await post('/api/capture/assign', { objectId: ' 777 ', name: ' Tester ' })).json();
+    assert.equal(selfAssign.identity.name, 'Tester');
+    assert.equal(selfAssign.identity.objectId, '777');
+
     const reset = await (await post('/api/capture/reset', { scope: 'dps' })).json();
     assert.equal(reset.identity.name, 'Tester');
     const resetStats = await (await post('/api/capture/reset', { scope: 'stats' })).json();
