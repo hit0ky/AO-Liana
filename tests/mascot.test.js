@@ -120,6 +120,13 @@ test('update reminder offers installing a new version with the mascot in all lan
   assert.match(unsafe, /v2\.6\.0&lt;b&gt;/);
   assert.doesNotMatch(unsafe, /v2\.6\.0<b>/);
   assert.match(unsafe, /https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/latest/);
+
+  const noted = updateReminderBody({ ...available, releaseNotes: ['Первое изменение', '<b>Второе</b>', 'Третье', 'Четвёртое', 'Пятое'] }, 'ru');
+  assert.match(noted, /<div class="update-reminder-notes"><b>Что нового<\/b><ul><li>Первое изменение<\/li><li>&lt;b&gt;Второе&lt;\/b&gt;<\/li><li>Третье<\/li><li>Четвёртое<\/li><\/ul><\/div>/);
+  assert.doesNotMatch(noted, /<b>Второе<\/b>/);
+  assert.doesNotMatch(noted, /Пятое/);
+  assert.match(updateReminderBody({ ...available, releaseNotes: ['English note'] }, 'en'), /<b>What’s new<\/b>/);
+  assert.doesNotMatch(updateReminderBody({ ...available, releaseNotes: [] }, 'ru'), /update-reminder-notes/);
 });
 
 test('event fame averages ignore empty entries', () => {

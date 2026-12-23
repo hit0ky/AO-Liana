@@ -14,6 +14,7 @@ import {
   findWindowsAsset,
   digestFromAsset,
   digestFromReleaseBody,
+  releaseNotesFromBody,
   readReleaseInfo,
   UpdateError
 } from '../update-service.js';
@@ -196,6 +197,16 @@ test('update version helpers and release parsing', () => {
   }), '2.4.2');
   assert.equal(fromBody.asset.sha256, hash);
 
+  assert.deepEqual(releaseNotesFromBody('## AO Liana 2.5.3\n\n### Что нового\n- Первое **изменение**\n- Второе [изменение](https://example.com)\n\n### Установка\n- Не попадёт'), ['Первое изменение', 'Второе изменение']);
+  assert.deepEqual(releaseNotesFromBody('### What’s new\n1. English note\n2. Second note\n### Install\n- skip', 1), ['English note']);
+  assert.deepEqual(releaseNotesFromBody('', 3), []);
+  assert.deepEqual(releaseNotesFromBody(null), []);
+  const noted = readReleaseInfo(releaseFor('v2.5.0', 'https://github.com/a.zip', {
+    digest: hash, body: '### Что нового\n- Короткое изменение\n### Установка\n- Не попадёт'
+  }), '2.4.2');
+  assert.deepEqual(noted.releaseNotes, ['Короткое изменение']);
+  assert.deepEqual(info.releaseNotes, []);
+
   assert.throws(() => readReleaseInfo({ tag_name: 'oops' }, '2.4.2'), error => error instanceof UpdateError && error.code === 'update-check-failed');
   assert.throws(() => readReleaseInfo(null, '2.4.2'), error => error instanceof UpdateError && error.code === 'update-check-failed');
 });
@@ -210,7 +221,7 @@ test('update service checks, downloads, verifies, extracts and applies an update
   const hash = sha256(zip);
   const state = { asset: zip, release: null };
   const feed = await startMockFeed(state);
-  state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length });
+  state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length, body: '### Что нового\n- Новый экран обновления\n- Переводы' });
   const signals = [];
   try {
     const service = createUpdateService({
@@ -224,6 +235,7 @@ test('update service checks, downloads, verifies, extracts and applies an update
     assert.equal(initial.currentVersion, '2.4.2');
     assert.equal(initial.ready, false);
     assert.equal(initial.installError, '');
+    assert.deepEqual(initial.releaseNotes, []);
 
     const available = await service.check({ force: true });
     assert.equal(available.status, 'available');
@@ -232,6 +244,7 @@ test('update service checks, downloads, verifies, extracts and applies an update
     assert.equal(available.assetName, 'AO-Liana-2.5.0-Windows-x64.zip');
     assert.equal(available.assetSize, zip.length);
     assert.match(available.releaseUrl, /releases\/tag\/v2\.5\.0/);
+    assert.deepEqual(available.releaseNotes, ['Новый экран обновления', 'Переводы']);
     const feedCalls = feed.requests.filter(url => url === '/feed').length;
     assert.equal(feedCalls, 1);
 

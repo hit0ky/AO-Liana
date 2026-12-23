@@ -80,6 +80,44 @@ export function digestFromReleaseBody(body, assetName) {
   return match ? match[1].toLowerCase() : null;
 }
 
+export function releaseNotesFromBody(body, limit = 6) {
+  if (typeof body !== 'string' || !body) return [];
+  const lines = body.replace(/\r\n?/g, '\n').split('\n');
+  const section = [];
+  let inNotes = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
+    if (heading) {
+      const title = heading[1].replace(/[*_`~]/g, '').trim().toLowerCase();
+      if (/(что нового|what[’']?s new|changelog|neuigkeiten|novedades|изменения)/i.test(title)) {
+        inNotes = true;
+        continue;
+      }
+      if (inNotes) break;
+      continue;
+    }
+    if (inNotes && line) section.push(line);
+  }
+  const bullets = section.length
+    ? section
+    : lines.filter(line => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line)).map(line => line.trim());
+  const notes = [];
+  for (const item of bullets) {
+    const text = item
+      .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 240);
+    if (!text || /^AO-Liana-\S+\.zip\b/i.test(text) || /^SHA-256\b/i.test(text)) continue;
+    notes.push(text);
+    if (notes.length >= limit) break;
+  }
+  return notes;
+}
+
 export function readReleaseInfo(release, currentVersion) {
   if (!release || typeof release !== 'object' || Array.isArray(release)) throw new UpdateError('update-check-failed', 'Некорректный ответ GitHub');
   const current = parseVersion(currentVersion);
@@ -103,6 +141,7 @@ export function readReleaseInfo(release, currentVersion) {
     tagName: tag,
     releaseName: typeof release.name === 'string' && release.name.trim() ? release.name.trim() : tag,
     releaseUrl: htmlUrl,
+    releaseNotes: releaseNotesFromBody(release.body),
     publishedAt: typeof release.published_at === 'string' ? release.published_at : '',
     asset: asset ? {
       name: String(asset.name),
@@ -242,6 +281,7 @@ export function createUpdateService(options = {}) {
     latestVersion: '',
     releaseName: '',
     releaseUrl: '',
+    releaseNotes: [],
     publishedAt: '',
     assetName: '',
     assetSize: 0,
@@ -265,6 +305,7 @@ export function createUpdateService(options = {}) {
     latestVersion: state.latestVersion,
     releaseName: state.releaseName,
     releaseUrl: state.releaseUrl,
+    releaseNotes: state.releaseNotes,
     publishedAt: state.publishedAt,
     assetName: state.assetName,
     assetSize: state.assetSize,
@@ -312,6 +353,7 @@ export function createUpdateService(options = {}) {
       state.latestVersion = info.eligible ? info.latestVersion : currentVersion;
       state.releaseName = info.releaseName;
       state.releaseUrl = info.releaseUrl;
+      state.releaseNotes = info.releaseNotes;
       state.publishedAt = info.publishedAt;
       state.assetName = info.asset?.name || '';
       state.assetSize = info.asset?.size || 0;

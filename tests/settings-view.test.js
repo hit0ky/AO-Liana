@@ -93,7 +93,8 @@ test('update panel renders availability, progress and ready states in all langua
     desktop: true, currentVersion: '2.4.2', latestVersion: '2.5.0',
     releaseUrl: 'https://github.com/hit0ky/AO-Liana/releases/tag/v2.5.0',
     publishedAt: '2026-12-22T10:00:00Z', assetName: 'AO-Liana-2.5.0-Windows-x64.zip',
-    assetSize: 2097152, downloaded: 0, progress: 0, updateAvailable: true
+    assetSize: 2097152, downloaded: 0, progress: 0, updateAvailable: true,
+    releaseNotes: ['Новый блок Npcap', 'Напоминание об обновлении']
   };
   const ruAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'ru' });
   assert.match(ruAvailable, /Обновления/);
@@ -107,6 +108,7 @@ test('update panel renders availability, progress and ready states in all langua
   assert.match(ruAvailable, /href="https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/tag\/v2\.5\.0"/);
   assert.match(ruAvailable, /Открыть релиз на GitHub/);
   assert.match(ruAvailable, /Опубликовано/);
+  assert.match(ruAvailable, /<b>Что нового<\/b><ul><li>Новый блок Npcap<\/li><li>Напоминание об обновлении<\/li><\/ul>/);
   assert.doesNotMatch(ruAvailable, /настольной версии/);
 
   const enAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'en' });
@@ -114,17 +116,20 @@ test('update panel renders availability, progress and ready states in all langua
   assert.match(enAvailable, /Update available/);
   assert.match(enAvailable, /Install update/);
   assert.match(enAvailable, /Open release on GitHub/);
+  assert.match(enAvailable, /<b>What’s new<\/b>/);
   assert.doesNotMatch(enAvailable, /Обновления/);
 
   const deAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'de' });
   assert.match(deAvailable, /Aktualisierungen/);
   assert.match(deAvailable, /Update verfügbar/);
   assert.match(deAvailable, /Update installieren/);
+  assert.match(deAvailable, /<b>Neuigkeiten<\/b>/);
 
   const esAvailable = updatePanelBody({ ...base, status: 'available' }, { language: 'es' });
   assert.match(esAvailable, /Actualizaciones/);
   assert.match(esAvailable, /Actualización disponible/);
   assert.match(esAvailable, /Instalar actualización/);
+  assert.match(esAvailable, /<b>Novedades<\/b>/);
 
   const checking = updatePanelBody({ ...base, status: 'checking' }, { language: 'ru' });
   assert.match(checking, /Проверяем обновления…/);
@@ -152,6 +157,14 @@ test('update panel renders availability, progress and ready states in all langua
   assert.match(ready, /data-action="update-apply"/);
   assert.match(ready, /Перезапустить и установить/);
   assert.match(ready, /AO Liana перезапустится и установит обновление\./);
+  assert.match(ready, /<b>Что нового<\/b>/);
+
+  const noNotes = updatePanelBody({ ...base, status: 'available', releaseNotes: [] }, { language: 'ru' });
+  assert.doesNotMatch(noNotes, /update-notes|Что нового/);
+
+  const unsafeNotes = updatePanelBody({ ...base, status: 'available', releaseNotes: ['<img src=x onerror=alert(1)>'] }, { language: 'ru' });
+  assert.match(unsafeNotes, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(unsafeNotes, /<img src=x/);
 
   const installing = updatePanelBody({ ...base, status: 'installing' }, { language: 'ru' });
   assert.match(installing, /Перезапуск AO Liana для установки…/);

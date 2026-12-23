@@ -1,4 +1,4 @@
-AO Liana 2.5.2 for Windows x64
+AO Liana 2.5.3 for Windows x64
 ================================
 
 ENGLISH
@@ -9,6 +9,10 @@ Node.js is bundled, nothing else needs to be installed.
 
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
+
+What's new in 2.5.3:
+- The update window and Liana's reminder now show a short list of changes,
+  so you can read what changed before downloading an update.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -21,8 +25,9 @@ In Settings you can choose language, server region, window theme (dark/light),
 window resolution and autostart with Albion Online (tray icon).
 Settings also checks GitHub Releases for updates: a new version can be
 downloaded and installed right from the app, after which AO Liana restarts.
-If an update is available on launch, Liana reminds you about it and offers to
-download it. The Settings Npcap section shows whether Npcap is working and
+If an update is available on launch or in Settings, you can read a short list
+of changes in the update window and Liana's reminder before downloading it.
+The Settings Npcap section shows whether Npcap is working and
 can install it automatically; if Npcap is missing on launch, Liana reminds you
 about installing it.
 Liana, the purple rabbit mascot, greets you on launch and reacts to kills,
@@ -129,7 +134,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.2 для Windows x64
+AO Liana 2.5.3 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -137,6 +142,10 @@ Node.js уже входит в комплект.
 
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
+
+Что нового в 2.5.3:
+- Окно обновления и напоминание Лианы теперь показывают короткий список
+  изменений — можно прочитать, что поменялось, до загрузки обновления.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -149,8 +158,9 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 разрешение окна и автозапуск с Albion Online (значок в трее).
 Там же есть раздел «Обновления»: новая версия с GitHub скачивается и
 устанавливается прямо в программе, после чего AO Liana перезапускается.
-Если при запуске доступно обновление, Лиана напоминает о нём и предлагает
-скачать его. В разделе «Настройки» есть проверка Npcap с автоматической
+Если обновление доступно при запуске или в настройках, в окне обновления и
+в напоминании Лианы можно прочитать короткий список изменений до загрузки.
+В разделе «Настройки» есть проверка Npcap с автоматической
 установкой; если Npcap не установлен, Лиана напоминает об установке при
 запуске.
 Фиолетовая Лиана — маскот программы: она встречает при запуске и реагирует

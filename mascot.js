@@ -111,11 +111,18 @@ export function updateReminderBody(update = {}, language = 'ru') {
     : '';
   const manual = '<a class="btn' + (canAuto ? '' : ' primary') + '" href="' + escape(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' +
     escape(t(canAuto ? 'Открыть релиз на GitHub' : 'Скачать обновление')) + '</a>';
+  const notes = Array.isArray(update?.releaseNotes)
+    ? update.releaseNotes.map(note => String(note ?? '').trim()).filter(Boolean).slice(0, 4)
+    : [];
+  const notesHtml = notes.length
+    ? '<div class="update-reminder-notes"><b>' + escape(t('Что нового')) + '</b><ul>' + notes.map(note => '<li>' + escape(note) + '</li>').join('') + '</ul></div>'
+    : '';
   return '<div class="update-reminder">' +
     '<div class="mascot-stage mascot-stage-happy update-reminder-stage">' + mascotImg('sparkle', { className: 'mascot-hero' }) + '</div>' +
     '<div class="update-reminder-copy">' +
       '<h3>' + escape(title) + version + '</h3>' +
       '<p>' + escape(message) + '</p>' +
+      notesHtml +
       '<p class="muted">' + escape(t('Обновить можно сейчас или позже в разделе «Настройки».')) + '</p>' +
     '</div>' +
     '<div class="update-reminder-actions">' +

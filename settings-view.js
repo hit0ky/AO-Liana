@@ -64,6 +64,12 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   const busy = ['checking', 'downloading', 'verifying', 'extracting', 'installing'].includes(status);
   const releaseUrl = safeHref(update?.releaseUrl);
   const hasAsset = Boolean(update?.assetName);
+  const notes = Array.isArray(update?.releaseNotes)
+    ? update.releaseNotes.map(note => String(note ?? '').trim()).filter(Boolean).slice(0, 6)
+    : [];
+  const notesBlock = notes.length
+    ? '<div class="update-notes"><b>' + esc(t('Что нового')) + '</b><ul>' + notes.map(note => '<li>' + esc(note) + '</li>').join('') + '</ul></div>'
+    : '';
 
   const head = '<div class="panel-head"><div class="panel-title">' + I('download') + esc(t('Обновления')) + '</div>' +
     '<div class="panel-tools"><button class="btn small" data-action="update-check"' + (busy ? ' disabled' : '') + '>' +
@@ -90,7 +96,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   } else if (status === 'available') {
     body = '<div class="update-status"><div><b>' + esc(t('Доступно обновление')) + ' v' + esc(latestVersion) + '</b>' +
       (publishedLabel(update?.publishedAt, language) ? '<small>' + esc(t('Опубликовано')) + ': ' + esc(publishedLabel(update.publishedAt, language)) + '</small>' : '') +
-      '</div></div>' +
+      '</div></div>' + notesBlock +
       (desktop
         ? (hasAsset ? '<div class="update-actions">' + installButton + releaseLink + '</div>' : '<div class="update-actions">' + manualButton + '</div>')
         : '<p class="muted settings-hint">' + esc(t('Установка обновлений доступна только в настольной версии AO Liana.')) + '</p><div class="update-actions">' + manualButton + '</div>');
@@ -108,6 +114,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   } else if (status === 'ready') {
     body = '<div class="update-status update-ok">' + I('download') + '<div><b>' + esc(t('Обновление готово к установке.')) + ' v' + esc(latestVersion) + '</b>' +
       '<small>' + esc(t('AO Liana перезапустится и установит обновление.')) + '</small></div></div>' +
+      notesBlock +
       '<div class="update-actions">' + applyButton + '</div>';
   } else if (status === 'installing') {
     body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Перезапуск AO Liana для установки…')) + '</b></div>';
