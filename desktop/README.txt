@@ -1,4 +1,4 @@
-AO Liana 2.5.5 for Windows x64
+AO Liana 2.5.6 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,12 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.5:
-- Source files are now organized into a separate src folder. The app itself
-  is unchanged from 2.5.4.
+What's new in 2.5.6:
+- Automatic update checks can be disabled in Settings -> Updates; manual
+  checks remain available.
+- The Npcap capture filter is fixed in code.
+- Added SECURITY.md, MIT license and automated GitHub Actions releases with
+  SHA-256 checksums.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -144,7 +147,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.5 для Windows x64
+AO Liana 2.5.6 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -153,9 +156,12 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.5:
-- Исходные файлы перенесены в отдельную папку src. Само приложение
-  не изменилось по сравнению с 2.5.4.
+Что нового в 2.5.6:
+- Автопроверку обновлений можно отключить в разделе «Настройки → Обновления»;
+  ручная проверка остаётся доступной.
+- Фильтр захвата Npcap зафиксирован в коде.
+- Добавлены SECURITY.md, лицензия MIT и автоматическая сборка релизов через
+  GitHub Actions с контрольными суммами SHA-256.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
