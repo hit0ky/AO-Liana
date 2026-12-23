@@ -6,15 +6,15 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.5.10 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.10/AO-Liana-2.5.10-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.5.11 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.11/AO-Liana-2.5.11-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.10:** the DPS meter now counts only you and your current party, persists across location changes until manual reset, and identifies your character through the character field (the per-row "This is me" buttons are gone). Buff and debuff timers keep their original end time when re-entering a location, technical GUID placeholders no longer appear as party nicknames, and the Calculator section has a new calculator icon.
+**What's new in 2.5.11:** Builds & Meta now shows only the top 5 builds per weapon, ranked by usage, and counts the full fight roster including `GroupMembers` — so ZvZ weapons like Bloodletter no longer disappear from the ZvZ filter.
 
 ## Features
 
 - **Roads of Avalon** — portal search and chests; the last checked portal stays on top, earlier portals are kept in **Search history**.
 - **Avalon Routes Planner** — save your own portal routes, run timers with expiry notifications, and keep the history of portals checked today; overlay portal detections are recorded automatically.
-- **Builds & Meta** — enter a weapon to see popular killboard builds with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices.
+- **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted.
 - **Player Statistics** — fame, kills and deaths, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return, focus accounting, profitable locations, best parameters, Black Market prices and saved crafts.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
@@ -33,7 +33,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.5.10-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.10/AO-Liana-2.5.10-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.5.11-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.11/AO-Liana-2.5.11-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**, and installing it is optional. You can install it manually from the official [npcap.com](https://npcap.com/) website ("Install Npcap in WinPcap API-compatible Mode"), or click the install button in **Settings → Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies its Authenticode signature from Nmap Software LLC and launches it with UAC (WinPcap API-compatible mode is selected automatically). Auto-install runs only after your action; without Npcap the rest of the app still works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -68,15 +68,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.10** release archives:
+For the **v2.5.11** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.10-Windows-x64.zip` | 39,232,106 bytes | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
-| `AO-Liana-2.5.10-Source.zip` | 3,091,201 bytes | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
+| `AO-Liana-2.5.11-Windows-x64.zip` | 39,232,106 bytes | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
+| `AO-Liana-2.5.11-Source.zip` | 3,091,201 bytes | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.10-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.11-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -97,15 +97,15 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.5.10 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.10/AO-Liana-2.5.10-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.5.11 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.11/AO-Liana-2.5.11-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.10:** DPS-метр теперь считает только вас и текущую группу, сохраняет бой при переходах между локациями до ручного сброса и определяет ваш персонаж через поле «Ваш персонаж» (кнопки «Это я» у строк убраны). Таймеры баффов и дебаффов сохраняют исходное время окончания при перезаходе в локацию, технические GUID-идентификаторы больше не показываются вместо ников в составе группы, а у раздела «Калькулятор» обновлена иконка.
+**Что нового в 2.5.11:** в разделе «Билды и мета» теперь показываются только 5 лучших сборок на оружие, а подсчёт идёт по полному составу боя, включая `GroupMembers`, — поэтому ZvZ-оружия вроде Кровопускателя больше не пропадают из фильтра ZvZ.
 
 ## Возможности
 
 - **Дороги Авалона** — поиск порталов и сундуки; последний проверенный портал остаётся главным, предыдущие складываются в **Историю поиска**.
 - **Планировщик маршрутов Авалона** — сохранение своих маршрутов по порталам, таймеры с уведомлениями и история проверок за сегодня; определения порталов в оверлее записываются автоматически.
-- **Билды и мета** — введите оружие и увидите популярные билды из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP.
+- **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя.
 - **Статистика игроков** — слава, убийства и смерти, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов, учёт фокуса, выгодные места, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
@@ -124,7 +124,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.5.10-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.10/AO-Liana-2.5.10-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.5.11-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.11/AO-Liana-2.5.11-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**, и его установка опциональна. Установите его вручную с официального сайта [npcap.com](https://npcap.com/) («Install Npcap in WinPcap API-compatible Mode») или нажмите кнопку установки в разделе **Настройки → Npcap**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит его подпись Authenticode от Nmap Software LLC и запустит с запросом UAC (режим WinPcap API-compatible включается автоматически). Автоустановка запускается только после вашего действия; без Npcap остальные функции приложения работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -159,15 +159,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.10**:
+Для архивов релиза **v2.5.11**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.10-Windows-x64.zip` | 39 232 106 байт | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
-| `AO-Liana-2.5.10-Source.zip` | 3 091 201 байт | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
+| `AO-Liana-2.5.11-Windows-x64.zip` | 39 232 106 байт | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
+| `AO-Liana-2.5.11-Source.zip` | 3 091 201 байт | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.10-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.11-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FILTERS, SLOTS, normalizeWeapon, itemFamily, isAvalonGear, eventBucket, extractSets, aggregateEvents, buildResults, createMetaBuildsService } from '../src/meta-builds.js';
+import { FILTERS, SLOTS, MAX_BUILDS, normalizeWeapon, itemFamily, isAvalonGear, eventBucket, extractSets, aggregateEvents, buildResults, createMetaBuildsService } from '../src/meta-builds.js';
 
 function gear(main, extra = {}) {
   return {
@@ -13,8 +13,8 @@ function gear(main, extra = {}) {
   };
 }
 
-function event(id, { time = '2026-12-23T10:00:00Z', group = 1, killer, victim, participants = [] } = {}) {
-  return { EventId: id, TimeStamp: time, groupMemberCount: group, Killer: killer, Victim: victim, Participants: participants };
+function event(id, { time = '2026-12-23T10:00:00Z', group = 1, killer, victim, participants = [], groupMembers = [] } = {}) {
+  return { EventId: id, TimeStamp: time, groupMemberCount: group, Killer: killer, Victim: victim, Participants: participants, GroupMembers: groupMembers };
 }
 
 function response(data, ok = true, status = 200) {
@@ -41,6 +41,7 @@ test('event buckets approximate group sizes', () => {
   assert.equal(eventBucket({ groupMemberCount: 2 }), 'group');
   assert.equal(eventBucket({ groupMemberCount: 9 }), 'group');
   assert.equal(eventBucket({ groupMemberCount: 10 }), 'zvz');
+  assert.equal(eventBucket({ GroupMembers: Array.from({ length: 10 }, () => ({})) }), 'zvz');
   assert.equal(eventBucket(null), 'solo');
 });
 
@@ -52,15 +53,60 @@ test('extractSets deduplicates players and requires a main hand', () => {
       { Name: 'Ally', Equipment: gear('T5_2H_BOW', { Head: 'T4_HEAD_CLOTH' }), AverageItemPower: 1000 },
       { Id: 'no-main', Equipment: gear(null) }
     ],
+    groupMembers: [
+      { Id: 'k1', Equipment: gear('T4_MAIN_SWORD') },
+      { Id: 'g1', Equipment: gear('T4_MAIN_DAGGER'), AverageItemPower: 950 },
+      { Id: 'g2', Equipment: gear('T4_MAIN_HOLYSTAFF'), AverageItemPower: 1000 }
+    ],
     victim: { Id: 'v1', Equipment: gear('T4_MAIN_FIRESTAFF'), AverageItemPower: 850 }
   });
   const sets = extractSets(e);
-  assert.equal(sets.length, 3);
+  assert.equal(sets.length, 5);
   assert.deepEqual(sets[0].items, { MainHand: 'T4_MAIN_SWORD', OffHand: 'T4_OFF_SHIELD', Head: null, Armor: null, Shoes: null, Cape: 'T4_CAPE' });
   assert.equal(sets[0].ip, 900.4);
   assert.equal(sets[1].items.MainHand, 'T5_2H_BOW');
-  assert.equal(sets[2].items.MainHand, 'T4_MAIN_FIRESTAFF');
+  assert.equal(sets[2].items.MainHand, 'T4_MAIN_DAGGER');
+  assert.equal(sets[3].items.MainHand, 'T4_MAIN_HOLYSTAFF');
+  assert.equal(sets[4].items.MainHand, 'T4_MAIN_FIRESTAFF');
   assert.deepEqual(extractSets(null), []);
+});
+
+test('full GroupMembers count toward ZvZ builds', () => {
+  const groupMembers = [
+    { Id: 'k1', Equipment: gear('T4_MAIN_SWORD'), AverageItemPower: 1100 },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      Id: 'g' + index,
+      Equipment: gear('T4_MAIN_DAGGER', { OffHand: 'T4_OFF_TORCH' }),
+      AverageItemPower: 1150
+    }))
+  ];
+  const index = aggregateEvents([
+    event('zvz-1', { group: 12, killer: groupMembers[0], groupMembers })
+  ]);
+  const zvz = buildResults(index, 'MAIN_DAGGER', 'zvz');
+  assert.equal(zvz.sample.weaponSets, 10);
+  assert.equal(zvz.builds.length, 1);
+  assert.equal(zvz.builds[0].count, 10);
+  assert.equal(zvz.builds[0].items.OffHand, 'T4_OFF_TORCH');
+});
+
+test('build results are capped at five best builds per weapon', () => {
+  const events = [];
+  for (let index = 0; index < 7; index++) {
+    for (let repeat = 0; repeat <= 6 - index; repeat++) {
+      events.push(event('e' + index + '-' + repeat, {
+        killer: { Id: 'p' + index, Equipment: gear('T4_MAIN_SWORD', { Head: 'T4_HEAD_PLATE_' + index }), AverageItemPower: 1000 + index }
+      }));
+    }
+  }
+  const index = aggregateEvents(events);
+  const defaultLimit = buildResults(index, 'MAIN_SWORD', 'all');
+  assert.equal(MAX_BUILDS, 5);
+  assert.equal(defaultLimit.builds.length, 5);
+  assert.deepEqual(defaultLimit.builds.map(build => build.count), [7, 6, 5, 4, 3]);
+  assert.equal(defaultLimit.builds[0].items.Head, 'T4_HEAD_PLATE_0');
+  assert.equal(buildResults(index, 'MAIN_SWORD', 'all', { limit: 99 }).builds.length, 5);
+  assert.equal(buildResults(index, 'MAIN_SWORD', 'all', { limit: 2 }).builds.length, 2);
 });
 
 test('aggregateEvents groups families, filters and top variants', () => {

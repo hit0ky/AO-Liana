@@ -1,5 +1,6 @@
 export const FILTERS = ['all', 'solo', 'group', 'zvz', 'avalon'];
 export const SLOTS = ['MainHand', 'OffHand', 'Head', 'Armor', 'Shoes', 'Cape'];
+export const MAX_BUILDS = 5;
 const ITEM_TYPE = /^T\d+_[A-Z0-9_@.-]{2,90}$/;
 const WEAPON_FAMILY = /^[A-Z0-9_]{2,80}$/;
 
@@ -17,7 +18,10 @@ export function isAvalonGear(id) {
 }
 
 export function eventBucket(event) {
-  const groupSize = Math.max(0, Number(event?.groupMemberCount) || 0);
+  const groupSize = Math.max(
+    Number(event?.groupMemberCount) || 0,
+    Array.isArray(event?.GroupMembers) ? event.GroupMembers.length : 0
+  );
   if (groupSize <= 1) return 'solo';
   if (groupSize >= 10) return 'zvz';
   return 'group';
@@ -33,7 +37,8 @@ function playerKey(player) {
 
 export function extractSets(event) {
   if (!event || typeof event !== 'object') return [];
-  const players = [event.Killer, ...(Array.isArray(event.Participants) ? event.Participants : []), event.Victim];
+  const groupMembers = Array.isArray(event.GroupMembers) ? event.GroupMembers : [];
+  const players = [event.Killer, ...(Array.isArray(event.Participants) ? event.Participants : []), ...groupMembers, event.Victim];
   const seen = new Set();
   const sets = [];
   for (const player of players) {
@@ -140,7 +145,7 @@ function topVariant(variants) {
   return best;
 }
 
-export function buildResults(index, weapon, filter = 'all', { limit = 6 } = {}) {
+export function buildResults(index, weapon, filter = 'all', { limit = MAX_BUILDS } = {}) {
   const family = normalizeWeapon(weapon);
   const selectedFilter = FILTERS.includes(filter) ? filter : 'all';
   const bucket = family ? index?.byWeapon?.get(family)?.[selectedFilter] : null;
@@ -156,7 +161,8 @@ export function buildResults(index, weapon, filter = 'all', { limit = 6 } = {}) 
     (b.build.ipCount ? b.build.ipSum / b.build.ipCount : 0) - (a.build.ipCount ? a.build.ipSum / a.build.ipCount : 0) ||
     a.key.localeCompare(b.key));
 
-  const builds = raw.slice(0, Math.max(0, Number(limit) || 0)).map(({ build }) => ({
+  const capped = Math.max(0, Math.min(MAX_BUILDS, Number(limit) || 0));
+  const builds = raw.slice(0, capped).map(({ build }) => ({
     count: build.count,
     share: total > 0 ? build.count / total : 0,
     ip: build.ipCount > 0 ? Math.round(build.ipSum / build.ipCount) : null,
@@ -271,7 +277,7 @@ export function createMetaBuildsService({
   }
 
   return {
-    async get({ region = 'eu', weapon, filter = 'all', limit = 6 } = {}) {
+    async get({ region = 'eu', weapon, filter = 'all', limit = MAX_BUILDS } = {}) {
       const code = String(region || 'eu');
       regionConfig(code);
       const family = normalizeWeapon(weapon);
