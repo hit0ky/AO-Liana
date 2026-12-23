@@ -8,7 +8,7 @@ A Windows desktop companion for **Albion Online**.
 
 **[⬇ Download AO Liana 2.5.9 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.9/AO-Liana-2.5.9-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.9:** the DPS meter now counts only you and your current party, persists across location changes until manual reset, and identifies your character through the character field (the per-row "This is me" buttons are gone). Buff and debuff timers keep their original end time when re-entering a location, and technical GUID placeholders no longer appear as party nicknames.
+**What's new in 2.5.9:** the DPS meter now counts only you and your current party, persists across location changes until manual reset, and identifies your character through the character field (the per-row "This is me" buttons are gone). Buff and debuff timers keep their original end time when re-entering a location, technical GUID placeholders no longer appear as party nicknames, and the Calculator section has a new calculator icon.
 
 ## Features
 
@@ -99,7 +99,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 **[⬇ Скачать AO Liana 2.5.9 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.9/AO-Liana-2.5.9-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.9:** DPS-метр теперь считает только вас и текущую группу, сохраняет бой при переходах между локациями до ручного сброса и определяет ваш персонаж через поле «Ваш персонаж» (кнопки «Это я» у строк убраны). Таймеры баффов и дебаффов сохраняют исходное время окончания при перезаходе в локацию, а технические GUID-идентификаторы больше не показываются вместо ников в составе группы.
+**Что нового в 2.5.9:** DPS-метр теперь считает только вас и текущую группу, сохраняет бой при переходах между локациями до ручного сброса и определяет ваш персонаж через поле «Ваш персонаж» (кнопки «Это я» у строк убраны). Таймеры баффов и дебаффов сохраняют исходное время окончания при перезаходе в локацию, технические GUID-идентификаторы больше не показываются вместо ников в составе группы, а у раздела «Калькулятор» обновлена иконка.
 
 ## Возможности
 

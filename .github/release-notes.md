@@ -2,5 +2,7 @@
 - Убраны кнопки «Это я» у строк и переключатель состава: свой персонаж задаётся в поле «Ваш персонаж», в строках остались понятные бейджи «Вы» и «Группа».
 - Таймеры баффов и дебаффов больше не обновляются заново при перезаходе в локацию — сохраняется исходное время окончания.
 - Исправлены «кривые ники» в составе группы: технические GUID-идентификаторы больше не показываются вместо имён участников.
+- Обновлена иконка раздела «Калькулятор» — теперь это аккуратный калькулятор.
 - DPS meter now counts only you and your current party; outsiders are excluded from rows and totals. Fights persist across location changes and pauses until you manually reset them, and the "This is me" row buttons were removed in favor of the character field.
 - Buff and debuff timers keep their original end time when re-entering a location, and technical GUID placeholders no longer appear as party nicknames.
+- Updated the Calculator section icon.

@@ -18,7 +18,7 @@ const app = $('#app');
 const icons = {
   map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/>',
   chart:'<path d="M4 20h17 M7 16v-5 M12 16V6 M17 16V9"/>',
-  craft:'<path d="m4 20 9-9 M12 5l3-3 7 7-3 3z M10 7l4 4 M3 17l4 4"/>',
+  craft:'<rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8 M8 10.5h.01 M12 10.5h.01 M16 10.5h.01 M8 14.5h.01 M12 14.5h.01 M16 14.5h.01 M8 18.5h.01 M12 18.5h.01 M16 18.5h.01"/>',
   portal:'<path d="M12 2 21 7v10l-9 5-9-5V7z M12 6l5 3v6l-5 3-5-3V9z M12 9v6"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18 M12 3c-5 5-5 13 0 18 M12 3c5 5 5 13 0 18"/>',
   plus:'<path d="M12 5v14 M5 12h14"/>', minus:'<path d="M5 12h14"/>',

@@ -17,6 +17,7 @@ What's new in 2.5.9:
 - Buff and debuff timers keep their original end time when re-entering a
   location.
 - Technical GUID placeholders no longer appear as party nicknames.
+- The Calculator section has a new calculator icon.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -176,6 +177,7 @@ Node.js уже входит в комплект.
   перезаходе в локацию.
 - Технические GUID-идентификаторы больше не показываются вместо ников
   участников группы.
+- У раздела «Калькулятор» обновлена иконка.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
