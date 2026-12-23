@@ -1,4 +1,4 @@
-AO Liana 2.5.9 for Windows x64
+AO Liana 2.5.10 for Windows x64
 ================================
 
 ENGLISH
@@ -10,7 +10,7 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.9:
+What's new in 2.5.10:
 - The DPS meter now counts only you and your current party. The fight
   persists across location changes and pauses until you manually reset it,
   and your character is set in the character field instead of row buttons.
@@ -160,7 +160,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.9 для Windows x64
+AO Liana 2.5.10 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -169,7 +169,7 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.9:
+Что нового в 2.5.10:
 - DPS-метр теперь считает только ваш персонаж и текущую группу. Бой
   сохраняется при переходах между локациями и паузах до ручного сброса,
   а свой персонаж задаётся в поле «Ваш персонаж» вместо кнопок у строк.
