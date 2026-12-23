@@ -1,4 +1,4 @@
-import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, isReturnableMaterial } from './production.js';
+import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial } from './production.js';
 import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i18n.js';
 import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
@@ -141,7 +141,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.8 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.4.9 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -534,16 +534,15 @@ function materials(){
 function canEnchant(){return enchantableRefinement(recipe())||(Number(recipe()?.tier)>=4&&/_(MAIN_|2H_|HEAD_|ARMOR_|SHOES_|OFF_|BAG|CAPE)/.test('_'+craft.id)&&materialsBaseRegular());}
 function materialsBaseRegular(){return (recipe()?.variants?.[Number(craft.variant)||0]?.resources||[]).some(m=>isEnchantableMaterial(m.item));}
 function materialQuantityHtml(base, returnable, id){
-  const qty=Math.max(1,Math.floor(Number(craft.qty)||1));
-  const gross=requiredMaterialCount(base,qty);
+  const qty=Math.max(1,Math.ceil(Number(craft.qty)||1));
   const returns=returnable&&craft.returns?.[id]!==false;
   const rate=returns?currentBonus().rate:0;
-  const total=effectiveMaterialCount(base,qty,rate,returns);
+  const summary=materialPurchaseSummary(base,qty,rate,returns);
   const parts=[];
-  if(qty>1)parts.push(fmt(base)+' '+translate('шт. / крафт',language));
-  if(returns&&rate>0)parts.push(translate('до возврата',language)+' '+fmt(gross)+' '+translate('шт.',language));
-  else if(!returnable)parts.push(translate('не возвращается',language));
-  return '<b class="material-total">'+(returns&&rate>0?'≈ ':'')+fmt(total)+' '+translate('шт.',language)+'</b>'+
+  if(qty>1)parts.push(fmt(requiredMaterialCount(base,1))+' '+translate('шт. / крафт',language));
+  if(!returnable)parts.push(translate('не возвращается',language));
+  else if(summary.returned>0)parts.push(translate('вернётся',language)+' ≈ '+fmt(summary.returned)+' '+translate('шт.',language));
+  return '<b class="material-total">'+fmt(summary.gross)+' '+translate('шт.',language)+'</b>'+
     (parts.length?'<span class="material-per-craft"> · '+parts.join(' · ')+'</span>':'');
 }
 function updateMaterialQuantities(){
@@ -583,7 +582,7 @@ function applyBestCraftParameters(){
   craft.resource=setup.resource;
   craft.focus=true;
   craft.premium=true;
-  craft.qty=Math.max(1,Math.floor(Number(craft.qty)||1));
+  craft.qty=Math.max(1,Math.ceil(Number(craft.qty)||1));
   if(!r.variants?.[Number(craft.variant)])craft.variant=0;
   craft.returns={};
   if(!saleCities.includes(craft.city))craft.city=setup.craftCity;
@@ -624,7 +623,7 @@ function markManualPrice(key){
   document.querySelectorAll('[data-price-source]').forEach(el=>{if(el.dataset.priceSource===key)el.textContent=priceSource(key);});
 }
 function craftTotals(){
-  const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Number(craft.qty)||1),bonus=currentBonus();
+  const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Math.ceil(Number(craft.qty)||1)),bonus=currentBonus();
   const cost=materials().reduce((s,m)=>{
     const returns=m.returnable&&craft.returns?.[m.id]!==false;
     return s+(Number(craft.prices[m.id])||0)*effectiveMaterialCount(m.count,qty,bonus.rate,returns);
@@ -721,7 +720,7 @@ function renderCraft(){
     (activeCraftSave?button('Сохранить копию','plus','copy-craft'):'') )+
     '<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('craft')+'Параметры крафта</div></div><div class="pad stack">'+
     '<div class="item-search"><label class="field" for="craft-item">Предмет</label><input id="craft-item" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="craft-results" value="'+esc(itemChoice(craft.id))+'" placeholder="Поиск на русском или английском" autocomplete="off"><div id="craft-results" class="item-results hidden" role="listbox"></div></div>'+
-    (recipe()?.variants?.length>1?'<label class="field">Рецепт<select data-craft="variant">'+recipe().variants.map((v,i)=>'<option value="'+i+'" '+(i===(Number(craft.variant)||0)?'selected':'')+'>Вариант '+(i+1)+' · '+esc((v.resources||[]).map(m=>itemLabel(m.item)+' × '+m.count).join(' + '))+'</option>').join('')+'</select></label>':'')+
+    (recipe()?.variants?.length>1?'<label class="field">Рецепт<select data-craft="variant">'+recipe().variants.map((v,i)=>'<option value="'+i+'" '+(i===(Number(craft.variant)||0)?'selected':'')+'>Вариант '+(i+1)+' · '+esc((v.resources||[]).map(m=>itemLabel(m.item)+' × '+Math.ceil(Number(m.count)||0)).join(' + '))+'</option>').join('')+'</select></label>':'')+
     '<div class="form-grid"><label class="field">Тир<select id="craft-tier">'+tierChoices(craft.id,recipes).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===craft.id?'selected':'')+'>T'+t.tier+'</option>').join('')+'</select></label>'+
     '<label class="field">Зачарование<select data-craft="enchant" '+(canEnchant()?'':'disabled')+'>'+(!canEnchant()?[0]:recipe()?.enchantments?[0,...Object.keys(recipe().enchantments).map(Number)]:[0,1,2,3]).map(e=>'<option value="'+e+'" '+(e===Number(craft.enchant||0)?'selected':'')+'>.'+e+'</option>').join('')+'</select></label>'+
     choice('Место крафта','location',[['city','Город'],['hideout','Убежище']],craft.location||'city')+
@@ -729,7 +728,7 @@ function renderCraft(){
       cities.map(c=>'<option class="'+(c===bestCity.city?'best-city-option':'')+'" value="'+c+'" '+(c===(craft.craftCity||craft.city)?'selected':'')+'>'+
       (c===bestCity.city?'★ ':'')+cityLabel(c,language)+'</option>').join('')+'</select></label>':'')+
     '<label class="field">Город продажи<select data-craft="city">'+saleCities.map(c=>'<option value="'+esc(c)+'" '+(c===craft.city?'selected':'')+'>'+esc(cityLabel(c,language))+'</option>').join('')+'</select></label>'+hideoutFields+
-    field('Число крафтов','qty',craft.qty,1,10000)+
+    field('Число крафтов','qty',Math.max(1,Math.ceil(Number(craft.qty)||1)),1,10000)+
     '<label class="field'+flash('daily')+'">Дневной бонус<select data-craft="daily"><option value="0" '+(Number(craft.daily)===0?'selected':'')+'>Без бонуса</option>'+
     dailyRates().map((rate,i)=>'<option value="'+(i===0?10:20)+'" '+(Number(craft.daily)===(i===0?10:20)?'selected':'')+'>+'+fmt(rate)+' к производству</option>').join('')+'</select></label>'+
     choice('Способ продажи','saleMode',[['order','Ордер на продажу'],['instant','Мгновенная продажа']],craft.saleMode||'order')+
@@ -1634,7 +1633,10 @@ document.addEventListener('input',e=>{
   if(t.id==='capture-identity'){capture.identityDraft=t.value;capture.identityDirty=true;return;}
   if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
-  if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');if(t.dataset.craft==='qty')updateMaterialQuantities();updateTotals();}
+  if(t.dataset.craft==='qty'&&t.tagName==='INPUT'){
+    craft.qty=Math.max(1,Math.ceil(Number(t.value)||1));updateMaterialQuantities();updateTotals();return;
+  }
+  if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');updateTotals();}
   if(t.dataset.price){craft.prices[t.dataset.price]=Math.max(0,Number(t.value)||0);markManualPrice(t.dataset.price);updateTotals();}
 });
 document.addEventListener('change',e=>{
@@ -1709,6 +1711,10 @@ document.addEventListener('change',e=>{
       lastAutoPriceKey='';priceRequest++;cancelBestSalePending();
     }
     renderCraft();
+  }
+  if(t.dataset.craft==='qty'&&t.tagName==='INPUT'){
+    const qty=Math.max(1,Math.ceil(Number(t.value)||1));
+    craft.qty=qty;t.value=qty;updateMaterialQuantities();updateTotals();return;
   }
   if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateMaterialQuantities();updateTotals();}
 });

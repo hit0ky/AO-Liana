@@ -84,11 +84,17 @@ export function isRefinedResource(recipe) {
   return recipe?.shopcategory === 'resources' && refinedPattern.test(recipe.uniquename || '');
 }
 export function requiredMaterialCount(count, qty=1) {
-  return Math.max(0, Number(count)||0) * Math.max(1, Math.floor(Number(qty)||1));
+  return Math.ceil(Math.max(0, Number(count)||0)) * Math.max(1, Math.ceil(Number(qty)||1));
+}
+export function materialPurchaseSummary(count, qty=1, rate=0, returns=true) {
+  const gross=requiredMaterialCount(count,qty);
+  const returnRate=Math.min(100,Math.max(0,Number(rate)||0));
+  const rawReturned=gross*returnRate/100;
+  const returned=returns&&rawReturned>0?Math.min(gross,Math.ceil(rawReturned-1e-9)):0;
+  return {gross,total:gross-returned,returned};
 }
 export function effectiveMaterialCount(count, qty=1, rate=0, returns=true) {
-  const total=requiredMaterialCount(count,qty);
-  return returns ? total * (1 - Math.min(100, Math.max(0, Number(rate)||0)) / 100) : total;
+  return materialPurchaseSummary(count,qty,rate,returns).total;
 }
 export function isReturnableMaterial(id, noReturn=false) {
   return !noReturn && !/(ARTEFACT|ARTIFACT|TOKEN)/i.test(String(id||''));

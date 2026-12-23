@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, isReturnableMaterial } from '../production.js';
+import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial } from '../production.js';
 
 const bag = { uniquename: 'T4_BAG', shopcategory: 'accessories', craftingcategory: 'bag' };
 const cloth = { uniquename: 'T4_CLOTH_LEVEL2', shopcategory: 'resources', craftingcategory: 'fiber' };
@@ -22,15 +22,16 @@ test('unknown bonuses are reported and invalid daily values ignored', () => {
   assert.equal(b.recognized, false);
   assert.equal(b.dailyBonus, 0);
 });
-test('required material count scales with the number of crafts',()=>{
+test('required material count scales with the number of crafts and rounds up',()=>{
   assert.equal(requiredMaterialCount(8,1),8);
   assert.equal(requiredMaterialCount(8,5),40);
   assert.equal(requiredMaterialCount(2,0),2);
-  assert.equal(requiredMaterialCount(3,2.9),6);
+  assert.equal(requiredMaterialCount(3,2.9),9);
+  assert.equal(requiredMaterialCount(3.2,1),4);
   assert.equal(requiredMaterialCount(undefined,4),0);
 });
 test('effective material count applies return rate only to returnable materials',()=>{
-  assert.equal(effectiveMaterialCount(8,5,36.7,true).toFixed(3),'25.320');
+  assert.equal(effectiveMaterialCount(8,5,36.7,true),25);
   assert.equal(effectiveMaterialCount(8,5,36.7,false),40);
   assert.equal(effectiveMaterialCount(1,4,50,true),2);
   assert.equal(isReturnableMaterial('T4_LEATHER'),true);
@@ -38,6 +39,24 @@ test('effective material count applies return rate only to returnable materials'
   assert.equal(isReturnableMaterial('T4_ARTIFACT_TEST'),false);
   assert.equal(isReturnableMaterial('T4_TOKEN_TEST'),false);
   assert.equal(isReturnableMaterial('T4_LEATHER',true),false);
+});
+test('material purchase summary keeps whole gross and return amounts rounded up',()=>{
+  const one=materialPurchaseSummary(4,1,46.5,true);
+  assert.equal(one.gross,4);
+  assert.equal(one.total,2);
+  assert.equal(one.returned,2);
+  const many=materialPurchaseSummary(4,5,46.5,true);
+  assert.equal(many.gross,20);
+  assert.equal(many.total,10);
+  assert.equal(many.returned,10);
+  const fractional=materialPurchaseSummary(3.2,1,0,true);
+  assert.equal(fractional.gross,4);
+  assert.equal(fractional.total,4);
+  assert.equal(fractional.returned,0);
+  const noReturn=materialPurchaseSummary(4,5,46.5,false);
+  assert.equal(noReturn.gross,20);
+  assert.equal(noReturn.total,20);
+  assert.equal(noReturn.returned,0);
 });
 test('premium market fees distinguish orders from instant sales',()=>{
   assert.deepEqual(marketFees(true,'order'),{tax:4,setup:2.5,total:6.5});

@@ -86,6 +86,9 @@ test('translate replaces embedded keys for German and Spanish', () => {
   assert.equal(translate('до возврата', 'en'), 'before return');
   assert.equal(translate('до возврата', 'de'), 'vor Rückgabe');
   assert.equal(translate('до возврата', 'es'), 'antes de devolución');
+  assert.equal(translate('вернётся', 'en'), 'returned');
+  assert.equal(translate('вернётся', 'de'), 'zurückgegeben');
+  assert.equal(translate('вернётся', 'es'), 'devuelto');
   assert.equal(translate('не возвращается', 'en'), 'not returned');
   assert.equal(translate('не возвращается', 'de'), 'wird nicht zurückgegeben');
   assert.equal(translate('не возвращается', 'es'), 'no se devuelve');
