@@ -103,3 +103,59 @@ export function bestCraftCity(recipe,focus=false,daily=0) {
   return Object.keys(craftingCities).map(city=>({city,rate:productionBonus(recipe,city,focus,daily).rate}))
     .sort((a,b)=>b.rate-a.rate)[0];
 }
+export function bestCraftSetup(recipe, focus=false, daily=0) {
+  const city=bestCraftCity(recipe,focus,daily);
+  const biomes=['none',...Object.keys(biomeCities)];
+  const resources=['none',...Object.keys(refiningCities)];
+  let hideout=null;
+  for(const hideoutType of ['outlands','roads']){
+    const power=9, zoneQuality=hideoutType==='roads'?1:6;
+    for(const biome of biomes){
+      for(const resource of hideoutType==='roads'?resources:['none']){
+        const candidate={location:'hideout',hideoutType,power,zoneQuality,biome,resource};
+        const rate=productionBonus(recipe,'',focus,daily,candidate).rate;
+        if(!hideout||rate>hideout.rate+1e-9)hideout={...candidate,rate};
+      }
+    }
+  }
+  const useHideout=hideout.rate>city.rate+1e-9;
+  return {
+    location:useHideout?'hideout':'city',
+    craftCity:city.city,
+    hideoutType:hideout.hideoutType,
+    power:hideout.power,
+    zoneQuality:hideout.zoneQuality,
+    biome:hideout.biome,
+    resource:hideout.resource,
+    rate:useHideout?hideout.rate:city.rate,
+    cityRate:city.rate,
+    hideoutRate:hideout.rate
+  };
+}
+export function bestSaleMarket(rows, itemId, cities, options={}) {
+  const quality=!!options.quality, premium=options.premium!==false;
+  let best=null;
+  for(const city of cities){
+    for(const mode of ['order','instant']){
+      const field=mode==='instant'?'buy_price_max':'sell_price_min';
+      let price=null;
+      if(quality){
+        const prices={};
+        for(let q=1;q<=4;q++){
+          const row=rows.find(r=>r.item_id===itemId&&r.quality===q&&r.city===city);
+          const value=Number(row?.[field]);
+          if(value>0)prices[q]=value;
+        }
+        price=averageQualityPrice(prices,true);
+      }else{
+        const row=rows.find(r=>r.item_id===itemId&&r.quality===1&&r.city===city);
+        const value=Number(row?.[field]);
+        price=value>0?value:null;
+      }
+      if(price===null)continue;
+      const net=price*(1-marketFees(premium,mode).total/100);
+      if(!best||net>best.net+1e-9)best={city,mode,price,net};
+    }
+  }
+  return best;
+}

@@ -97,7 +97,7 @@ const en = {
   'Рецепт':'Recipe','Вариант':'Variant','Зачарование':'Enchantment','Число крафтов':'Craft count',
   'Дневной бонус':'Daily bonus','к производству':'production',
   'Налог продажи, %':'Sales tax, %','Плата за станок / крафт':'Station fee / craft',
-  'Использовать фокус':'Use focus','Возврат ресурсов':'Resource return',
+  'Использовать фокус':'Use focus','Возврат ресурсов':'Resource return','Лучшие параметры':'Best parameters',
   'Город ':'City ',
   'Специализация для этой категории не определена. Учтена базовая ставка города.':'Specialty unknown for this category. The base city bonus is used.',
   'Материалы и цены':'Materials and prices','Загрузить цены':'Load prices','Возвращается':'Returned',
@@ -118,7 +118,7 @@ const en = {
   'Не удалось получить данные.':'Could not retrieve data.','Внешний сервис вернул':'External service returned',
   'Выберите предмет из списка':'Choose an item from the list','Ничего не найдено':'No matches','Цены обновлены:':'Prices updated:',
   ' из ':' of ',
-  'Кэрлеон':'Caerleon',
+  'Кэрлеон':'Caerleon','Чёрный рынок':'Black Market',
   'Лут-логер':'Loot logger','DPS-метр':'DPS meter',
   'Живой журнал добычи из игровых событий: кто, что и откуда забрал.':'Live loot log from game events: who took what and from where.',
   'Урон и исцеление участников боя в реальном времени.':'Real-time damage and healing for combat participants.',
@@ -421,7 +421,7 @@ const de = {
   'Рецепт':'Rezept','Вариант':'Variante','Зачарование':'Verzauberung','Число крафтов':'Anzahl Herstellungen',
   'Дневной бонус':'Tagesbonus','к производству':'Herstellung',
   'Налог продажи, %':'Verkaufssteuer, %','Плата за станок / крафт':'Werkbankgebühr / Herstellung',
-  'Использовать фокус':'Fokus verwenden','Возврат ресурсов':'Ressourcenrückgabe',
+  'Использовать фокус':'Fokus verwenden','Возврат ресурсов':'Ressourcenrückgabe','Лучшие параметры':'Beste Parameter',
   'Город ':'Stadt ',
   'Специализация для этой категории не определена. Учтена базовая ставка города.':'Spezialisierung für diese Kategorie unbekannt. Der Basisstadtbonus wird verwendet.',
   'Материалы и цены':'Materialien und Preise','Загрузить цены':'Preise laden','Возвращается':'Rückgabe',
@@ -442,7 +442,7 @@ const de = {
   'Не удалось получить данные.':'Daten konnten nicht abgerufen werden.','Внешний сервис вернул':'Externer Dienst meldete',
   'Выберите предмет из списка':'Wähle einen Gegenstand aus der Liste','Ничего не найдено':'Nichts gefunden','Цены обновлены:':'Preise aktualisiert:',
   ' из ':' von ',
-  'Кэрлеон':'Caerleon',
+  'Кэрлеон':'Caerleon','Чёрный рынок':'Schwarzmarkt',
   'Лут-логер':'Loot-Logger','DPS-метр':'DPS-Meter',
   'Живой журнал добычи из игровых событий: кто, что и откуда забрал.':'Live-Beuteprotokoll aus Spielereignissen: wer was woher genommen hat.',
   'Урон и исцеление участников боя в реальном времени.':'Schaden und Heilung der Kampfteilnehmer in Echtzeit.',
@@ -745,7 +745,7 @@ const es = {
   'Рецепт':'Receta','Вариант':'Variante','Зачарование':'Encantamiento','Число крафтов':'Cantidad de fabricaciones',
   'Дневной бонус':'Bonificación diaria','к производству':'fabricación',
   'Налог продажи, %':'Impuesto de venta, %','Плата за станок / крафт':'Tarifa de estación / fabricación',
-  'Использовать фокус':'Usar foco','Возврат ресурсов':'Retorno de recursos',
+  'Использовать фокус':'Usar foco','Возврат ресурсов':'Retorno de recursos','Лучшие параметры':'Mejores parámetros',
   'Город ':'Ciudad ',
   'Специализация для этой категории не определена. Учтена базовая ставка города.':'Especialización desconocida para esta categoría. Se usa la bonificación base de la ciudad.',
   'Материалы и цены':'Materiales y precios','Загрузить цены':'Cargar precios','Возвращается':'Devuelto',
@@ -766,7 +766,7 @@ const es = {
   'Не удалось получить данные.':'No se pudieron obtener los datos.','Внешний сервис вернул':'El servicio externo devolvió',
   'Выберите предмет из списка':'Elige un objeto de la lista','Ничего не найдено':'Sin resultados','Цены обновлены:':'Precios actualizados:',
   ' из ':' de ',
-  'Кэрлеон':'Caerleon',
+  'Кэрлеон':'Caerleon','Чёрный рынок':'Mercado Negro',
   'Лут-логер':'Registro de botín','DPS-метр':'Medidor DPS',
   'Живой журнал добычи из игровых событий: кто, что и откуда забрал.':'Registro de botín en vivo de eventos del juego: quién, qué y de dónde lo tomó.',
   'Урон и исцеление участников боя в реальном времени.':'Daño y curación de los participantes del combate en tiempo real.',
@@ -1034,4 +1034,4 @@ export function localize(root, language) {
     }
   }
 }
-export const cityLabel = city => city;
+export const cityLabel = (city, language) => city === 'Black Market' ? translate('Чёрный рынок', language || 'ru') : city;

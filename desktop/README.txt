@@ -1,4 +1,4 @@
-AO Liana 2.4.6 for Windows x64
+AO Liana 2.4.7 for Windows x64
 ================================
 
 ENGLISH
@@ -124,7 +124,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.4.6 для Windows x64
+AO Liana 2.4.7 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.

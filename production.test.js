@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, setProductionReference, dailyRates } from './production.js';
+import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates } from './production.js';
 
 const bag = { uniquename: 'T4_BAG', shopcategory: 'accessories', craftingcategory: 'bag' };
 const cloth = { uniquename: 'T4_CLOTH_LEVEL2', shopcategory: 'resources', craftingcategory: 'fiber' };
@@ -63,6 +63,52 @@ test('material prices select the cheapest available sell offer by city',()=>{
 test('best crafting city follows the item specialty',()=>{
   assert.equal(bestCraftCity({shopcategory:'armor',craftingcategory:'plate_shoes'}).city,'Martlock');
   assert.equal(bestCraftCity(cloth).city,'Lymhurst');
+});
+test('best craft setup chooses the highest return between city and hideout',()=>{
+  const shoes=bestCraftSetup({shopcategory:'armor',craftingcategory:'plate_shoes'});
+  assert.equal(shoes.location,'hideout');
+  assert.equal(shoes.hideoutType,'outlands');
+  assert.equal(shoes.power,9);
+  assert.equal(shoes.zoneQuality,6);
+  assert.equal(shoes.biome,'highland');
+  assert.ok(shoes.rate>shoes.cityRate);
+  const refined=bestCraftSetup(cloth);
+  assert.equal(refined.location,'city');
+  assert.equal(refined.craftCity,'Lymhurst');
+  assert.equal(refined.rate,refined.cityRate);
+  const bagSetup=bestCraftSetup(bag);
+  assert.equal(bagSetup.location,'city');
+  assert.equal(bagSetup.craftCity,'Brecilien');
+});
+test('best sale market compares cities and sale modes after fees',()=>{
+  const rows=[
+    {item_id:'T4_BAG',city:'Caerleon',quality:1,sell_price_min:1000,buy_price_max:940},
+    {item_id:'T4_BAG',city:'Martlock',quality:1,sell_price_min:1100,buy_price_max:1080},
+    {item_id:'T4_BAG',city:'Lymhurst',quality:1,sell_price_min:1100,buy_price_max:500}
+  ];
+  const best=bestSaleMarket(rows,'T4_BAG',['Caerleon','Martlock','Lymhurst']);
+  assert.equal(best.city,'Martlock');
+  assert.equal(best.mode,'instant');
+  assert.ok(Math.abs(best.net-1080*0.96)<1e-8);
+  assert.equal(bestSaleMarket(rows,'T4_HAMMER',['Caerleon']),null);
+});
+test('best sale market averages quality prices for expected revenue',()=>{
+  const rows=[1,2,3,4].map(q=>({item_id:'T4_BAG',city:'Caerleon',quality:q,
+    sell_price_min:500*q,buy_price_max:500*q+10}));
+  const best=bestSaleMarket(rows,'T4_BAG',['Caerleon'],{quality:true});
+  assert.equal(best.city,'Caerleon');
+  assert.equal(best.mode,'instant');
+  assert.ok(Math.abs(best.price-averageQualityPrice({1:510,2:1010,3:1510,4:2010},true))<1e-8);
+});
+test('best sale market compares Black Market buy orders with cities',()=>{
+  const rows=[
+    {item_id:'T4_SWORD',city:'Caerleon',quality:1,sell_price_min:5000,buy_price_max:4000},
+    {item_id:'T4_SWORD',city:'Black Market',quality:1,sell_price_min:0,buy_price_max:6000}
+  ];
+  const best=bestSaleMarket(rows,'T4_SWORD',['Caerleon','Black Market']);
+  assert.equal(best.city,'Black Market');
+  assert.equal(best.mode,'instant');
+  assert.ok(Math.abs(best.net-6000*0.96)<1e-8);
 });
 test('validated reference updates production and market fees',()=>{
   assert.equal(setProductionReference({}),false);

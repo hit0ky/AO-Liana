@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGUAGES, normalizeLanguage, localeOf, translate } from './i18n.js';
+import { LANGUAGES, normalizeLanguage, localeOf, translate, cityLabel } from './i18n.js';
 
 test('language helpers normalize and map supported locales', () => {
   assert.deepEqual(LANGUAGES, ['ru', 'en', 'de', 'es']);
@@ -66,6 +66,21 @@ test('translate replaces embedded keys for German and Spanish', () => {
   assert.equal(translate('Партнёр получил', 'es'), 'Socio recibió');
   assert.equal(translate('Общий лут: 1 000', 'de'), 'Gesamtbeute: 1 000');
   assert.equal(translate('Нажмите, чтобы сделать основным', 'es'), 'Haz clic para marcar como principal');
+});
+
+test('craft best parameters label is translated in every language', () => {
+  assert.equal(translate('Лучшие параметры', 'ru'), 'Лучшие параметры');
+  assert.equal(translate('Лучшие параметры', 'en'), 'Best parameters');
+  assert.equal(translate('Лучшие параметры', 'de'), 'Beste Parameter');
+  assert.equal(translate('Лучшие параметры', 'es'), 'Mejores parámetros');
+});
+
+test('Black Market city label is translated in every language', () => {
+  assert.equal(cityLabel('Black Market', 'ru'), 'Чёрный рынок');
+  assert.equal(cityLabel('Black Market', 'en'), 'Black Market');
+  assert.equal(cityLabel('Black Market', 'de'), 'Schwarzmarkt');
+  assert.equal(cityLabel('Black Market', 'es'), 'Mercado Negro');
+  assert.equal(cityLabel('Caerleon', 'ru'), 'Caerleon');
 });
 
 test('translate caches repeated strings and keeps surrounding whitespace', () => {

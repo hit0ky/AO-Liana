@@ -37,3 +37,11 @@ test('manual price overrides and market timestamps survive saving',()=>{
   assert.equal(snap.priceTimes.T4_CLOTH,'2026-01-01T12:00:00Z');
   assert.equal(snap.priceCities.T4_CLOTH,'Lymhurst');
 });
+test('Black Market sale city survives saving while crafting city stays a city',()=>{
+  const snap=craftSnapshot({id:'T4_BAG',city:'Black Market',craftCity:'Black Market',
+    saleMode:'instant',priceCities:{T4_LEATHER:'Black Market'}});
+  assert.equal(snap.city,'Black Market');
+  assert.equal(snap.saleMode,'instant');
+  assert.equal(snap.craftCity,'Caerleon');
+  assert.equal(snap.priceCities.T4_LEATHER,'Black Market');
+});

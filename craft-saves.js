@@ -1,5 +1,6 @@
 export const SAVE_KEY = 'avalon-atlas-crafts-v1';
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
+const saleCities = [...cities,'Black Market'];
 const number = (v, min=0, max=1e12) => Math.min(max, Math.max(min, Number(v) || 0));
 export function craftSnapshot(craft) {
   const prices={}, returns={},qualityPrices={},manualPrices={},priceTimes={},priceCities={};
@@ -15,13 +16,13 @@ export function craftSnapshot(craft) {
   for(const [key,value] of Object.entries(craft.priceTimes||{}))
     if(/^(?:[A-Z0-9_@.-]{2,100}|quality:[1-4]|sale)$/.test(key)&&typeof value==='string')priceTimes[key]=value;
   for(const [key,value] of Object.entries(craft.priceCities||{}))
-    if(/^[A-Z0-9_@.-]{2,100}$/.test(key)&&cities.includes(value))priceCities[key]=value;
+    if(/^[A-Z0-9_@.-]{2,100}$/.test(key)&&saleCities.includes(value))priceCities[key]=value;
   if(!craft.manualPrices){
     for(const id of Object.keys(prices))if(prices[id]>0)manualPrices[id]=true;
     for(const q of Object.keys(qualityPrices))if(qualityPrices[q]>0)manualPrices['quality:'+q]=true;
     if(Number(craft.sale)>0)manualPrices.sale=true;
   }
-  return { id: String(craft.id || ''), city: cities.includes(craft.city)?craft.city:'Caerleon',
+  return { id: String(craft.id || ''), city: saleCities.includes(craft.city)?craft.city:'Caerleon',
     craftCity:cities.includes(craft.craftCity)?craft.craftCity:(cities.includes(craft.city)?craft.city:'Caerleon'),
     location:craft.location==='hideout'?'hideout':'city',
     hideoutType:craft.hideoutType==='roads'?'roads':'outlands',

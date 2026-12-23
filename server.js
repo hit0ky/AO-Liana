@@ -240,7 +240,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/prices') {
         const ids = (url.searchParams.get('ids') || '').split(',');
         const city = url.searchParams.get('city') || 'Caerleon';
-        const cities = ['Caerleon', 'Bridgewatch', 'Fort Sterling', 'Lymhurst', 'Martlock', 'Thetford', 'Brecilien'];
+        const cities = ['Caerleon', 'Bridgewatch', 'Fort Sterling', 'Lymhurst', 'Martlock', 'Thetford', 'Brecilien', 'Black Market'];
         if (!ids.length || ids.length > 30 || ids.some(id => !/^[A-Z0-9_@.-]{2,100}$/.test(id)) || !cities.includes(city)) return send(res, 400, { error: 'Некорректные параметры рынка' });
         const data = await upstream(`${region.market}/stats/prices/${ids.join(',')}.json?locations=${encodeURIComponent(url.searchParams.get('all')==='1'?cities.join(','):city)}`);
         return send(res, 200, data);
