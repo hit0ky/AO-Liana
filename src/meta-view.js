@@ -29,12 +29,9 @@ export function weaponAltLabel(entry, lang = 'ru') {
 
 export function weaponIndex(recipes = [], localized = {}, names = {}) {
   const families = new Map();
-  for (const recipe of Array.isArray(recipes) ? recipes : []) {
-    const id = recipe?.uniquename || '';
-    const match = id.match(/^T(\d+)_((?:MAIN_|2H_)[A-Z0-9_]+)$/);
-    if (!match || /_TOOL(?:_|$)/.test(id) || String(recipe.shopcategory || '').toLowerCase() === 'tools') continue;
-    const tier = Number(match[1]);
-    const family = match[2];
+  const pattern = /^T(\d+)_((?:MAIN_|2H_)[A-Z0-9_]+)$/;
+  const toolFamily = /^(?:2H_TOOL_|MAIN_PICKAXE$)/;
+  const add = (id, tier, family) => {
     if (!families.has(family)) families.set(family, { id: family, tiers: new Map(), searchParts: new Set() });
     const entry = families.get(family);
     const pair = itemNames(id, localized, names);
@@ -42,6 +39,19 @@ export function weaponIndex(recipes = [], localized = {}, names = {}) {
     entry.searchParts.add(pair[0]);
     entry.searchParts.add(pair[1]);
     entry.searchParts.add(family);
+    entry.searchParts.add(family.replace(/_/g, ' '));
+  };
+  for (const recipe of Array.isArray(recipes) ? recipes : []) {
+    const id = recipe?.uniquename || '';
+    const match = id.match(pattern);
+    if (!match || toolFamily.test(match[2]) || /_TOOL(?:_|$)/.test(id) || String(recipe.shopcategory || '').toLowerCase() === 'tools') continue;
+    if (!localized[id] && !localized[id.replace(/@\d+$/, '')] && !names[id]) continue;
+    add(id, Number(match[1]), match[2]);
+  }
+  for (const id of Object.keys(localized && typeof localized === 'object' ? localized : {})) {
+    const match = id.match(pattern);
+    if (!match || toolFamily.test(match[2]) || /_TOOL(?:_|$)/.test(id)) continue;
+    add(id, Number(match[1]), match[2]);
   }
   return [...families.values()].map(entry => {
     const tiers = [...entry.tiers.keys()].sort((a, b) => a - b);

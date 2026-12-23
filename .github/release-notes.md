@@ -1,4 +1,6 @@
-- В DPS-метре появилась кнопка «Скопировать для чата»: она копирует сводку боя по вам и группе с уроном, DPS, долей, исцелением и оружием.
-- Сводка готова для вставки в игровой чат или Discord.
-- Added a "Copy for chat" button to the DPS meter: it copies a fight summary for you and your party with damage, DPS, share, healing and weapons.
-- The summary is ready to paste into game chat or Discord.
+- Исправлена статистика игроков: история событий снова загружается и объединяется с данными игры, даже если старый кэш API устарел.
+- В мете, поиске предметов и калькуляторе крафта теперь есть всё оружие и снаряжение, включая «Светоч», «Посох порождений Ада» и кристаллические предметы.
+- Выпадающий список подсказок в мете и поиске предметов стал выше и больше не обрезается.
+- Fixed Player Statistics: event history loads and merges with game data even when the cached API response was stale.
+- Builds & Meta, item search and the crafting calculator now include every weapon and item, including Lightcaller, Hellspawn Staff and crystal gear.
+- The suggestion dropdown in meta and item search is taller and no longer clipped.

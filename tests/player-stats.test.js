@@ -33,6 +33,11 @@ test('event history is limited to the last week',()=>{
   assert.deepEqual(recentEventEntries(top,now).map(x=>x.e.EventId),[5]);
   assert.deepEqual(recentEventEntries([{e:{EventId:9}}],now),[]);
 });
+test('nanosecond API timestamps stay inside the last-week window',()=>{
+  const now=Date.parse('2026-12-23T20:00:00Z');
+  const entries=eventEntries([],[{EventId:475906359,TimeStamp:'2026-12-22T12:52:10.522919900Z',TotalVictimKillFame:361017}],[]);
+  assert.deepEqual(recentEventEntries(entries,now).map(x=>x.e.EventId),[475906359]);
+});
 test('comparison retains missing counters without treating them as zero',()=>{
   const rows=comparisonRows({KillFame:100,LifetimeStatistics:{PvE:{Total:50}}},
     {KillFame:70,LifetimeStatistics:{Gathering:{All:{Total:5}}}},'en');

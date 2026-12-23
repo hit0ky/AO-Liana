@@ -27,6 +27,13 @@ test('local application serves data and validates requests', async () => {
     assert.ok(Object.keys(zones).length > 100);
     const recipes = await (await fetch(address + '/data/recipes.json')).json();
     assert.ok(recipes.some(r => r.uniquename === 'T4_BAG'));
+    const extra = await fetch(address + '/data/extra-recipes.json');
+    assert.equal(extra.status, 200);
+    assert.match(extra.headers.get('content-type'), /application\/json/);
+    const extraRecipes = await extra.json();
+    assert.ok(extraRecipes.some(r => r.uniquename === 'T4_2H_SHAPESHIFTER_AVALON'));
+    assert.ok(extraRecipes.some(r => r.uniquename === 'T4_2H_SHAPESHIFTER_HELL'));
+    assert.ok(extraRecipes.some(r => r.uniquename === 'T4_CAPEITEM_AVALON'));
     const spells = await (await fetch(address + '/data/spells.json')).json();
     assert.equal(spells.version, 1);
     assert.equal(spells.buffs['4081'], 'SPRINT');

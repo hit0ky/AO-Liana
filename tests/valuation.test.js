@@ -49,6 +49,16 @@ test('history keeps a week of events with both builds and loot',()=>{
   assert.equal(valuationEvents(history.kills,history.deaths)[1].items.length,3);
   assert.equal(history.deaths[0].Killer.Name,'Legacy');
 });
+test('history survives malformed stored data and keeps nanosecond event timestamps',()=>{
+  const now=Date.parse('2026-12-23T20:00:00Z');
+  const death={EventId:475906359,TimeStamp:'2026-12-22T12:52:10.522919900Z',TotalVictimKillFame:361017,
+    Killer:{Name:'Mateuszzz',Equipment:{}},Victim:{Name:'Kiriewka123',Equipment:{}}};
+  const history=mergeHistory({kills:{broken:true},deaths:'broken'},[], [death],now);
+  assert.equal(history.kills.length,0);
+  assert.deepEqual(history.deaths.map(e=>e.EventId),[475906359]);
+  assert.equal(history.deaths[0].Killer.Name,'Mateuszzz');
+  assert.deepEqual(mergeHistory(null,'bad',{bad:true},now),{kills:[],deaths:[]});
+});
 test('market average uses one positive price per city and quality',()=>{
   const rows=[
     {item_id:'T4_CLOTH',quality:1,city:'A',sell_price_min:100},

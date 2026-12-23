@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { META_SLOTS, META_FILTERS, displayName, weaponLabel, weaponAltLabel, weaponIndex, searchWeapons, metaAutocompleteHtml, buildCost, metaResultsHtml, metaBody } from '../src/meta-view.js';
 import { translate } from '../src/i18n.js';
+const readJson = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
 const recipes = [
   { uniquename: 'T4_MAIN_HOLYSTAFF_AVALON', shopcategory: 'weapons' },
@@ -59,9 +61,42 @@ test('weapon index groups tiers and skips tools', () => {
 });
 
 test('weapon index falls back to the highest available tier', () => {
-  const index = weaponIndex([{ uniquename: 'T6_MAIN_HOLYSTAFF_AVALON', shopcategory: 'weapons' }], localized, {});
+  const only = { T6_MAIN_HOLYSTAFF_AVALON: localized.T6_MAIN_HOLYSTAFF_AVALON };
+  const index = weaponIndex([{ uniquename: 'T6_MAIN_HOLYSTAFF_AVALON', shopcategory: 'weapons' }], only, {});
   assert.equal(index[0].sampleId, 'T6_MAIN_HOLYSTAFF_AVALON');
   assert.deepEqual(index[0].name, ['Hallowfall', 'Благодатный посох']);
+});
+
+test('weapon index includes named weapon families absent from the recipe catalog', () => {
+  const extraLocalized = {
+    T4_2H_SHAPESHIFTER_HELL: ["Adept's Hellspawn Staff", 'Посох порождений Ада (знаток)'],
+    T5_2H_SHAPESHIFTER_AVALON: ["Expert's Lightcaller", 'Светоч (эксперт)'],
+    T4_2H_BOW_CRYSTAL: ["Adept's Skystrider Bow", 'Лук небесного странника (знаток)'],
+    T4_2H_TOOL_PICK: ["Adept's Pickaxe", 'Кирка (знаток)']
+  };
+  const index = weaponIndex([], extraLocalized, {});
+  assert.deepEqual(index.map(item => item.id).sort(), ['2H_BOW_CRYSTAL', '2H_SHAPESHIFTER_AVALON', '2H_SHAPESHIFTER_HELL']);
+  assert.equal(searchWeapons('светоч', index)[0].id, '2H_SHAPESHIFTER_AVALON');
+  assert.equal(searchWeapons('порождений ада', index)[0].id, '2H_SHAPESHIFTER_HELL');
+  assert.equal(searchWeapons('skystrider', index)[0].id, '2H_BOW_CRYSTAL');
+  assert.equal(searchWeapons('кирка', index).length, 0);
+});
+
+test('real catalog exposes every named weapon family including Lightcaller and Hellspawn Staff', () => {
+  const localizedNames = readJson('../src/data/item-names.json');
+  const allRecipes = [...readJson('../src/data/recipes-source.json'), ...readJson('../src/data/extra-recipes.json')];
+  const english = readJson('../src/data/names-source.json');
+  const index = weaponIndex(allRecipes, localizedNames, english);
+  const ids = new Set(index.map(item => item.id));
+  for (const id of ['2H_SHAPESHIFTER_AVALON', '2H_SHAPESHIFTER_HELL', '2H_BOW_CRYSTAL', 'MAIN_SWORD_CRYSTAL']) {
+    assert.ok(ids.has(id), 'missing ' + id);
+  }
+  assert.equal(index.length, 137);
+  assert.equal(searchWeapons('светоч', index, 40)[0].id, '2H_SHAPESHIFTER_AVALON');
+  assert.equal(searchWeapons('посох порождений ада', index, 40)[0].id, '2H_SHAPESHIFTER_HELL');
+  const staffs = searchWeapons('посох', index, 40);
+  assert.ok(staffs.some(item => item.id === '2H_SHAPESHIFTER_HELL'));
+  assert.ok(staffs.some(item => item.id === '2H_ARCANESTAFF_CRYSTAL'));
 });
 
 test('autocomplete escapes content and marks selection', () => {

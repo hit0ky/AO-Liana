@@ -88,9 +88,11 @@ function historyPlayer(player, loot) {
 }
 export function mergeHistory(previous={},kills=[],deaths=[],now=Date.now()) {
   const since=now-VALUATION_PERIODS.week;
+  const list=value=>Array.isArray(value)?value:[];
+  const prior=previous&&typeof previous==='object'?previous:{};
   const merge=(old, fresh)=>{
     const entries=new Map();
-    for(const event of [...old,...fresh]){
+    for(const event of [...list(old),...list(fresh)]){
       const time=Date.parse(event?.TimeStamp);
       if(event?.EventId==null||!Number.isFinite(time)||time<since)continue;
       entries.set(String(event.EventId),{EventId:event.EventId,TimeStamp:event.TimeStamp,
@@ -100,5 +102,5 @@ export function mergeHistory(previous={},kills=[],deaths=[],now=Date.now()) {
     }
     return [...entries.values()].sort((a,b)=>(Date.parse(b.TimeStamp)||0)-(Date.parse(a.TimeStamp)||0)).slice(0,500);
   };
-  return {kills:merge(previous.kills||[],kills),deaths:merge(previous.deaths||[],deaths)};
+  return {kills:merge(prior.kills,kills),deaths:merge(prior.deaths,deaths)};
 }

@@ -116,6 +116,7 @@ const files = new Map([
   ['/data/names.json', ['data/names-source.json', 'application/json']],
   ['/data/item-names.json', ['data/item-names.json', 'application/json']],
   ['/data/dragon.json', ['data/dragon-data.json', 'application/json']]
+  ,['/data/extra-recipes.json', ['data/extra-recipes.json', 'application/json']]
   ,['/data/city-bonuses.json', ['data/city-bonuses.json', 'application/json']]
   ,['/data/spells.json', ['data/spell-effects.json', 'application/json']]
 ]);
@@ -326,11 +327,12 @@ const server = http.createServer(async (req, res) => {
       const player = url.pathname.match(/^\/api\/player\/([\w-]{8,64})$/);
       if (player) {
         const id = player[1];
+        const cb = Date.now();
         const [profile, kills, deaths, topKills] = await Promise.all([
-          upstream(`${region.game}/players/${id}`),
-          upstream(`${region.game}/players/${id}/kills`),
-          upstream(`${region.game}/players/${id}/deaths`),
-          upstream(`${region.game}/players/${id}/topkills`).catch(()=>null)
+          upstream(`${region.game}/players/${id}?cb=${cb}`),
+          upstream(`${region.game}/players/${id}/kills?cb=${cb}`),
+          upstream(`${region.game}/players/${id}/deaths?cb=${cb}`),
+          upstream(`${region.game}/players/${id}/topkills?cb=${cb}`).catch(()=>null)
         ]);
         return send(res, 200, { profile, kills, deaths, topKills });
       }

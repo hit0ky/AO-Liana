@@ -30,6 +30,18 @@ test('Russian and English queries find the same item', () => {
   assert.ok(searchItems('cleric robe',index).some(x=>x.id===id));
   assert.deepEqual(itemNames('T4_CLOTH',localized,english),['Fine Cloth','Изысканная ткань']);
 });
+test('supplemental recipes add missing weapons, offhands and capes to craft search', () => {
+  const extra=read(new URL('../src/data/extra-recipes.json', import.meta.url));
+  assert.equal(extra.length,151);
+  assert.ok(extra.every(isSelectableCraft));
+  assert.ok(extra.every(r=>itemNames(r.uniquename,localized,english)[1]!==r.uniquename.replace(/^T\d+_/,'')));
+  const full=makeSearchIndex([...recipes,...extra],localized,english);
+  assert.ok(searchItems('светоч',full).some(x=>x.id==='T4_2H_SHAPESHIFTER_AVALON'));
+  assert.ok(searchItems('посох порождений ада',full).some(x=>x.id==='T4_2H_SHAPESHIFTER_HELL'));
+  assert.ok(searchItems('астральный посох',full).some(x=>x.id==='T4_2H_ARCANESTAFF_CRYSTAL'));
+  assert.ok(searchItems('факел синего пламени',full).some(x=>x.id==='T4_OFF_TORCH_CRYSTAL'));
+  assert.ok(searchItems('авалонский плащ',full).some(x=>x.id==='T4_CAPEITEM_AVALON'));
+});
 test('enchanted material IDs and tier labels', () => {
   assert.equal(marketId('T4_CLOTH_LEVEL1'),'T4_CLOTH_LEVEL1@1');
   assert.equal(tierLabel('T4_CLOTH_LEVEL1'),'T4.1');

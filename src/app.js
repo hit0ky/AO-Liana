@@ -159,7 +159,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.13 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.14 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -479,6 +479,7 @@ function setValuationPeriod(period){
   renderStats();
 }
 function rememberHistory(s){
+  if(!s?.profile?.Id)return;
   const key='avalon-kill-history:'+(s.region||region)+':'+s.profile.Id;
   let previous={};
   try{previous=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
@@ -501,7 +502,7 @@ async function loadValuation(s){
     const prices=averageMarketPrices(marketRows,cities);
     const entries=valuationEntries(events,prices);
     s.valuation={loading:false,entries,events:Object.fromEntries(entries.map(e=>[e.kind+':'+e.id,{value:e.value,missing:e.missing}]))};
-  }catch{if(request!==valuationRequest||statsState!==s)return;s.valuation={error:true};}
+  }catch{if(request!==valuationRequest||statsState!==s)return;s.valuation={error:true};if(view==='stats'&&canRefreshView())renderStats();return;}
   if(view==='stats'&&canRefreshView())renderStats();
 }
 function dateTime(value){
@@ -581,7 +582,7 @@ function buildCard(title,player){
     }).join('')+'</div></div>';
 }
 function eventPanel(s){
-  const rawKills=s.history?.kills||s.kills||[],rawDeaths=s.history?.deaths||s.deaths||[];
+  const rawKills=[...(s.history?.kills||[]),...(s.kills||[])],rawDeaths=[...(s.history?.deaths||[]),...(s.deaths||[])];
   const allRecent=recentEventEntries(eventEntries(rawKills,rawDeaths,s.topKills||[],'all'));
   const entries=eventFilter==='all'?allRecent:recentEventEntries(eventEntries(rawKills,rawDeaths,s.topKills||[],eventFilter));
   const averages=eventFameAverages(allRecent);
@@ -617,8 +618,9 @@ async function playerProfile(id){
   const q=statsState.query,server=region;eventFilter='all';statsState={query:q,server,loading:true};renderStats();
   try{const d=await json('/api/player/'+encodeURIComponent(id)+'?region='+server);if(region!==server)return;statsState={query:q,server,...d};}
   catch(e){if(region!==server)return;statsState={query:q,server,error:e.message};}
+  if(statsState.profile)rememberHistory(statsState);
   if(view==='stats')renderStats();
-  if(statsState.profile){rememberHistory(statsState);loadValuation(statsState);}
+  if(statsState.profile)loadValuation(statsState);
 }
 function recipe(){return recipes.find(r=>r.uniquename===craft.id);}
 function variant(){return recipe()?.enchantments?.[craft.enchant]||recipe()?.variants?.[Number(craft.variant)||0]||recipe()?.variants?.[0];}
@@ -829,7 +831,7 @@ function renderCraft(){
   shell(heading('Производство / Экономика','Калькулятор крафта','Рассчитайте стоимость материалов, возврат ресурсов и прибыль.',
     button(activeCraftSave?'Обновить расчёт':'Сохранить расчёт','download','save-craft','primary')+
     (activeCraftSave?button('Сохранить копию','plus','copy-craft'):'') )+
-    '<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('craft')+'Параметры крафта</div></div><div class="pad stack">'+
+    '<div class="board-layout"><div class="stack"><section class="panel item-search-panel"><div class="panel-head"><div class="panel-title">'+I('craft')+'Параметры крафта</div></div><div class="pad stack">'+
     '<div class="item-search"><label class="field" for="craft-item">Предмет</label><input id="craft-item" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="craft-results" value="'+esc(itemChoice(craft.id))+'" placeholder="Поиск на русском или английском" autocomplete="off"><div id="craft-results" class="item-results hidden" role="listbox"></div></div>'+
     (recipe()?.variants?.length>1?'<label class="field">Рецепт<select data-craft="variant">'+recipe().variants.map((v,i)=>'<option value="'+i+'" '+(i===(Number(craft.variant)||0)?'selected':'')+'>Вариант '+(i+1)+' · '+esc((v.resources||[]).map(m=>itemLabel(m.item)+' × '+Math.ceil(Number(m.count)||0)).join(' + '))+'</option>').join('')+'</select></label>':'')+
     '<div class="form-grid"><label class="field">Тир<select id="craft-tier">'+tierChoices(craft.id,recipes).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===craft.id?'selected':'')+'>T'+t.tier+'</option>').join('')+'</select></label>'+
@@ -2124,7 +2126,7 @@ document.addEventListener('input',e=>{
       metaState.weapon=null;metaState.data=null;metaState.priceMap={};metaState.error='';metaState.loading=false;
       metaState.request++;metaState.priceRequest++;updateMetaOutput();
     }
-    metaState.matches=searchWeapons(t.value,metaWeapons,8);metaState.active=0;metaState.open=Boolean(t.value.trim());
+    metaState.matches=searchWeapons(t.value,metaWeapons,40);metaState.active=0;metaState.open=Boolean(t.value.trim());
     updateMetaDropdown();return;
   }
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
@@ -2293,12 +2295,12 @@ document.addEventListener('error',e=>{
   if(e.target instanceof HTMLImageElement&&e.target.closest('.item-frame'))e.target.parentElement.classList.add('image-missing');
 },true);
 async function loadStaticData(){
-  const [nextZones,nextRecipes,nextNames,nextLocalized,dragon,bonuses]=await Promise.all([
-    json('/data/zones.json'),json('/data/recipes.json'),json('/data/names.json'),json('/data/item-names.json'),json('/data/dragon.json'),json('/data/city-bonuses.json')
+  const [nextZones,nextRecipes,nextNames,nextLocalized,dragon,extraRecipes,bonuses]=await Promise.all([
+    json('/data/zones.json'),json('/data/recipes.json'),json('/data/names.json'),json('/data/item-names.json'),json('/data/dragon.json'),json('/data/extra-recipes.json'),json('/data/city-bonuses.json')
   ]);
   setProductionReference(bonuses);
-  const extra=new Set(dragon.recipes.map(r=>r.uniquename));
-  zones=nextZones;recipes=nextRecipes.filter(r=>!extra.has(r.uniquename)).concat(dragon.recipes);
+  const extra=new Set([...dragon.recipes,...extraRecipes].map(r=>r.uniquename));
+  zones=nextZones;recipes=nextRecipes.filter(r=>!extra.has(r.uniquename)).concat(dragon.recipes,extraRecipes);
   names=nextNames;localized=Object.assign(nextLocalized,dragon.names);focusCosts=dragon.focusCosts||{};
   searchIndex=makeSearchIndex(recipes,localized,names);
   metaWeapons=weaponIndex(recipes,localized,names);
@@ -2311,6 +2313,7 @@ async function refreshOpenData(){
       const d=await json('/api/player/'+encodeURIComponent(s.profile.Id)+'?region='+server);
       if(statsState===s&&region===server){
         Object.assign(s,d);rememberHistory(s);void loadValuation(s);
+        if(view==='stats'&&canRefreshView())renderStats();
       }
     }catch{}
   }
