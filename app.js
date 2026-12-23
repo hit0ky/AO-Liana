@@ -1,6 +1,6 @@
-import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial } from './production.js';
+import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from './production.js';
 import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i18n.js';
-import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial } from './item-search.js';
+import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial, focusCostFor } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
 import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from './player-stats.js';
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
@@ -92,7 +92,7 @@ function itemImage(id){
   const src=localIcons.has(id)?'/assets/'+id+'.png':'/item-image/'+id;
   return '<span class="item-frame"><img src="'+esc(src)+'" alt="" loading="lazy"><span class="item-fallback">'+I('diamond')+'</span></span>';
 }
-let zones={}, recipes=[], names={}, localized={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
+let zones={}, recipes=[], names={}, localized={}, focusCosts={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
 let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
 let lastAutoPriceKey='',priceRequest=0,craftBestSalePending=false,bestSaleToken=0,craftHighlightKeys=new Set(),craftHighlightTimer=0;
@@ -141,7 +141,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.9 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.0 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -555,6 +555,7 @@ function updateMaterialQuantities(){
 function itemLabel(id){const pair=itemNames(id,localized,names);return pair[language==='ru'?1:0];}
 function itemChoice(id){return itemLabel(enchantedId(id,craft.enchant));}
 function currentBonus(){return productionBonus(recipe(),craft.craftCity||craft.city,craft.focus,craft.daily,craft);}
+function focusCostPerCraft(){return focusCostFor(recipe(),craft.enchant,focusCosts,variant());}
 function hideoutRecommendationSelected(r){
   return craft.location==='hideout'&&(craft.hideoutType||'outlands')===r.hideoutType&&
     Number(craft.power||1)===r.power&&Number(craft.zoneQuality||1)===r.zoneQuality&&
@@ -624,24 +625,33 @@ function markManualPrice(key){
 }
 function craftTotals(){
   const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Math.ceil(Number(craft.qty)||1)),bonus=currentBonus();
-  const cost=materials().reduce((s,m)=>{
-    const returns=m.returnable&&craft.returns?.[m.id]!==false;
-    return s+(Number(craft.prices[m.id])||0)*effectiveMaterialCount(m.count,qty,bonus.rate,returns);
-  },0);
+  const mats=materials(),city=craft.craftCity||craft.city;
+  const cost=materialCost(mats,craft.prices,qty,bonus.rate,craft.returns);
+  const rateWithout=productionBonus(recipe(),city,false,craft.daily,craft).rate;
+  const rateWith=productionBonus(recipe(),city,true,craft.daily,craft).rate;
+  const focus=focusAccounting({perCraft:focusCostPerCraft(),qty,
+    costWithFocus:materialCost(mats,craft.prices,qty,rateWith,craft.returns),
+    costWithoutFocus:materialCost(mats,craft.prices,qty,rateWithout,craft.returns)});
   const sale=hasQuality()?(Number(craft.sale)>0?Number(craft.sale):null):Number(craft.sale)||0;
   const gross=(sale||0)*amount*qty, marketFee=gross*saleFees().total/100;
   const revenue=gross-marketFee;
   const fee=(Math.max(0,Number(craft.fee)||0)+Number(variant()?.silver||0))*qty;
-  return {cost,revenue,fee,marketFee,sale,profit:revenue-cost-fee,amount:amount*qty};
+  return {cost,revenue,fee,marketFee,sale,profit:revenue-cost-fee,amount:amount*qty,focus};
 }
+const fmt2 = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractionDigits:2});
 function updateTotals(){
   const el=$('#craft-totals');if(!el)return;
   const t=craftTotals();
   const avg=$('#quality-average');if(avg)avg.textContent=t.sale===null?'—':fmt(t.sale);
+  const focus=t.focus.perCraft>0?'<div class="section-label">Фокус</div>'+
+    '<div class="detail-row"><span>Фокус за крафт</span><b>'+fmt(t.focus.perCraft)+'</b></div>'+
+    '<div class="detail-row"><span>Фокус всего</span><b>'+fmt(t.focus.total)+'</b></div>'+
+    '<div class="detail-row"><span>Экономия от фокуса</span><b>'+fmt(t.focus.savings)+' серебра</b></div>'+
+    (t.focus.perPoint!=null?'<div class="detail-row"><span>Серебра за фокус</span><b>'+fmt2(t.focus.perPoint)+'</b></div>':''):'';
   el.innerHTML='<div class="section-label">Ожидаемая прибыль</div><div class="profit '+(t.profit<0?'negative':'')+'">'+(t.sale===null?'—':fmt(t.profit)+' серебра')+'</div>'+
     '<div class="detail-row"><span>Материалы с возвратом</span><b>'+fmt(t.cost)+'</b></div><div class="detail-row"><span>Плата за производство</span><b>'+fmt(t.fee)+'</b></div>'+
     '<div class="detail-row"><span>Комиссии рынка</span><b>'+fmt(t.marketFee)+'</b></div>'+
-    '<div class="detail-row"><span>Выручка после налога</span><b>'+fmt(t.revenue)+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>';
+    '<div class="detail-row"><span>Выручка после налога</span><b>'+fmt(t.revenue)+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>'+focus;
   localize(el,language);
   updateCraftMascot(t);
 }
@@ -739,6 +749,7 @@ function renderCraft(){
     '<div class="muted">Налог продажи '+fmt(fees.tax)+'% · Комиссия выставления '+fmt(fees.setup)+'% · Всего '+fmt(fees.total)+'%</div>'+
     '<label class="focus-toggle"><input type="checkbox" id="craft-focus" '+(craft.focus?'checked':'')+'> Использовать фокус</label>'+
     '<div class="return-summary"><div><span class="eyebrow">Возврат ресурсов</span><strong>'+fmt(bonus.rate)+'%</strong></div>'+
+    (focusCostPerCraft()>0?'<p>Фокус за крафт: '+fmt(focusCostPerCraft())+'</p>':'')+
     '</div>'+
     '</div></section><section class="panel"><div class="panel-head"><div class="panel-title">'+I('layers')+'Материалы и цены</div><div class="panel-tools">'+button('Обновить цены','download','prices','small')+button('Сбросить ручные цены',null,'reset-prices','small')+'</div></div>'+
     '<div class="pad stack">'+mats.map(m=>'<div class="material-row"><div class="material-identity">'+itemImage(m.id)+'<div><b>'+esc(itemLabel(m.id))+'</b><div class="muted" data-material-base="'+esc(m.count)+'" data-material-id="'+esc(m.id)+'" data-material-returnable="'+(m.returnable?1:0)+'">'+esc(tierLabel(m.id))+' · <span class="material-requirement">'+materialQuantityHtml(m.count,m.returnable,m.id)+'</span></div>'+
@@ -1776,7 +1787,7 @@ async function loadStaticData(){
   setProductionReference(bonuses);
   const extra=new Set(dragon.recipes.map(r=>r.uniquename));
   zones=nextZones;recipes=nextRecipes.filter(r=>!extra.has(r.uniquename)).concat(dragon.recipes);
-  names=nextNames;localized=Object.assign(nextLocalized,dragon.names);
+  names=nextNames;localized=Object.assign(nextLocalized,dragon.names);focusCosts=dragon.focusCosts||{};
   searchIndex=makeSearchIndex(recipes,localized,names);
 }
 async function refreshOpenData(){

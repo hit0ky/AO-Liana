@@ -11,12 +11,36 @@ export function buildCatalog(formatted,raw) {
     const en=item.LocalizedNames?.['EN-US'],ru=item.LocalizedNames?.['RU-RU'];
     if(id&&en&&ru&&!itemNames[id])itemNames[id]=[en,ru];
   }
+  function focusValue(r){
+    for(const c of [r||[]].flat()){
+      const value=Number(c?.['@craftingfocus']);
+      if(Number.isFinite(value)&&value>0)return value;
+    }
+    return 0;
+  }
   function requirements(r){
     const resources=[r?.craftresource||[]].flat().map(m=>{
       wanted.add(m['@uniquename']);
       return {item:m['@uniquename'],count:Number(m['@count']),...(m['@maxreturnamount']==='0'?{noReturn:true}:{})};
     });
-    return {resources,amountCrafted:1,silver:Number(r?.['@silver']||0)};
+    return {resources,amountCrafted:1,silver:Number(r?.['@silver']||0),focusCost:focusValue(r)};
+  }
+  const focusCosts={};
+  for(const list of Object.values(raw.items)){
+    if(!Array.isArray(list))continue;
+    for(const item of list){
+      const id=item?.['@uniquename'];
+      if(!id||!item.craftingrequirements)continue;
+      const levels=[focusValue(item.craftingrequirements)];
+      for(const e of [item.enchantments?.enchantment||[]].flat()){
+        const level=Number(e?.['@enchantmentlevel']);
+        if(level>0&&level<=4)levels[level]=focusValue(e.craftingrequirements);
+      }
+      if(!levels.some(value=>value>0))continue;
+      const arr=levels.map(value=>value||0);
+      while(arr.length>1&&!arr[arr.length-1])arr.pop();
+      focusCosts[id]=arr;
+    }
   }
   for(const item of raw.items.equipmentitem){
     const id=item['@uniquename'];
@@ -28,6 +52,6 @@ export function buildCatalog(formatted,raw) {
       craftingcategory:'leather_armor',variants:[variant],enchantments});
   }
   for(const id of wanted)if(itemNames[id])names[id]=itemNames[id];
-  if(Object.keys(itemNames).length<1000||recipes.length<15)throw Error('Incomplete item data');
-  return {itemNames,dragon:{recipes,names}};
+  if(Object.keys(itemNames).length<1000||recipes.length<15||Object.keys(focusCosts).length<100)throw Error('Incomplete item data');
+  return {itemNames,dragon:{recipes,names,focusCosts}};
 }

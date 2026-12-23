@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial } from '../production.js';
+import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, materialPurchaseSummary, isReturnableMaterial, materialCost, focusAccounting } from '../production.js';
 
 const bag = { uniquename: 'T4_BAG', shopcategory: 'accessories', craftingcategory: 'bag' };
 const cloth = { uniquename: 'T4_CLOTH_LEVEL2', shopcategory: 'resources', craftingcategory: 'fiber' };
@@ -61,6 +61,24 @@ test('material purchase summary keeps whole gross and return amounts rounded up'
 test('premium market fees distinguish orders from instant sales',()=>{
   assert.deepEqual(marketFees(true,'order'),{tax:4,setup:2.5,total:6.5});
   assert.deepEqual(marketFees(false,'instant'),{tax:8,setup:0,total:8});
+});
+test('focus accounting totals focus points and silver saved by focus',()=>{
+  const mats=[{id:'T4_CLOTH',count:8,returnable:true},{id:'T4_LEATHER',count:8,returnable:true},{id:'T4_ARTEFACT_TEST',count:1,returnable:false}];
+  const prices={T4_CLOTH:300,T4_LEATHER:400,T4_ARTEFACT_TEST:5000};
+  const withoutFocus=materialCost(mats,prices,10,15.25,{});
+  const withFocus=materialCost(mats,prices,10,43.5,{});
+  assert.equal(withoutFocus,96900);
+  assert.equal(withFocus,81500);
+  assert.equal(materialCost(mats,prices,10,43.5,{T4_CLOTH:false,T4_LEATHER:false}),106000);
+  const summary=focusAccounting({perCraft:858,qty:10,costWithFocus:withFocus,costWithoutFocus:withoutFocus});
+  assert.equal(summary.perCraft,858);
+  assert.equal(summary.total,8580);
+  assert.equal(summary.savings,15400);
+  assert.ok(Math.abs(summary.perPoint-15400/8580)<1e-9);
+  const missing=focusAccounting({perCraft:0,qty:3,costWithFocus:500,costWithoutFocus:500});
+  assert.equal(missing.total,0);
+  assert.equal(missing.savings,0);
+  assert.equal(missing.perPoint,null);
 });
 test('quality prices are weighted without masterpieces or missing values',()=>{
   assert.equal(averageQualityPrice({1:100,2:100,3:100,4:100,5:99999}),100);

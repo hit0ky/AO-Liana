@@ -48,6 +48,19 @@ export function craftOutputId(id, enchant, recipe) {
   if(!enchant)return marketId(id);
   return enchantableRefinement(recipe)?marketId(id+'_LEVEL'+enchant):marketId(id)+'@'+enchant;
 }
+export function focusCostFor(recipe, enchant, focusCosts, variant) {
+  if(!recipe)return 0;
+  const level=Math.floor(Number(enchant)||0);
+  const enchanted=level>0?recipe.enchantments?.[level]:null;
+  if(Number(enchanted?.focusCost)>0)return Number(enchanted.focusCost);
+  const output=craftOutputId(recipe.uniquename,level,recipe);
+  const match=output.match(/@(\d+)$/);
+  const entry=focusCosts?.[output.replace(/@\d+$/,'')]||focusCosts?.[recipe.uniquename];
+  const listed=entry&&Number(entry[match?Number(match[1]):0]??entry[0]);
+  if(Number(listed)>0)return Number(listed);
+  const selected=variant||enchanted||recipe.variants?.[0];
+  return Math.max(0,Number(selected?.focusCost)||0);
+}
 export function searchItems(query, index, limit=12) {
   const q=normalized(query);
   if(!q)return [];

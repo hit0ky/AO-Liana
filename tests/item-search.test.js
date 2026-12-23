@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, isEnchantableMaterial, enchantedMaterialId } from '../item-search.js';
+import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, isEnchantableMaterial, enchantedMaterialId, focusCostFor } from '../item-search.js';
 import { translate } from '../i18n.js';
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const localized=read(new URL('../data/item-names.json', import.meta.url)), recipes=read(new URL('../data/recipes-source.json', import.meta.url)), english=read(new URL('../data/names-source.json', import.meta.url));
@@ -49,4 +49,18 @@ test('interface translation handles text and dynamic labels', () => {
   assert.equal(translate('8 шт. / крафт','en'),'8 units / craft');
   assert.match(translate('Цены берутся из Albion Online Data Project. Данные могут быть устаревшими. При необходимости измените цены вручную.','en'),/^Prices come/);
   assert.equal(translate('Материалы и цены','ru'),'Материалы и цены');
+});
+test('focus cost resolves for base, enchanted and refined recipes', () => {
+  const dragon=read(new URL('../data/dragon-data.json', import.meta.url));
+  assert.ok(Object.keys(dragon.focusCosts).length>=100);
+  const bag=recipes.find(r=>r.uniquename==='T4_BAG');
+  assert.equal(focusCostFor(bag,0,dragon.focusCosts),858);
+  assert.equal(focusCostFor(bag,1,dragon.focusCosts),1501);
+  assert.equal(focusCostFor(bag,4,dragon.focusCosts),8042);
+  const cloth=recipes.find(r=>r.uniquename==='T4_CLOTH');
+  assert.equal(focusCostFor(cloth,0,dragon.focusCosts),54);
+  assert.equal(focusCostFor(cloth,2,dragon.focusCosts),164);
+  const dragonArmor=dragon.recipes.find(r=>r.uniquename==='T4_HEAD_LEATHER_DRAGON');
+  assert.equal(focusCostFor(dragonArmor,0,dragon.focusCosts),429);
+  assert.ok(focusCostFor(dragonArmor,2,dragon.focusCosts)>0);
 });

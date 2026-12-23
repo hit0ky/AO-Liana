@@ -21,7 +21,7 @@ export function validSnapshot(name,data){
   if(name==='zones.json')return !!data&&Object.keys(data).length>=100&&Object.values(data).every(z=>z&&Number.isFinite(z.tier)&&z.chests);
   if(name==='recipes-source.json')return Array.isArray(data)&&data.length>=100&&data.every(r=>typeof r?.uniquename==='string');
   if(name==='names-source.json'||name==='item-names.json')return !!data&&!Array.isArray(data)&&Object.keys(data).length>=100;
-  if(name==='dragon-data.json')return Array.isArray(data?.recipes)&&data.recipes.length>=15&&!!data.names;
+  if(name==='dragon-data.json')return Array.isArray(data?.recipes)&&data.recipes.length>=15&&!!data.names&&!!data.focusCosts&&Object.keys(data.focusCosts).length>=100;
   if(name==='city-bonuses.json'){
     const b=data?.bonusComponents,f=data?.marketFees;
     return !!data?.craftingBonusCity&&!!data?.refiningBonusCity&&!!b&&!!f&&

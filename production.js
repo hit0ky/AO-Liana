@@ -96,6 +96,20 @@ export function materialPurchaseSummary(count, qty=1, rate=0, returns=true) {
 export function effectiveMaterialCount(count, qty=1, rate=0, returns=true) {
   return materialPurchaseSummary(count,qty,rate,returns).total;
 }
+export function materialCost(materials=[], prices={}, qty=1, rate=0, returns={}) {
+  const count=Math.max(1,Math.ceil(Number(qty)||1));
+  return materials.reduce((sum,m)=>{
+    const returnsAllowed=m.returnable&&returns?.[m.id]!==false;
+    return sum+(Number(prices?.[m.id])||0)*effectiveMaterialCount(m.count,count,rate,returnsAllowed);
+  },0);
+}
+export function focusAccounting({perCraft=0,qty=1,costWithFocus=0,costWithoutFocus=0}={}) {
+  const count=Math.max(1,Math.ceil(Number(qty)||1));
+  const per=Math.max(0,Math.round(Number(perCraft)||0));
+  const total=per*count;
+  const savings=Math.max(0,(Number(costWithoutFocus)||0)-(Number(costWithFocus)||0));
+  return {perCraft:per,total,savings,perPoint:total>0?savings/total:null};
+}
 export function isReturnableMaterial(id, noReturn=false) {
   return !noReturn && !/(ARTEFACT|ARTIFACT|TOKEN)/i.test(String(id||''));
 }
