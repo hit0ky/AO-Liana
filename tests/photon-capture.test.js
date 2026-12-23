@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PhotonDecoder, T } from './photon-capture.js';
+import { PhotonDecoder, T } from '../photon-capture.js';
 import {
   types, varint, bytesOf, typed, eventBody, responseBody, command, packet, splitFragments
 } from './wire-fixtures.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlbionTracker, EVENTS, OPS, idKey, guidHex } from './albion-tracker.js';
+import { AlbionTracker, EVENTS, OPS, idKey, guidHex } from '../albion-tracker.js';
 
 const ev = (code, params, ts) => ({ kind: 'event', code, params, timestamp: ts });
 const resp = (code, params, ts) => ({ kind: 'response', code, returnCode: 0, params, timestamp: ts });
@@ -755,7 +755,7 @@ test('stats reset scope clears only player stats unless scope is all', () => {
   assert.equal(snap.loot.totalEvents, 0);
 });
 
-const spellData = JSON.parse(readFileSync(new URL('./spell-effects.json', import.meta.url), 'utf8'));
+const spellData = JSON.parse(readFileSync(new URL('../spell-effects.json', import.meta.url), 'utf8'));
 
 function packTriplets(values) {
   const bytes = Buffer.alloc(Math.ceil(values.length * 3 / 8));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createOverlayService } from './overlay-service.js';
+import { createOverlayService } from '../overlay-service.js';
 
 test('overlay service sanitizes updates and emits show/hide signals', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-'));

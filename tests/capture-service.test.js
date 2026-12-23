@@ -4,10 +4,10 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCaptureService, pickAdapter } from './capture-service.js';
+import { createCaptureService, pickAdapter } from '../capture-service.js';
 import { packet, command, responseBody, eventBody, types, record, guidBuffer } from './wire-fixtures.js';
 
-const root = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 class FakeProc extends EventEmitter {

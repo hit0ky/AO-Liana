@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from './player-stats.js';
+import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from '../player-stats.js';
 test('all nested lifetime counters remain available',()=>{
   const groups=statisticGroups({PvE:{Total:100,Mists:20},Gathering:{Fiber:{Total:5,Royal:2},All:{Total:5}},FishingFame:9},'en');
   assert.equal(groups.find(g=>g.key==='Gathering').total,5);

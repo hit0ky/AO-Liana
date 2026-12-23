@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates } from './production.js';
+import { productionBonus, isRefinedResource, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates } from '../production.js';
 
 const bag = { uniquename: 'T4_BAG', shopcategory: 'accessories', craftingcategory: 'bag' };
 const cloth = { uniquename: 'T4_CLOTH_LEVEL2', shopcategory: 'resources', craftingcategory: 'fiber' };

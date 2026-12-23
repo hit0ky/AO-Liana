@@ -8,8 +8,8 @@ import {
   normalizeSize,
   DEFAULT_DESKTOP_SETTINGS,
   DESKTOP_VERSION
-} from './desktop-settings.js';
-import { WINDOW_RESOLUTIONS } from './settings-view.js';
+} from '../desktop-settings.js';
+import { WINDOW_RESOLUTIONS } from '../settings-view.js';
 
 test('desktop settings validate sizes and presets', () => {
   assert.deepEqual(normalizeSize(0, 0), { width: 0, height: 0 });

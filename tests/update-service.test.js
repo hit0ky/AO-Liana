@@ -16,9 +16,9 @@ import {
   digestFromReleaseBody,
   readReleaseInfo,
   UpdateError
-} from './update-service.js';
+} from '../update-service.js';
 
-const root = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function removeDir(pathname) {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -436,7 +436,7 @@ test('update API checks, prepares and emits the install signal', async () => {
   const state = { asset: zip, release: null };
   const feed = await startMockFeed(state);
   state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length });
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
     env: {
       ...process.env,
       PORT: '0',

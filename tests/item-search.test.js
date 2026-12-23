@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from './item-search.js';
-import { translate } from './i18n.js';
+import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from '../item-search.js';
+import { translate } from '../i18n.js';
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
-const localized=read('item-names.json'), recipes=read('recipes-source.json'), english=read('names-source.json');
+const localized=read(new URL('../item-names.json', import.meta.url)), recipes=read(new URL('../recipes-source.json', import.meta.url)), english=read(new URL('../names-source.json', import.meta.url));
 const index=makeSearchIndex(recipes,localized,english);
 test('catalog excludes standalone artifacts and mounts while allowing craftable items',()=>{
   const recipe=(id,category,material)=>({uniquename:id,shopcategory:category,variants:[{resources:[{item:material}]}]});

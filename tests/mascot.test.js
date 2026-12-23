@@ -4,7 +4,7 @@ import {
   MASCOT_EMOTIONS, mascotAsset, mascotImg, moodHtml, welcomeMascotBody,
   eventFameAverages, killReaction, killPillHtml, statsReaction,
   statsMascotHtml, craftReaction, craftMascotHtml
-} from './mascot.js';
+} from '../mascot.js';
 
 test('mascot assets and markup are safe and normalized', () => {
   assert.deepEqual([...MASCOT_EMOTIONS], ['wave', 'happy', 'angry', 'party', 'sad', 'think', 'sleepy', 'sparkle']);

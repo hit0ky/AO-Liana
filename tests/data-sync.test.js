@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, unlink, rmdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createDataSync, parseZoneData, validSnapshot, SYNC_INTERVAL } from './data-sync.js';
+import { createDataSync, parseZoneData, validSnapshot, SYNC_INTERVAL } from '../data-sync.js';
 const zoneList=Array.from({length:110},(_,i)=>({name:'Zone-'+i,tier:i%2?6:8,tunnel:i%3?'TUNNEL_BLACK_LOW':'TUNNEL_DEEP',brecilien:i%3?0:1,chests:{green:1,blueSmall:0,blueBig:2,goldSmall:0,goldBig:3},dungeons:{}}));
 const zones=Object.fromEntries(Array.from({length:110},(_,i)=>['Zone-'+i,{type:'black',tier:6,chests:{'Blue Chest':1}}]));
 test('zone data is parsed as data and rejects incomplete input',()=>{

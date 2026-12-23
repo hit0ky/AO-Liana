@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('local application serves data and validates requests', async () => {
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
     env: { ...process.env, PORT: '0', AVALON_DISABLE_REFRESH:'1' },
     stdio: ['ignore', 'pipe', 'pipe']
   });

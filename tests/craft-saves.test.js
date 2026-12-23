@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
-import { makeSearchIndex, searchItems } from './item-search.js';
+import { craftSnapshot, readCraftSaves, writeCraftSaves } from '../craft-saves.js';
+import { makeSearchIndex, searchItems } from '../item-search.js';
 const read = f=>JSON.parse(readFileSync(f,'utf8'));
 test('dragonslayer recipes include all tiers, nonreturnable artifacts and enchantments',()=>{
-  const {recipes,names}=read('dragon-data.json');
+  const {recipes,names}=read(new URL('../dragon-data.json', import.meta.url));
   assert.equal(recipes.length,15);
   for(const r of recipes){
     assert.ok(r.variants[0].resources.some(m=>m.noReturn));

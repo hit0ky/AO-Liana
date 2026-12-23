@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { valuationItems, estimateValue, valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
+import { valuationItems, estimateValue, valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from '../valuation.js';
 test('valuation includes equipped and inventory items with quality and quantity',()=>{
   const items=valuationItems({Equipment:{Head:{Type:'T4_HEAD_CLOTH_SET1',Quality:2},Empty:null},
     Inventory:[{Type:'T4_CLOTH',Count:8}]});
