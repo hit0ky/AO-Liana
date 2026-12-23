@@ -68,15 +68,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.8** release archives:
+For the **v2.5.9** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.8-Windows-x64.zip` | 39,231,695 bytes | `20122f1e9b8d64f233cca86e8b8281ab522cd489cf93b02dc3922b58105f6190` |
-| `AO-Liana-2.5.8-Source.zip` | 3,089,723 bytes | `e9b58f53325e16562645d576b1d9460eb4ba05b99c4e8cb65c4c3c633d5f37ad` |
+| `AO-Liana-2.5.9-Windows-x64.zip` | 39,231,845 bytes | `0f4450cdb8ad17a837a3165a0b08ac336aa4bc771faa6b087414169d572428e9` |
+| `AO-Liana-2.5.9-Source.zip` | 3,090,710 bytes | `24efe8b66e5bcf7c1b642a391805b683663b705b797929932063d3e7169cadc0` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.8-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.9-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -159,15 +159,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.8**:
+Для архивов релиза **v2.5.9**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.8-Windows-x64.zip` | 39 231 695 байт | `20122f1e9b8d64f233cca86e8b8281ab522cd489cf93b02dc3922b58105f6190` |
-| `AO-Liana-2.5.8-Source.zip` | 3 089 723 байт | `e9b58f53325e16562645d576b1d9460eb4ba05b99c4e8cb65c4c3c633d5f37ad` |
+| `AO-Liana-2.5.9-Windows-x64.zip` | 39 231 845 байт | `0f4450cdb8ad17a837a3165a0b08ac336aa4bc771faa6b087414169d572428e9` |
+| `AO-Liana-2.5.9-Source.zip` | 3 090 710 байт | `24efe8b66e5bcf7c1b642a391805b683663b705b797929932063d3e7169cadc0` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.8-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.9-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.
