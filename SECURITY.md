@@ -25,7 +25,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 | Domain | Purpose |
 | --- | --- |
 | `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates and read public release download counts for the community counter |
-| `github.com` | Update download links, release links opened in the browser |
+| `github.com` | Update download links, fallback update checks via the releases Atom feed and `SHA256SUMS.txt`, release links opened in the browser |
 | `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps` |
 | `gameinfo-ams.albiononline.com`, `gameinfo.albiononline.com`, `gameinfo-sgp.albiononline.com` | Albion Online public game API (Europe, Americas, Asia) |
 | `europe.albion-online-data.com`, `west.albion-online-data.com`, `east.albion-online-data.com` | Albion Online Data Project market prices |
@@ -53,7 +53,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 ## Auto-update / Автообновление
 
-- Releases are read from `https://api.github.com/repos/hit0ky/AO-Liana/releases/latest`; the Windows archive is `AO-Liana-<version>-Windows-x64.zip`.
+- Releases are read from `https://api.github.com/repos/hit0ky/AO-Liana/releases/latest`; if that API is unavailable or rate-limited, AO Liana falls back to `https://github.com/hit0ky/AO-Liana/releases.atom`, reads `SHA256SUMS.txt` from the release download URL and downloads `AO-Liana-<version>-Windows-x64.zip` directly.
 - A SHA-256 checksum is required: it is taken from the GitHub Release asset `digest` (`sha256:...`) or from lines in the release body (the workflow writes the same values into `SHA256SUMS.txt`). If no checksum is found, the update is refused (`update-no-checksum`).
 - The archive size is capped at 300 MB. After download the file is hashed with SHA-256 and compared before extraction; a mismatch aborts and deletes the archive (`update-checksum-mismatch`). Only then is the staged update validated and applied with a restart via `update-install.ps1`.
 - Automatic checks at startup and every 30 minutes can be disabled in **Settings → Updates → Check for updates automatically**. Manual **Check for updates** always remains available. Settings are stored in `desktop.json` under the legacy data folder.

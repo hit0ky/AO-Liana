@@ -72,8 +72,8 @@ For the **v2.5.12** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.12-Windows-x64.zip` | 39,232,106 bytes | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
-| `AO-Liana-2.5.12-Source.zip` | 3,091,201 bytes | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
+| `AO-Liana-2.5.12-Windows-x64.zip` | 39,233,662 bytes | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
+| `AO-Liana-2.5.12-Source.zip` | 3,093,673 bytes | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.12-Windows-x64.zip
@@ -163,8 +163,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.12-Windows-x64.zip` | 39 232 106 байт | `c51795bb5a760b383430933ec1661c56f0eabe7c956727f158289a1fb19b748c` |
-| `AO-Liana-2.5.12-Source.zip` | 3 091 201 байт | `a796ca4b3669e0031cb7ba79d59bb89aca3c761601800ba68d7a45e5f993a0c3` |
+| `AO-Liana-2.5.12-Windows-x64.zip` | 39 233 662 байт | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
+| `AO-Liana-2.5.12-Source.zip` | 3 093 673 байт | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.12-Windows-x64.zip
