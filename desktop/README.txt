@@ -1,4 +1,4 @@
-AO Liana 2.4.7 for Windows x64
+AO Liana 2.4.8 for Windows x64
 ================================
 
 ENGLISH
@@ -36,13 +36,14 @@ The loot splitter calculates shares from the total amount and the number of
 participants.
 
 The loot logger and DPS meter use passive local capture of Albion Online
-UDP traffic (Photon protocol). Npcap is recommended: https://npcap.com/ —
-enable "Install Npcap in WinPcap API-compatible Mode" during setup.
-If Npcap is not installed, AO Liana automatically uses the bundled WinDivert
-driver: Windows asks for administrator permission (UAC) when capture starts.
-If the WinDivert driver is blocked, a raw socket is used as a last resort.
-After installing Npcap, restart AO Liana, select the network adapter
-(usually Wi-Fi) and click "Запуск захвата" (Start capture).
+UDP traffic (Photon protocol) through Npcap only. If Npcap is not installed,
+AO Liana shows an "Install Npcap" button: it downloads the official installer
+from https://npcap.com/, verifies its Authenticode signature from Nmap Software
+LLC, launches it with UAC and automatically selects WinPcap API-compatible
+mode. Confirm the UAC prompt and follow the installer steps; capture starts
+automatically after installation. You can also download the installer
+manually from https://npcap.com/. If capture is not running, select the
+network adapter (usually Wi-Fi) and click "Запуск захвата" (Start capture).
 
 Start capture before entering the Albion Online game world so nicknames and
 the party roster are detected right away. If capture is started after
@@ -124,7 +125,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.4.7 для Windows x64
+AO Liana 2.4.8 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -158,12 +159,13 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 Лут-сплитер рассчитывает доли по общей сумме и числу участников.
 
 Лут-логер и DPS-метр работают через пассивный локальный захват UDP-трафика
-Albion Online (протокол Photon). Рекомендуется установить Npcap:
-https://npcap.com/ — при установке отметьте "Install Npcap in WinPcap API-compatible Mode".
-Если Npcap не установлен, AO Liana автоматически использует встроенный
-драйвер WinDivert: при запуске захвата Windows запросит права администратора
-(UAC). Если драйвер WinDivert заблокирован, последним резервом используется
-raw-сокет. После установки Npcap перезапустите AO Liana, выберите сетевой
+Albion Online (протокол Photon) только через Npcap. Если Npcap не установлен,
+AO Liana показывает кнопку «Установить Npcap»: приложение скачивает официальный
+установщик с https://npcap.com/, проверяет его цифровую подпись Nmap Software
+LLC, запускает с запросом UAC и автоматически включает режим WinPcap
+API-compatible. Подтвердите запрос UAC и следуйте шагам установщика — после
+установки захват запустится автоматически. Установщик также можно скачать
+вручную с https://npcap.com/. Если захват не запущен, выберите сетевой
 адаптер (обычно Wi-Fi) и нажмите «Запуск захвата».
 
 Запускайте захват до входа в игровой мир Albion Online — тогда сразу

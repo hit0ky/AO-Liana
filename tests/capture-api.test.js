@@ -41,11 +41,23 @@ test('capture API validates requests and exposes state', async () => {
     assert.equal(state.dps.history, undefined);
     assert.equal(state.identity.name, '');
     assert.deepEqual(state.stats, { pveFame: 0, fameCredits: 0, might: 0, favor: 0, lastAt: 0 });
+    assert.equal(state.npcap.status, 'idle');
+    assert.equal(state.npcap.busy, false);
+    assert.deepEqual(state.npcap, { ...state.npcap, status: 'idle', busy: false, error: '' });
 
     const adapters = await (await fetch(address + '/api/capture/adapters')).json();
     assert.equal(adapters.ok, false);
     assert.equal(adapters.error, 'helper_missing');
     assert.deepEqual(adapters.adapters, []);
+    assert.equal(adapters.npcap.status, 'idle');
+
+    const npcapState = await (await fetch(address + '/api/capture/npcap')).json();
+    assert.equal(npcapState.npcap.status, 'idle');
+    const cannotInstall = await post('/api/capture/install-npcap', {});
+    assert.equal(cannotInstall.status, 409);
+    const cannotInstallBody = await cannotInstall.json();
+    assert.equal(cannotInstallBody.error, 'helper_missing');
+    assert.equal(cannotInstallBody.npcap.status, 'idle');
 
     const script = await fetch(address + '/capture-view.js');
     assert.equal(script.status, 200);

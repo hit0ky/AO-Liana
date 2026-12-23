@@ -10,24 +10,50 @@ const duration = ms => {
 };
 
 export const NPCAP_INSTALL_URL = 'https://npcap.com/';
-export const NPCAP_ERROR_CODES = ['npcap_missing', 'npcap_bad_arch'];
-export const FALLBACK_ERROR_CODES = ['capture_elevation_denied', 'capture_elevation_failed', 'capture_fallback_failed'];
+export const NPCAP_ERROR_CODES = ['npcap_missing', 'npcap_bad_arch', 'npcap_unavailable'];
+const NPCAP_BUSY_STATUSES = ['downloading', 'installing'];
+const installErrorText = {
+  download_failed: 'Не удалось скачать установщик Npcap. Проверьте подключение к интернету или скачайте его вручную с npcap.com.',
+  verify_failed: 'Не удалось проверить цифровую подпись установщика Npcap. Скачайте установщик вручную с npcap.com.',
+  install_failed: 'Установка Npcap не завершилась. Запустите установку ещё раз или скачайте установщик вручную с npcap.com.',
+  not_detected: 'Npcap установлен, но пока не обнаружен. Перезапустите AO Liana или установите Npcap заново.',
+  cancelled: 'Установка Npcap отменена. Вы можете повторить установку или скачать установщик вручную.',
+  helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.'
+};
 export const npcapInstallLink = () =>
-  '<a class="npcap-link" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">Установить Npcap</a>';
-export function npcapBanner(code) {
-  if (!NPCAP_ERROR_CODES.includes(code)) return '';
-  const message = code === 'npcap_bad_arch'
-    ? 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.'
-    : 'Npcap не установлен. Лут-логер, DPS-метр и оверлей используют пассивный захват трафика: установите Npcap в режиме WinPcap API-compatible и перезапустите AO Liana.';
-  return '<div class="npcap-banner" role="status"><div class="npcap-banner-copy"><span class="npcap-banner-badge">Npcap</span><span>' + message + '</span></div>' +
-    '<div class="npcap-banner-actions">' + npcapInstallLink() +
+  '<a class="npcap-link" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">Скачать вручную</a>';
+export function npcapAction(state) {
+  const status = state?.status || '';
+  if (NPCAP_BUSY_STATUSES.includes(status)) {
+    return '<span class="npcap-progress">' + (status === 'downloading' ? 'Загрузка установщика Npcap…' : 'Идёт установка Npcap…') + '</span>';
+  }
+  return '<button class="btn primary npcap-install-btn" type="button" data-action="npcap-install">Установить Npcap</button> ' + npcapInstallLink();
+}
+export function npcapBanner(code, state = {}) {
+  const status = state?.status || '';
+  const codeActive = NPCAP_ERROR_CODES.includes(code);
+  const stateActive = ['downloading', 'installing', 'error', 'cancelled'].includes(status) || (status === 'installed' && codeActive);
+  if (!codeActive && !stateActive) return '';
+  let message;
+  if (status === 'downloading') message = 'Загрузка установщика Npcap… Подождите, это займёт несколько секунд.';
+  else if (status === 'installing') message = 'Установите Npcap в открывшемся окне: подтвердите запрос UAC и следуйте шагам установщика. Захват запустится автоматически.';
+  else if (status === 'error') message = installErrorText[state.error] || installErrorText.install_failed;
+  else if (status === 'cancelled') message = installErrorText.cancelled;
+  else if (status === 'installed') message = 'Npcap установлен. Запускаем захват…';
+  else if (code === 'npcap_bad_arch') message = 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.';
+  else if (code === 'npcap_unavailable') message = 'Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.';
+  else message = 'Npcap не установлен. Лут-логер, DPS-метр и оверлей используют пассивный захват трафика: установите Npcap, и захват запустится автоматически.';
+  const actions = status === 'installed' ? '' : npcapAction(state) +
     '<button class="btn icon-btn npcap-dismiss" type="button" data-action="npcap-dismiss" title="Скрыть" aria-label="Скрыть">' +
-    '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button></div></div>';
+    '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button>';
+  return '<div class="npcap-banner" role="status"><div class="npcap-banner-copy"><span class="npcap-banner-badge">Npcap</span><span>' + message + '</span></div>' +
+    '<div class="npcap-banner-actions">' + actions + '</div></div>';
 }
 
 const errorText = {
-  npcap_missing: 'Npcap не установлен. Установите Npcap с сайта npcap.com (режим WinPcap API-compatible) и перезапустите AO Liana.',
-  npcap_bad_arch: 'Библиотека Npcap несовместима с этой версией приложения.',
+  npcap_missing: 'Npcap не установлен. Запустите автоматическую установку или скачайте установщик с npcap.com (режим WinPcap API-compatible).',
+  npcap_bad_arch: 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap.',
+  npcap_unavailable: 'Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.',
   helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.',
   helper_failed: 'Не удалось запустить модуль захвата.',
   no_adapter: 'Не найдено активное сетевое подключение. Подключитесь к сети и обновите список адаптеров.',
@@ -38,13 +64,10 @@ const errorText = {
   list_timeout: 'Модуль захвата не ответил вовремя.',
   start_timeout: 'Захват не запустился вовремя.',
   capture_failed: 'Ошибка во время захвата трафика.',
-  capture_elevation_denied: 'Запуск резервного захвата отменён. Для него нужны права администратора: подтвердите запрос UAC или установите Npcap в режиме WinPcap API-compatible.',
-  capture_elevation_failed: 'Не удалось запустить резервный захват с правами администратора. Установите Npcap в режиме WinPcap API-compatible.',
-  capture_fallback_failed: 'Резервный захват недоступен: не удалось запустить встроенный WinDivert или raw-сокет. Установите Npcap в режиме WinPcap API-compatible.',
   unexpected: 'Непредвиденная ошибка модуля захвата.',
   server_unreachable: 'Сервер AO Liana не отвечает. Перезапустите приложение.'
 };
-const backendLabel = backend => ({ npcap: 'Npcap', windivert: 'WinDivert', raw_socket: 'Raw socket' }[backend] || '');
+const backendLabel = backend => ({ npcap: 'Npcap' }[backend] || '');
 
 const statusText = data => {
   if (!data) return 'Загрузка…';
@@ -79,7 +102,7 @@ export function captureStatus(data, lang, h) {
   if (status === 'error' && data?.error) {
     const message = errorText[data.error] || errorText.unexpected;
     html += '<div class="notice capture-error">' + message + (data.errorDetail ? ' <span class="capture-error-detail">' + escName(data.errorDetail) + '</span>' : '') +
-      (NPCAP_ERROR_CODES.includes(data.error) || FALLBACK_ERROR_CODES.includes(data.error) ? ' ' + npcapInstallLink() : '') + '</div>';
+      (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapAction(data?.npcap) : '') + '</div>';
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
     html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой сетевой адаптер.</div>';
@@ -133,8 +156,8 @@ export function captureShell(view, data, lang, h, ui = {}) {
     '<button type="submit" class="btn">' + I('user') + 'Сохранить</button></form>' +
     '<div class="capture-start">' + startStop + '</div></div>' +
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
-      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapInstallLink() : '') + '</div>' : '') +
-    '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap или встроенный резервный WinDivert: приложение не читает память игры, не изменяет клиент и не рисует поверх игры.</div>' +
+      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' : '') +
+    '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения.</div>' +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }

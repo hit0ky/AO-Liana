@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from '../item-search.js';
+import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, isEnchantableMaterial, enchantedMaterialId } from '../item-search.js';
 import { translate } from '../i18n.js';
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
-const localized=read(new URL('../item-names.json', import.meta.url)), recipes=read(new URL('../recipes-source.json', import.meta.url)), english=read(new URL('../names-source.json', import.meta.url));
+const localized=read(new URL('../data/item-names.json', import.meta.url)), recipes=read(new URL('../data/recipes-source.json', import.meta.url)), english=read(new URL('../data/names-source.json', import.meta.url));
 const index=makeSearchIndex(recipes,localized,english);
 test('catalog excludes standalone artifacts and mounts while allowing craftable items',()=>{
   const recipe=(id,category,material)=>({uniquename:id,shopcategory:category,variants:[{resources:[{item:material}]}]});
@@ -34,6 +34,15 @@ test('enchanted material IDs and tier labels', () => {
   assert.equal(marketId('T4_CLOTH_LEVEL1'),'T4_CLOTH_LEVEL1@1');
   assert.equal(tierLabel('T4_CLOTH_LEVEL1'),'T4.1');
   assert.equal(itemNames('T4_CLOTH_LEVEL1',localized,english)[1],'Необычная изысканная ткань');
+  assert.equal(isEnchantableMaterial('T6_PLANKS'),true);
+  assert.equal(isEnchantableMaterial('T5_PLANKS'),true);
+  assert.equal(isEnchantableMaterial('T6_STONEBLOCK'),false);
+  assert.equal(enchantedMaterialId('T6_PLANKS',3),'T6_PLANKS_LEVEL3@3');
+  assert.equal(enchantedMaterialId('T5_PLANKS',3),'T5_PLANKS_LEVEL3@3');
+  assert.equal(enchantedMaterialId('T6_WOOD',2),'T6_WOOD_LEVEL2@2');
+  assert.equal(enchantedMaterialId('T6_PLANKS',0),'T6_PLANKS');
+  assert.equal(enchantedMaterialId('T6_ARTEFACT_TEST',3),'T6_ARTEFACT_TEST');
+  assert.equal(itemNames(enchantedMaterialId('T6_PLANKS',3),localized,english)[1],'Уникальные брусья из кровавого дерева');
 });
 test('interface translation handles text and dynamic labels', () => {
   assert.equal(translate('Материалы и цены','en'),'Materials and prices');

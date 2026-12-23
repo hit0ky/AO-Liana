@@ -34,50 +34,71 @@ test('captureStatus renders state, traffic and localized errors', () => {
   }, 'ru', h);
   assert.match(stale, /capture-hint/);
 
-  const failed = captureStatus({ status: 'error', error: 'npcap_missing', errorDetail: '<wpcap.dll>' }, 'ru', h);
+  const failed = captureStatus({ status: 'error', error: 'npcap_missing', errorDetail: '<wpcap.dll>', npcap: { status: 'idle' } }, 'ru', h);
   assert.match(failed, /capture-dot err/);
   assert.match(failed, /Npcap не установлен/);
   assert.match(failed, /&lt;wpcap\.dll&gt;/);
+  assert.match(failed, /data-action="npcap-install"/);
+  assert.match(failed, /Установить Npcap/);
   assert.match(failed, new RegExp('href="' + NPCAP_INSTALL_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
   assert.match(failed, /target="_blank"/);
-  assert.match(failed, /Установить Npcap/);
+  assert.match(failed, /Скачать вручную/);
 });
 
-test('captureStatus shows backend and fallback capture errors', () => {
-  const fallback = captureStatus({
-    status: 'running', backend: 'windivert', adapter: { description: 'RZ616 Wi-Fi 6E' },
+test('captureStatus shows the Npcap backend and Npcap errors only', () => {
+  const running = captureStatus({
+    status: 'running', backend: 'npcap', adapter: { description: 'RZ616 Wi-Fi 6E' },
     traffic: { datagrams: 4, events: 1 }, lastPacketAt: Date.now()
   }, 'ru', h);
-  assert.match(fallback, /RZ616 Wi-Fi 6E · WinDivert/);
-  const npcap = captureStatus({ status: 'running', backend: 'npcap', adapter: { description: 'Wi-Fi' } }, 'ru', h);
-  assert.match(npcap, /Wi-Fi · Npcap/);
-  const denied = captureStatus({ status: 'error', error: 'capture_elevation_denied' }, 'ru', h);
-  assert.match(denied, /Запуск резервного захвата отменён/);
-  assert.match(denied, /href="https:\/\/npcap\.com\/"/);
-  const failed = captureStatus({ status: 'error', error: 'capture_fallback_failed' }, 'ru', h);
-  assert.match(failed, /WinDivert/);
-  assert.match(failed, /raw-сокет/);
-  assert.match(failed, /Установить Npcap/);
-  const elevationFailed = captureStatus({ status: 'error', error: 'capture_elevation_failed' }, 'ru', h);
-  assert.match(elevationFailed, /правами администратора/);
+  assert.match(running, /RZ616 Wi-Fi 6E · Npcap/);
+  const legacy = captureStatus({
+    status: 'running', backend: 'windivert', adapter: { description: 'Wi-Fi' },
+    traffic: { datagrams: 1, events: 1 }, lastPacketAt: Date.now()
+  }, 'ru', h);
+  assert.match(legacy, /Wi-Fi/);
+  assert.doesNotMatch(legacy, /WinDivert/);
+  const unavailable = captureStatus({ status: 'error', error: 'npcap_unavailable', npcap: { status: 'error', error: 'not_detected' } }, 'ru', h);
+  assert.match(unavailable, /Npcap установлен, но недоступен/);
+  assert.match(unavailable, /data-action="npcap-install"/);
+  const busy = captureStatus({ status: 'error', error: 'npcap_missing', npcap: { status: 'installing' } }, 'ru', h);
+  assert.match(busy, /Идёт установка Npcap…/);
+  assert.doesNotMatch(busy, /data-action="npcap-install"/);
+  assert.doesNotMatch(busy, /резервного захвата|WinDivert|raw-сокет/);
 });
 
-test('npcapBanner renders install notice and link only for Npcap errors', () => {
+test('npcapBanner renders automatic install actions, progress and errors', () => {
   assert.equal(npcapBanner(''), '');
   assert.equal(npcapBanner('helper_missing'), '');
   const missing = npcapBanner('npcap_missing');
   assert.match(missing, /class="npcap-banner"/);
   assert.match(missing, /Npcap не установлен/);
   assert.match(missing, /Лут-логер, DPS-метр и оверлей/);
+  assert.match(missing, /data-action="npcap-install"/);
+  assert.match(missing, /Установить Npcap/);
   assert.match(missing, /href="https:\/\/npcap\.com\/"/);
   assert.match(missing, /target="_blank" rel="noopener noreferrer"/);
-  assert.match(missing, /Установить Npcap/);
+  assert.match(missing, /Скачать вручную/);
   assert.match(missing, /data-action="npcap-dismiss"/);
   assert.match(missing, /aria-label="Скрыть"/);
   const badArch = npcapBanner('npcap_bad_arch');
   assert.match(badArch, /несовместима/);
-  assert.match(badArch, /href="https:\/\/npcap\.com\/"/);
-  assert.match(badArch, /Установить Npcap/);
+  assert.match(badArch, /data-action="npcap-install"/);
+  const downloading = npcapBanner('npcap_missing', { status: 'downloading' });
+  assert.match(downloading, /Загрузка установщика Npcap…/);
+  assert.doesNotMatch(downloading, /data-action="npcap-install"/);
+  const installing = npcapBanner('npcap_missing', { status: 'installing' });
+  assert.match(installing, /Установите Npcap в открывшемся окне/);
+  assert.match(installing, /UAC/);
+  assert.doesNotMatch(installing, /data-action="npcap-install"/);
+  const cancelled = npcapBanner('', { status: 'cancelled', error: 'cancelled' });
+  assert.match(cancelled, /Установка Npcap отменена/);
+  assert.match(cancelled, /data-action="npcap-install"/);
+  const failed = npcapBanner('', { status: 'error', error: 'verify_failed' });
+  assert.match(failed, /цифровую подпись/);
+  assert.match(failed, /data-action="npcap-install"/);
+  const installed = npcapBanner('npcap_missing', { status: 'installed' });
+  assert.match(installed, /Npcap установлен\. Запускаем захват/);
+  assert.doesNotMatch(installed, /data-action="npcap-install"/);
 });
 
 test('captureShell builds controls, adapter options and start/stop buttons', () => {
@@ -110,9 +131,11 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
 
   const error = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'no_adapter' });
   assert.match(error, /Не найдено активное сетевое подключение/);
-  const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing' });
+  const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing', npcap: { status: 'idle' } });
+  assert.match(npcap, /data-action="npcap-install"/);
   assert.match(npcap, /href="https:\/\/npcap\.com\/"/);
-  assert.match(npcap, /Установить Npcap/);
+  assert.match(npcap, /Скачать вручную/);
+  assert.doesNotMatch(npcap, /WinDivert|резервн/);
 });
 
 test('lootCsv exports chronological item rows with quoting', () => {

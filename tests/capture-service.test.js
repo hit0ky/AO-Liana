@@ -76,14 +76,14 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
     adapters: [lan, wifi],
     onCapture: proc => {
       captureProc = proc;
-      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi', backend: 'windivert' }) + '\n');
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi', backend: 'npcap' }) + '\n');
     }
   });
   const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: { 1841: 'T4_BAG' }, spawnImpl });
   try {
     const starting = await service.start('');
     assert.equal(starting.status, 'running');
-    assert.equal(starting.backend, 'windivert');
+    assert.equal(starting.backend, 'npcap');
     assert.equal(starting.adapter.name, 'wifi');
     assert.equal(starting.adapter.description, 'RZ616 Wi-Fi 6E');
     assert.deepEqual(starting.buffs, []);
@@ -323,22 +323,22 @@ test('capture service exposes the helper backend for adapters and capture state'
   let captureProc = null;
   const { spawnImpl } = harness({
     onList: proc => {
-      proc.stdout.write(JSON.stringify({ ok: true, adapters: [wifi], error: '', backend: 'windivert' }));
+      proc.stdout.write(JSON.stringify({ ok: true, adapters: [wifi], error: '', backend: 'npcap' }));
       proc.emit('close', 0);
     },
     onCapture: proc => {
       captureProc = proc;
-      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'RZ616 Wi-Fi 6E', backend: 'raw_socket' }) + '\n');
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'RZ616 Wi-Fi 6E', backend: 'npcap' }) + '\n');
     }
   });
   const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl });
   try {
     const adapters = await service.adapters();
     assert.equal(adapters.ok, true);
-    assert.equal(adapters.backend, 'windivert');
+    assert.equal(adapters.backend, 'npcap');
     const state = await service.start('');
     assert.equal(state.status, 'running');
-    assert.equal(state.backend, 'raw_socket');
+    assert.equal(state.backend, 'npcap');
     assert.equal(state.adapter.description, 'RZ616 Wi-Fi 6E');
     assert.deepEqual(captureProc.args, ['--capture', 'wifi']);
   } finally {

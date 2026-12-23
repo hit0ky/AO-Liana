@@ -5,7 +5,7 @@ import { craftSnapshot, readCraftSaves, writeCraftSaves } from '../craft-saves.j
 import { makeSearchIndex, searchItems } from '../item-search.js';
 const read = f=>JSON.parse(readFileSync(f,'utf8'));
 test('dragonslayer recipes include all tiers, nonreturnable artifacts and enchantments',()=>{
-  const {recipes,names}=read(new URL('../dragon-data.json', import.meta.url));
+  const {recipes,names}=read(new URL('../data/dragon-data.json', import.meta.url));
   assert.equal(recipes.length,15);
   for(const r of recipes){
     assert.ok(r.variants[0].resources.some(m=>m.noReturn));

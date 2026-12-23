@@ -8,6 +8,7 @@ export const EVENTS = {
   ACTIVE_SPELL_EFFECTS_UPDATE: 11,
   CAST_START: 14,
   NEW_CHARACTER: 29,
+  CHAT_SAY: 74,
   UPDATE_FAME: 82,
   UPDATE_RESPEC_POINTS: 84,
   CHARACTER_EQUIPMENT_CHANGED: 90,
@@ -187,6 +188,20 @@ function guidList(value) {
   return single ? [single] : [];
 }
 
+function firstGuid(value) {
+  const direct = guidHex(value);
+  if (direct) return direct;
+  const listed = guidList(value);
+  if (listed.length) return listed[0];
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const nested = guidHex(item);
+      if (nested) return nested;
+    }
+  }
+  return '';
+}
+
 function usableItemList(value) {
   if (Array.isArray(value)) return value;
   if (ArrayBuffer.isView(value) && !(value instanceof DataView) && !Buffer.isBuffer(value) && !(value instanceof Uint8Array)) {
@@ -221,6 +236,19 @@ function isWeaponItemId(itemId) {
   return /^T\d+_(MAIN_|2H_)/i.test(String(itemId || ''));
 }
 
+function fullGear(slots) {
+  if (!Array.isArray(slots) || slots.length !== 10) return false;
+  let filled = 0;
+  for (const slot of slots) if (slot > 0) filled++;
+  return filled >= 6;
+}
+
+function gearMatches(a, b) {
+  if (!fullGear(a) || !fullGear(b)) return false;
+  for (let i = 0; i < 10; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export class AlbionTracker {
   constructor({ itemIndex = {}, now = Date.now, spellEffects = null } = {}) {
     this.itemIndex = itemIndex;
@@ -233,6 +261,7 @@ export class AlbionTracker {
     this.entities = new Map();
     this.guidNames = new Map();
     this.guidWeapons = new Map();
+    this.guidGear = new Map();
     this.lootBodies = new Map();
     this.loot = [];
     this.lootTotals = { events: 0, items: new Map() };
@@ -292,6 +321,20 @@ export class AlbionTracker {
     this.guidWeapons.set(key, { index: slot, itemId: this.itemIndex[String(slot)] || '' });
   }
 
+  rememberGuidGear(guid, rawSlots, rememberWeapon = false) {
+    const key = guidHex(guid);
+    const slots = equipmentSlots(rawSlots);
+    if (!key || !slots || !slots.some(slot => slot > 0)) return false;
+    if (this.guidGear.size >= MAX_CACHED_WEAPONS && !this.guidGear.has(key)) {
+      this.guidGear.delete(this.guidGear.keys().next().value);
+    }
+    const previous = this.guidGear.get(key);
+    const changed = !previous || previous.some((slot, i) => slot !== slots[i]);
+    if (changed) this.guidGear.set(key, slots.slice());
+    if (rememberWeapon && slots[0] > 0) this.rememberGuidWeapon(key, slots[0]);
+    return changed;
+  }
+
   applyRememberedWeapon(entity) {
     if (!entity || entity.weaponIndex > 0 || !entity.guid) return false;
     const cached = this.guidWeapons.get(entity.guid);
@@ -308,12 +351,14 @@ export class AlbionTracker {
     const itemId = index > 0 ? (this.itemIndex[String(index)] || '') : '';
     if (entity.weaponIndex === index && entity.weaponId === itemId) {
       if (index > 0 && entity.guid) this.rememberGuidWeapon(entity.guid, index);
+      if (this.tryResolveGuid(entity)) this.markNamesChanged();
       return;
     }
     entity.weaponIndex = index;
     entity.weaponId = itemId;
     if (index > 0 && entity.guid) this.rememberGuidWeapon(entity.guid, index);
-    if (index > 0 || previous > 0 || itemId) this.markNamesChanged();
+    const resolved = this.tryResolveGuid(entity);
+    if (index > 0 || previous > 0 || itemId || resolved) this.markNamesChanged();
   }
 
   setEquipment(key, rawSlots) {
@@ -321,6 +366,10 @@ export class AlbionTracker {
     if (!slots) return;
     const entity = this.entities.get(idKey(key)) || this.registerEntity(key, {});
     if (!entity) return;
+    if (slots.some(slot => slot > 0)) {
+      entity.gearSlots = slots.slice();
+      if (entity.guid) this.rememberGuidGear(entity.guid, slots);
+    }
     this.setWeapon(entity, slots[0]);
   }
 
@@ -335,11 +384,8 @@ export class AlbionTracker {
     if (existing?.kind === 'mob') return;
     const entity = existing || this.registerEntity(casterId, {});
     if (!entity) return;
-    if (entity.weaponIndex === index && entity.weaponId === itemId) return;
-    entity.weaponIndex = index;
-    entity.weaponId = itemId;
-    if (entity.guid) this.rememberGuidWeapon(entity.guid, index);
-    this.markNamesChanged();
+    entity.fromCache = false;
+    this.setWeapon(entity, index);
   }
 
   exportNames() {
@@ -372,6 +418,11 @@ export class AlbionTracker {
     for (const [guid, weapon] of weaponEntries) {
       if (weapon && weapon.index > 0) weapons[guid] = weapon.index;
     }
+    const gears = {};
+    const gearEntries = [...this.guidGear.entries()].slice(-MAX_CACHED_WEAPONS);
+    for (const [guid, slots] of gearEntries) {
+      if (Array.isArray(slots) && slots.some(slot => slot > 0)) gears[guid] = slots.slice();
+    }
     const party = {
       guids: [...this.partyGuids].slice(-64),
       names: [...this.partyNames].slice(-64)
@@ -387,7 +438,7 @@ export class AlbionTracker {
         alliance: this.local.alliance || ''
       };
     }
-    return { version: 1, savedAt: now, entities, guids, weapons, party, local };
+    return { version: 1, savedAt: now, entities, guids, weapons, gears, party, local };
   }
 
   importNames(data) {
@@ -399,6 +450,11 @@ export class AlbionTracker {
         const guid = guidHex(rawGuid);
         const name = cleanName(rawName);
         if (guid && name && !this.guidNames.has(guid)) this.guidNames.set(guid, name);
+      }
+      const gears = data.gears && typeof data.gears === 'object' ? data.gears : {};
+      for (const [rawGuid, rawSlots] of Object.entries(gears)) {
+        const guid = guidHex(rawGuid);
+        if (guid) this.rememberGuidGear(guid, rawSlots);
       }
       const weapons = data.weapons && typeof data.weapons === 'object' ? data.weapons : {};
       for (const [rawGuid, rawIndex] of Object.entries(weapons)) {
@@ -529,7 +585,10 @@ export class AlbionTracker {
         const oldest = this.entities.keys().next().value;
         this.entities.delete(oldest);
       }
-      entity = { id: key, name: '', kind: 'unknown', guild: '', alliance: '', guid: '', hpMax: 0, nameAt: 0, weaponIndex: 0, weaponId: '' };
+      entity = {
+        id: key, name: '', kind: 'unknown', guild: '', alliance: '', guid: '', hpMax: 0, nameAt: 0,
+        weaponIndex: 0, weaponId: '', gearSlots: null, autoGuid: false
+      };
       this.entities.set(key, entity);
     }
     let nameChanged = false;
@@ -540,13 +599,25 @@ export class AlbionTracker {
       if (entity[field] !== value) entity[field] = value;
     }
     const patchName = cleanName(patch.name);
+    if (patchName && entity.autoGuid && entity.guid) {
+      const mapped = this.guidNames.get(entity.guid);
+      if (mapped && !sameName(mapped, patchName)) {
+        entity.guid = '';
+        entity.autoGuid = false;
+        mappingChanged = true;
+      }
+    }
     if (patchName && entity.name !== patchName) {
       entity.name = patchName;
       nameChanged = true;
       if (!this.loadingNames) entity.nameAt = this.now();
     }
     const guid = guidHex(patch.guid);
-    if (guid && entity.guid !== guid) entity.guid = guid;
+    if (guid && entity.guid !== guid) {
+      entity.guid = guid;
+      entity.autoGuid = false;
+      mappingChanged = true;
+    }
     if (Number.isFinite(patch.hpMax) && patch.hpMax > 0) entity.hpMax = patch.hpMax;
     if (entity.guid) {
       const known = this.guidNames.get(entity.guid);
@@ -566,9 +637,12 @@ export class AlbionTracker {
           this.rememberGuidWeapon(entity.guid, entity.weaponIndex);
           mappingChanged = true;
         }
-      } else {
-        this.applyRememberedWeapon(entity);
+      } else if (this.applyRememberedWeapon(entity)) {
+        nameChanged = true;
       }
+    }
+    if (!this.loadingNames && entity.kind !== 'mob' && !entity.guid) {
+      if (this.tryResolveGuid(entity)) mappingChanged = true;
     }
     if (nameChanged || mappingChanged) this.markNamesChanged();
     if (nameChanged && entity.name) {
@@ -646,10 +720,42 @@ export class AlbionTracker {
           alliance: typeof params[51] === 'string' ? params[51] : '',
           guid
         });
+        if (entity) entity.fromCache = false;
         if (entity && this.local.guid && entity.guid === this.local.guid && this.local.objectId !== entity.id) {
           this.bindLocal(entity, true);
         }
         if (entity) this.setEquipment(entity.id, params[40]);
+        break;
+      }
+      case EVENTS.CHAT_SAY: {
+        const guid = guidHex(params[5]);
+        const name = cleanName(params[0]) || (guid ? this.guidNames.get(guid) || '' : '');
+        const objectId = idKey(params[4]);
+        if (!name && !guid) break;
+        let changed = false;
+        if (guid && name && this.guidNames.get(guid) !== name) {
+          this.guidNames.set(guid, name);
+          changed = true;
+        }
+        if (guid && name && !isMobName(name) && this.hasPartyName(name) &&
+          !this.partyGuids.has(guid) && guid !== this.local.guid) {
+          this.partyGuids.add(guid);
+          changed = true;
+        }
+        if (objectId && objectId !== '0' && name && !isMobName(name)) {
+          const existing = this.entities.get(objectId);
+          if (!existing || existing.kind !== 'mob') {
+            const beforeGuid = existing?.guid || '';
+            const entity = this.registerEntity(objectId, { name, guid, kind: 'player' });
+            if (entity) entity.fromCache = false;
+            if (entity && entity.guid !== beforeGuid) changed = true;
+            if (entity) this.bindByGuidOrName(entity);
+          }
+        }
+        if (changed) {
+          this.markNamesChanged();
+          this.applyGuidNames();
+        }
         break;
       }
       case EVENTS.CHARACTER_EQUIPMENT_CHANGED: {
@@ -657,7 +763,8 @@ export class AlbionTracker {
         if (!targetId || targetId === '0') break;
         const existing = this.entities.get(targetId);
         if (existing?.kind === 'mob') break;
-        if (!existing) this.registerEntity(targetId, { kind: 'player' });
+        const entity = existing || this.registerEntity(targetId, { kind: 'player' });
+        if (entity) entity.fromCache = false;
         this.setEquipment(targetId, params[2]);
         break;
       }
@@ -789,28 +896,54 @@ export class AlbionTracker {
         break;
       }
       case EVENTS.PARTY_PLAYER_JOINED: {
-        const guid = guidHex(params[1]);
+        const objectKey = idKey(params[0]);
+        const hasObjectId = /^\d{1,20}$/.test(objectKey) && !/^0+$/.test(objectKey);
+        const guid = firstGuid(params[1]);
         const name = cleanName(params[2]);
+        const playerName = name && !isMobName(name) ? name : '';
         let changed = false;
         if (guid && !this.partyGuids.has(guid)) { this.partyGuids.add(guid); changed = true; }
-        if (name && !this.partyNames.has(name)) { this.partyNames.add(name); changed = true; }
-        if (guid && name && this.guidNames.get(guid) !== name) {
-          this.guidNames.set(guid, name);
-          changed = true;
+        if (playerName && !this.partyNames.has(playerName)) { this.partyNames.add(playerName); changed = true; }
+        if (guid) {
+          const previous = this.guidNames.get(guid);
+          if (previous && playerName && !sameName(previous, playerName) && this.removePartyName(previous, guid)) changed = true;
+          if (playerName && previous !== playerName) {
+            this.guidNames.set(guid, playerName);
+            changed = true;
+          }
+        }
+        if (hasObjectId) {
+          const existing = this.entities.get(objectKey);
+          if (!existing || existing.kind !== 'mob') {
+            const entity = this.registerEntity(objectKey, { guid, name: playerName, kind: 'player' });
+            if (entity && guid && this.local.guid && guid === this.local.guid && this.local.objectId !== entity.id) {
+              this.bindLocal(entity, true);
+            }
+          }
         }
         if (changed) this.markNamesChanged();
         this.applyGuidNames();
         break;
       }
       case EVENTS.PARTY_PLAYER_LEFT: {
-        const guid = guidHex(params[1]);
+        const objectKey = idKey(params[0]);
+        const hasObjectId = /^\d{1,20}$/.test(objectKey) && !/^0+$/.test(objectKey);
+        const guid = firstGuid(params[1]);
+        const isLocalLeave = (guid && this.local.guid && guid === this.local.guid) ||
+          (hasObjectId && this.local.objectId && objectKey === this.local.objectId);
         let changed = false;
-        if (guid) {
-          if (this.partyGuids.delete(guid)) changed = true;
-          const name = this.guidNames.get(guid);
-          if (name && this.partyNames.delete(name)) changed = true;
+        if (isLocalLeave) {
+          if (this.partyGuids.size || this.partyNames.size) {
+            this.partyGuids.clear();
+            this.partyNames.clear();
+            changed = true;
+          }
+        } else {
+          const name = (guid && this.guidNames.get(guid)) || cleanName(params[2]);
+          if (guid && this.partyGuids.delete(guid)) changed = true;
+          if (name && this.removePartyName(name, guid)) changed = true;
+          if (typeof params[2] === 'string' && this.removePartyName(cleanName(params[2]), guid)) changed = true;
         }
-        if (typeof params[2] === 'string' && params[2].trim() && this.partyNames.delete(params[2].trim())) changed = true;
         if (changed) this.markNamesChanged();
         break;
       }
@@ -823,18 +956,24 @@ export class AlbionTracker {
         break;
       }
       case EVENTS.PARTY_PLAYER_UPDATED: {
-        const guid = guidHex(params[1]);
-        const name = cleanName(params[2]);
+        const legacyGuid = firstGuid(params[1]);
+        const legacyName = cleanName(params[2]);
+        const guid = legacyGuid;
+        const name = legacyName || cleanName(params[0]);
         let changed = false;
         if (guid && !this.partyGuids.has(guid)) { this.partyGuids.add(guid); changed = true; }
         if (name && !isMobName(name)) {
+          if (guid) {
+            const previous = this.guidNames.get(guid);
+            if (previous && !sameName(previous, name) && this.removePartyName(previous, guid)) changed = true;
+          }
           if (!this.partyNames.has(name)) { this.partyNames.add(name); changed = true; }
           if (guid && this.guidNames.get(guid) !== name) {
             this.guidNames.set(guid, name);
             changed = true;
           }
           for (const entity of this.entities.values()) {
-            if (entity.guid === guid && entity.name !== name && entity.kind !== 'mob') {
+            if (guid && entity.guid === guid && entity.name !== name && entity.kind !== 'mob') {
               this.registerEntity(entity.id, { name, kind: 'player' });
             }
           }
@@ -866,8 +1005,10 @@ export class AlbionTracker {
         for (let i = 0; i < guids.length && i < rawNames.length; i++) {
           const name = cleanName(rawNames[i]);
           if (!name || isMobName(name)) continue;
+          const previous = this.guidNames.get(guids[i]);
+          if (previous && !sameName(previous, name) && this.removePartyName(previous, guids[i])) changed = true;
           if (!this.partyNames.has(name)) { this.partyNames.add(name); changed = true; }
-          if (this.guidNames.get(guids[i]) !== name) {
+          if (previous !== name) {
             this.guidNames.set(guids[i], name);
             changed = true;
           }
@@ -897,16 +1038,99 @@ export class AlbionTracker {
         if (!guid || !slots) break;
         const index = slots[0];
         const itemId = index > 0 ? (this.itemIndex[String(index)] || '') : '';
-        if (!isWeaponItemId(itemId)) break;
+        const weapon = isWeaponItemId(itemId);
         const previous = this.guidWeapons.get(guid)?.index || 0;
-        this.rememberGuidWeapon(guid, index);
-        for (const entity of this.entities.values()) {
-          if (entity.guid === guid) this.setWeapon(entity, index);
+        let changed = this.rememberGuidGear(guid, slots);
+        if (weapon) {
+          this.rememberGuidWeapon(guid, index);
+          if (previous !== index) changed = true;
         }
-        if (previous !== index) this.markNamesChanged();
+        for (const entity of this.entities.values()) {
+          if (entity.guid !== guid) continue;
+          entity.gearSlots = slots.slice();
+          if (weapon) this.setWeapon(entity, index);
+        }
+        if (changed) this.markNamesChanged();
+        this.applyGuidNames();
         break;
       }
     }
+  }
+
+  guidBoundToOther(guid, entity) {
+    for (const other of this.entities.values()) {
+      if (other === entity || other.id === entity.id || other.kind === 'mob' || other.fromCache) continue;
+      if (other.guid === guid) return true;
+    }
+    return false;
+  }
+
+  findGuidByName(name) {
+    if (!name || this.isSelfName(name)) return '';
+    const matches = new Set();
+    for (const guid of this.partyGuids) {
+      if (guid !== this.local.guid && sameName(this.guidNames.get(guid), name)) matches.add(guid);
+    }
+    if (!matches.size) {
+      for (const [guid, mapped] of this.guidNames) {
+        if (guid !== this.local.guid && sameName(mapped, name)) matches.add(guid);
+      }
+    }
+    if (matches.size !== 1) return '';
+    return [...matches][0];
+  }
+
+  bindAutoGuid(entity, guid) {
+    if (!entity || !guid || entity.guid || entity.kind === 'mob') return false;
+    if (guid === this.local.guid || this.guidBoundToOther(guid, entity)) return false;
+    const knownName = this.guidNames.get(guid) || '';
+    if (entity.name && knownName && !sameName(entity.name, knownName)) return false;
+    entity.guid = guid;
+    entity.autoGuid = true;
+    if (entity.kind !== 'player') entity.kind = 'player';
+    if (!entity.name && knownName) {
+      entity.name = knownName;
+      if (!this.loadingNames) entity.nameAt = this.now();
+    }
+    if (entity.name && !this.guidNames.has(guid)) this.guidNames.set(guid, entity.name);
+    if (entity.weaponIndex > 0) this.rememberGuidWeapon(guid, entity.weaponIndex);
+    else this.applyRememberedWeapon(entity);
+    if (entity.gearSlots) this.rememberGuidGear(guid, entity.gearSlots);
+    this.bindByGuidOrName(entity);
+    return true;
+  }
+
+  tryResolveGuid(entity) {
+    if (!entity || entity.guid || entity.kind === 'mob' || entity.id === this.local.objectId) return false;
+    if (entity.name) {
+      const guid = this.findGuidByName(entity.name);
+      if (guid && this.bindAutoGuid(entity, guid)) return true;
+    }
+    if (entity.gearSlots && fullGear(entity.gearSlots)) {
+      const matches = [];
+      for (const guid of this.partyGuids) {
+        if (guid === this.local.guid || this.guidBoundToOther(guid, entity)) continue;
+        const gear = this.guidGear.get(guid);
+        const name = this.guidNames.get(guid);
+        if (!gear || !name) continue;
+        if (entity.name && !sameName(entity.name, name)) continue;
+        if (gearMatches(gear, entity.gearSlots)) matches.push(guid);
+      }
+      if (matches.length === 1 && this.bindAutoGuid(entity, matches[0])) return true;
+    }
+    if (entity.weaponIndex > 0) {
+      const matches = [];
+      for (const guid of this.partyGuids) {
+        if (guid === this.local.guid || this.guidBoundToOther(guid, entity)) continue;
+        const cached = this.guidWeapons.get(guid);
+        const name = this.guidNames.get(guid);
+        if (!cached || cached.index !== entity.weaponIndex || !name) continue;
+        if (entity.name && !sameName(entity.name, name)) continue;
+        matches.push(guid);
+      }
+      if (matches.length === 1 && this.bindAutoGuid(entity, matches[0])) return true;
+    }
+    return false;
   }
 
   bindByGuidOrName(entity) {
@@ -920,7 +1144,9 @@ export class AlbionTracker {
 
   applyGuidNames() {
     let changed = false;
-    for (const entity of this.entities.values()) {
+    for (const entity of [...this.entities.values()]) {
+      if (entity.kind === 'mob') continue;
+      if (!entity.guid && this.tryResolveGuid(entity)) changed = true;
       if (!entity.guid) continue;
       const inParty = this.partyGuids.has(entity.guid);
       if (inParty && entity.kind === 'unknown') {
@@ -938,6 +1164,7 @@ export class AlbionTracker {
       }
       if (this.applyRememberedWeapon(entity)) {
         entity.weaponId = entity.weaponId || this.itemIndex[String(entity.weaponIndex)] || '';
+        changed = true;
       }
     }
     if (changed) this.markNamesChanged();
@@ -970,21 +1197,71 @@ export class AlbionTracker {
   }
 
   handlePartyJoined(params) {
-    this.partyGuids.clear();
-    this.partyNames.clear();
-    const guids = guidList(params[8]);
-    const names = listOfNames(params[9]).map(cleanName).filter(Boolean);
-    for (const guid of guids) this.partyGuids.add(guid);
-    for (const name of names) this.partyNames.add(name);
-    let changed = guids.length > 0 || names.length > 0;
+    const realRoster = params[4] !== undefined || params[5] !== undefined;
+    const rawGuids = realRoster ? params[4] : params[8];
+    const rawNames = realRoster ? params[5] : params[9];
+    const localGuid = realRoster ? firstGuid(params[3]) : '';
+    const guids = guidList(rawGuids);
+    const names = listOfNames(rawNames).map(cleanName).filter(name => name && !isMobName(name));
+    const nextGuids = new Set(guids);
+    const nextNames = new Set(names);
+    let changed = false;
+    for (const guid of [...this.partyGuids]) {
+      if (!nextGuids.has(guid)) {
+        this.partyGuids.delete(guid);
+        changed = true;
+      }
+    }
+    for (const guid of nextGuids) {
+      if (!this.partyGuids.has(guid)) {
+        this.partyGuids.add(guid);
+        changed = true;
+      }
+    }
+    for (const name of [...this.partyNames]) {
+      if (!nextNames.has(name) && !sameName(name, this.local.name)) {
+        this.partyNames.delete(name);
+        changed = true;
+      }
+    }
+    for (const name of nextNames) {
+      if (!this.partyNames.has(name)) {
+        this.partyNames.add(name);
+        changed = true;
+      }
+    }
     for (let i = 0; i < guids.length && i < names.length; i++) {
       if (this.guidNames.get(guids[i]) !== names[i]) {
         this.guidNames.set(guids[i], names[i]);
         changed = true;
       }
     }
+    if (localGuid && this.local.guid !== localGuid) {
+      this.local.guid = localGuid;
+      changed = true;
+      const entity = [...this.entities.values()].find(item =>
+        item.kind !== 'mob' && (item.guid === localGuid || (this.local.name && sameName(item.name, this.local.name)))
+      );
+      if (entity && this.local.objectId !== entity.id) this.bindLocal(entity, true);
+    }
     if (changed) this.markNamesChanged();
     this.applyGuidNames();
+  }
+
+  removePartyName(name, keepGuid = '') {
+    if (!name) return false;
+    if (sameName(name, this.local.name)) return false;
+    for (const guid of this.partyGuids) {
+      if (guid !== keepGuid && sameName(this.guidNames.get(guid), name)) return false;
+    }
+    let removed = false;
+    for (const member of [...this.partyNames]) {
+      if (sameName(member, name)) {
+        this.partyNames.delete(member);
+        removed = true;
+      }
+    }
+    return removed;
   }
 
   setLootBody(objectId, name) {
@@ -1182,12 +1459,17 @@ export class AlbionTracker {
 
   partyMemberNames() {
     const names = new Set();
-    if (this.local.name) names.add(this.local.name);
-    for (const name of this.partyNames) names.add(name);
-    for (const guid of this.partyGuids) {
-      const name = this.guidNames.get(guid);
-      if (name) names.add(name);
-    }
+    const seen = new Set();
+    const add = value => {
+      if (!value) return;
+      const key = value.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      names.add(value);
+    };
+    add(this.local.name);
+    for (const name of this.partyNames) add(name);
+    for (const guid of this.partyGuids) add(this.guidNames.get(guid));
     return names;
   }
 

@@ -1,12 +1,12 @@
-import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates } from './production.js';
+import { productionBonus, marketFees, averageQualityPrice, recommendedHideout, cheapestMarketRow, bestCraftCity, bestCraftSetup, bestSaleMarket, setProductionReference, dailyRates, requiredMaterialCount, effectiveMaterialCount, isReturnableMaterial } from './production.js';
 import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i18n.js';
-import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft } from './item-search.js';
+import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
 import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from './player-stats.js';
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, NPCAP_ERROR_CODES } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -105,7 +105,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',dpsScope:'all'};
+let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',dpsScope:'all'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -141,7 +141,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.4.7 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.4.8 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -150,9 +150,15 @@ function shell(body){
   updateUpdateIndicator();
   updateTopStats();
 }
+function currentNpcap(){return capture.data?.npcap||capture.npcap||null;}
+function npcapErrorCode(){
+  if(capture.data?.status==='error'&&NPCAP_ERROR_CODES.includes(capture.data.error))return capture.data.error;
+  if(NPCAP_ERROR_CODES.includes(capture.adaptersError))return capture.adaptersError;
+  return '';
+}
 function updateNpcapNotice(){
   const slot=$('#npcap-banner-slot');if(!slot)return;
-  const html=npcapDismissed?'':npcapBanner(capture.adaptersError);
+  const html=npcapDismissed?'':npcapBanner(npcapErrorCode(),currentNpcap());
   slot.innerHTML=html;
   if(html)localize(slot,language);
 }
@@ -521,14 +527,32 @@ function enchantedId(id,e){return craftOutputId(id,e,recipes.find(r=>r.uniquenam
 function materials(){
   const r=recipe();if(!r)return [];
   return (variant()?.resources||[]).map(m=>{
-    const refining=enchantableRefinement(r);
-    const regular=refining?new RegExp('^T'+r.tier+'_(HIDE|ORE|WOOD|FIBER)$').test(m.item):/^T\d+_(METALBAR|WOOD|CLOTH|LEATHER|ROCK)$/.test(m.item);
-    const id=marketId(craft.enchant&&regular?m.item+'_LEVEL'+craft.enchant+'@'+craft.enchant:m.item);
-    return {id,count:m.count,returnable:!m.noReturn&&!/(ARTEFACT|ARTIFACT|TOKEN)/i.test(id)};
+    const id=enchantedMaterialId(m.item,craft.enchant);
+    return {id,count:m.count,returnable:isReturnableMaterial(id,m.noReturn)};
   });
 }
 function canEnchant(){return enchantableRefinement(recipe())||(Number(recipe()?.tier)>=4&&/_(MAIN_|2H_|HEAD_|ARMOR_|SHOES_|OFF_|BAG|CAPE)/.test('_'+craft.id)&&materialsBaseRegular());}
-function materialsBaseRegular(){return (recipe()?.variants?.[Number(craft.variant)||0]?.resources||[]).some(m=>/^T\d+_(METALBAR|WOOD|CLOTH|LEATHER|ROCK)$/.test(m.item));}
+function materialsBaseRegular(){return (recipe()?.variants?.[Number(craft.variant)||0]?.resources||[]).some(m=>isEnchantableMaterial(m.item));}
+function materialQuantityHtml(base, returnable, id){
+  const qty=Math.max(1,Math.floor(Number(craft.qty)||1));
+  const gross=requiredMaterialCount(base,qty);
+  const returns=returnable&&craft.returns?.[id]!==false;
+  const rate=returns?currentBonus().rate:0;
+  const total=effectiveMaterialCount(base,qty,rate,returns);
+  const parts=[];
+  if(qty>1)parts.push(fmt(base)+' '+translate('шт. / крафт',language));
+  if(returns&&rate>0)parts.push(translate('до возврата',language)+' '+fmt(gross)+' '+translate('шт.',language));
+  else if(!returnable)parts.push(translate('не возвращается',language));
+  return '<b class="material-total">'+(returns&&rate>0?'≈ ':'')+fmt(total)+' '+translate('шт.',language)+'</b>'+
+    (parts.length?'<span class="material-per-craft"> · '+parts.join(' · ')+'</span>':'');
+}
+function updateMaterialQuantities(){
+  document.querySelectorAll('[data-material-base]').forEach(el=>{
+    const requirement=el.querySelector('.material-requirement');
+    if(!requirement)return;
+    requirement.innerHTML=materialQuantityHtml(Number(el.dataset.materialBase)||0,el.dataset.materialReturnable==='1',el.dataset.materialId||'');
+  });
+}
 function itemLabel(id){const pair=itemNames(id,localized,names);return pair[language==='ru'?1:0];}
 function itemChoice(id){return itemLabel(enchantedId(id,craft.enchant));}
 function currentBonus(){return productionBonus(recipe(),craft.craftCity||craft.city,craft.focus,craft.daily,craft);}
@@ -600,8 +624,11 @@ function markManualPrice(key){
   document.querySelectorAll('[data-price-source]').forEach(el=>{if(el.dataset.priceSource===key)el.textContent=priceSource(key);});
 }
 function craftTotals(){
-  const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Number(craft.qty)||1);
-  const cost=materials().reduce((s,m)=>s+(Number(craft.prices[m.id])||0)*m.count*qty*(craft.returns?.[m.id]===false||!m.returnable?1:1-currentBonus().rate/100),0);
+  const amount=Number(variant()?.amountCrafted||1),qty=Math.max(1,Number(craft.qty)||1),bonus=currentBonus();
+  const cost=materials().reduce((s,m)=>{
+    const returns=m.returnable&&craft.returns?.[m.id]!==false;
+    return s+(Number(craft.prices[m.id])||0)*effectiveMaterialCount(m.count,qty,bonus.rate,returns);
+  },0);
   const sale=hasQuality()?(Number(craft.sale)>0?Number(craft.sale):null):Number(craft.sale)||0;
   const gross=(sale||0)*amount*qty, marketFee=gross*saleFees().total/100;
   const revenue=gross-marketFee;
@@ -715,7 +742,7 @@ function renderCraft(){
     '<div class="return-summary"><div><span class="eyebrow">Возврат ресурсов</span><strong>'+fmt(bonus.rate)+'%</strong></div>'+
     '</div>'+
     '</div></section><section class="panel"><div class="panel-head"><div class="panel-title">'+I('layers')+'Материалы и цены</div><div class="panel-tools">'+button('Обновить цены','download','prices','small')+button('Сбросить ручные цены',null,'reset-prices','small')+'</div></div>'+
-    '<div class="pad stack">'+mats.map(m=>'<div class="material-row"><div class="material-identity">'+itemImage(m.id)+'<div><b>'+esc(itemLabel(m.id))+'</b><div class="muted">'+esc(tierLabel(m.id))+' · '+fmt(m.count)+' шт. / крафт</div>'+
+    '<div class="pad stack">'+mats.map(m=>'<div class="material-row"><div class="material-identity">'+itemImage(m.id)+'<div><b>'+esc(itemLabel(m.id))+'</b><div class="muted" data-material-base="'+esc(m.count)+'" data-material-id="'+esc(m.id)+'" data-material-returnable="'+(m.returnable?1:0)+'">'+esc(tierLabel(m.id))+' · <span class="material-requirement">'+materialQuantityHtml(m.count,m.returnable,m.id)+'</span></div>'+
       '<label class="return-check"><input type="checkbox" data-return="'+esc(m.id)+'" '+(m.returnable&&craft.returns?.[m.id]!==false?'checked':'')+' '+(m.returnable?'':'disabled')+'> Возвращается</label></div></div>'+
       '<div class="price-field"><label class="field">Цена / шт.<input type="number" min="0" step="1" data-price="'+esc(m.id)+'" value="'+esc(craft.prices[m.id]||'')+'" placeholder="0"></label>'+sourceLabel(m.id)+'</div></div>').join('')+
     '<div class="price-field"><label class="field">'+(hasQuality()?'Средняя цена продажи':'Цена продажи предмета')+'<input type="number" min="0" step="1" data-craft="sale" value="'+esc(craft.sale?Math.round(craft.sale):'')+'" placeholder="0"></label>'+sourceLabel('sale')+
@@ -882,7 +909,7 @@ async function loadComparison(ids,request=++comparisonRequest){
 }
 function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I},splitSaves,splitLimit));}
 function captureHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
-function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,dpsTab:capture.dpsTab,dpsSort:capture.dpsSort,dpsScope:capture.dpsScope};}
+function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,npcap:currentNpcap(),dpsTab:capture.dpsTab,dpsSort:capture.dpsSort,dpsScope:capture.dpsScope};}
 function persistCaptureDps(){try{localStorage.setItem('avalon-dps-ui',JSON.stringify({tab:capture.dpsTab,sort:capture.dpsSort,scope:capture.dpsScope}));}catch{}}
 function renderCapture(){shell(captureShell(view,capture.data,language,captureHelpers(),captureUi()));}
 let captureStatusCache={el:null,html:''};
@@ -931,7 +958,7 @@ async function apiPost(url,body){
 async function refreshCaptureAdapters(force=false,rerender=true){
   if(capture.adaptersLoading&&!force)return;
   capture.adaptersLoading=true;
-  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
+  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
   catch{capture.adapters=[];capture.adaptersError='helper_failed';}
   capture.adaptersLoading=false;
   updateNpcapNotice();
@@ -943,10 +970,19 @@ async function pollCapture(){
   try{
     const next=await json('/api/capture/state');
     const prev=capture.data;capture.data=next;
+    if(next.npcap)capture.npcap=next.npcap;
     updateTopStats();
+    const prevNpcap=prev?.npcap,nextNpcap=next.npcap;
+    const npcapChanged=(prevNpcap?.status||'')!==(nextNpcap?.status||'')||(prevNpcap?.error||'')!==(nextNpcap?.error||'');
+    const npcapBusy=nextNpcap&&['downloading','installing'].includes(nextNpcap.status);
+    if(npcapBusy)npcapDismissed=false;
+    if(npcapChanged&&nextNpcap?.status==='installed'&&prevNpcap?.status&&prevNpcap.status!=='installed'){
+      capture.adaptersError='';capture.needsFullRender=true;void refreshCaptureAdapters(true,false);
+    }
+    if(npcapChanged)updateNpcapNotice();
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     if(!(view==='loot'||view==='dps'))return;
-    const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'');
+    const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||npcapChanged;
     if((changed||capture.needsFullRender)&&canRefreshView()){capture.needsFullRender=false;renderCapture();}
     else{if(changed||capture.needsFullRender)capture.needsFullRender=true;updateCaptureLive();}
   }catch{capture.data={...(capture.data||{}),status:'error',error:'server_unreachable',errorDetail:''};if((view==='loot'||view==='dps')&&canRefreshView())renderCapture();}
@@ -962,19 +998,42 @@ async function captureStart(){
   if(capture.busy)return;
   capture.busy=true;capture.needsFullRender=false;
   if(view==='loot'||view==='dps')renderCapture();
+  let launchNpcap=false;
   try{
     const name=(capture.identityDraft||'').trim();
     if(name){try{localStorage.setItem('avalon-identity-name',name);}catch{} await apiPost('/api/capture/identity',{name});}
     const res=await apiPost('/api/capture/start',{adapter:capture.adapterChoice||''});
     capture.data=res;
+    if(res.npcap)capture.npcap=res.npcap;
     updateTopStats();
-    if(res.status==='error')toast('Захват не запущен');
+    if(res.status==='error'){
+      if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
+      else toast('Захват не запущен');
+    }
   }catch{toast('Не удалось запустить захват');}
   capture.busy=false;
+  updateNpcapNotice();
   if(view==='loot'||view==='dps'){
     if(canRefreshView())renderCapture();else capture.needsFullRender=true;
     startCapturePolling();
   }
+  if(launchNpcap)void npcapInstall();
+}
+async function npcapInstall(){
+  if(capture.installBusy)return;
+  capture.installBusy=true;npcapDismissed=false;capture.adaptersError='';
+  updateNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
+  try{
+    const res=await apiPost('/api/capture/install-npcap',{});
+    if(res.npcap)capture.npcap=res.npcap;
+  }catch(e){
+    if(String(e?.message)==='helper_missing')toast('Не найден модуль захвата. Переустановите приложение.');
+    else toast('Не удалось запустить установку Npcap');
+  }
+  capture.installBusy=false;
+  updateNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
 }
 async function captureStop(){
   if(capture.busy)return;
@@ -1419,6 +1478,7 @@ function go(action){
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
+  if(action==='npcap-install'){void npcapInstall();return;}
   if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
   if(action.startsWith('capture-dps-tab-')){
     const tab=action.slice(16);
@@ -1574,7 +1634,7 @@ document.addEventListener('input',e=>{
   if(t.id==='capture-identity'){capture.identityDraft=t.value;capture.identityDirty=true;return;}
   if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
-  if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');updateTotals();}
+  if(t.dataset.craft&&t.tagName==='INPUT'){craft[t.dataset.craft]=Number(t.value);if(t.dataset.craft==='sale')markManualPrice('sale');if(t.dataset.craft==='qty')updateMaterialQuantities();updateTotals();}
   if(t.dataset.price){craft.prices[t.dataset.price]=Math.max(0,Number(t.value)||0);markManualPrice(t.dataset.price);updateTotals();}
 });
 document.addEventListener('change',e=>{
@@ -1650,7 +1710,7 @@ document.addEventListener('change',e=>{
     }
     renderCraft();
   }
-  if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateTotals();}
+  if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateMaterialQuantities();updateTotals();}
 });
 document.addEventListener('focusin',e=>{if(e.target.id==='craft-item')e.target.select();});
 document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item]'))e.preventDefault();});

@@ -1,10 +1,12 @@
 import http from 'node:http';
 import os from 'node:os';
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
 import { createCaptureService } from './capture-service.js';
+import { createNpcapInstaller } from './npcap-install.js';
 import { createOverlayService } from './overlay-service.js';
 import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
@@ -18,6 +20,23 @@ const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DIS
 const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'trade-history.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
 const capture=createCaptureService({rootDir:root,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
+const npcapInstaller=createNpcapInstaller({
+  dataDir: process.env.AO_LIANA_NPCAP_DIR || path.join(localDataDir, 'AvalonAtlas'),
+  scriptPath: path.join(root, 'npcap-install.ps1'),
+  checkInstalled: async () => {
+    try { return (await capture.adapters()).ok === true; } catch { return false; }
+  },
+  onInstalled: () => {
+    const current = capture.state();
+    if (current.status === 'running' || current.status === 'starting') return;
+    void capture.start('').catch(() => {});
+  }
+});
+const withNpcap = payload => ({ ...payload, npcap: npcapInstaller.state() });
+function canInstallNpcap() {
+  if (process.platform !== 'win32') return false;
+  try { return existsSync(capture.helperPath); } catch { return false; }
+}
 const overlay=createOverlayService({
   configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
   onSignal: line => console.log('AO-OVERLAY:' + line)
@@ -73,13 +92,13 @@ const files = new Map([
   ['/loot-overlay', ['loot-overlay.html', 'text/html; charset=utf-8']],
   ['/loot-overlay.js', ['loot-overlay.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
-  ['/data/zones.json', ['zones.json', 'application/json']],
-  ['/data/recipes.json', ['recipes-source.json', 'application/json']],
-  ['/data/names.json', ['names-source.json', 'application/json']],
-  ['/data/item-names.json', ['item-names.json', 'application/json']],
-  ['/data/dragon.json', ['dragon-data.json', 'application/json']]
-  ,['/data/city-bonuses.json', ['city-bonuses.json', 'application/json']]
-  ,['/data/spells.json', ['spell-effects.json', 'application/json']]
+  ['/data/zones.json', ['data/zones.json', 'application/json']],
+  ['/data/recipes.json', ['data/recipes-source.json', 'application/json']],
+  ['/data/names.json', ['data/names-source.json', 'application/json']],
+  ['/data/item-names.json', ['data/item-names.json', 'application/json']],
+  ['/data/dragon.json', ['data/dragon-data.json', 'application/json']]
+  ,['/data/city-bonuses.json', ['data/city-bonuses.json', 'application/json']]
+  ,['/data/spells.json', ['data/spell-effects.json', 'application/json']]
 ]);
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -200,13 +219,19 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.setLootEdit(body.active));
         return send(res, 404, { error: 'Маршрут не найден' });
       }
-      if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, capture.state());
-      if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, await capture.adapters());
-      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, await capture.start(typeof body.adapter === 'string' ? body.adapter : ''));
-      if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, capture.stop());
-      if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, capture.reset(typeof body.scope === 'string' ? body.scope : 'all'));
-      if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, capture.setIdentity(body));
-      if (req.method === 'POST' && url.pathname === '/api/capture/assign') return send(res, 200, capture.assignPlayer(body));
+      if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, withNpcap(capture.state()));
+      if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, withNpcap(await capture.adapters()));
+      if (req.method === 'GET' && url.pathname === '/api/capture/npcap') return send(res, 200, withNpcap({ error: '' }));
+      if (req.method === 'POST' && url.pathname === '/api/capture/install-npcap') {
+        if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state() });
+        npcapInstaller.start();
+        return send(res, 200, withNpcap(capture.state()));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : '')));
+      if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, withNpcap(capture.stop()));
+      if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, withNpcap(capture.reset(typeof body.scope === 'string' ? body.scope : 'all')));
+      if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, withNpcap(capture.setIdentity(body)));
+      if (req.method === 'POST' && url.pathname === '/api/capture/assign') return send(res, 200, withNpcap(capture.assignPlayer(body)));
       return send(res, 404, { error: 'Маршрут не найден' });
     }
     if (url.pathname.startsWith('/api/')) {
@@ -278,7 +303,7 @@ const server = http.createServer(async (req, res) => {
     }
     const file = files.get(url.pathname);
     if (!file) return send(res, 404, { error: 'Страница не найдена' });
-    const body = (url.pathname.startsWith('/data/')?await sync.cached(file[0]):null) || await cachedFile(file[0]);
+    const body = (url.pathname.startsWith('/data/')?await sync.cached(path.basename(file[0])):null) || await cachedFile(file[0]);
     res.writeHead(200, { 'Content-Type': file[1], 'Cache-Control':'no-store' });
     res.end(body);
   } catch (error) {
@@ -293,4 +318,4 @@ server.listen(port, '127.0.0.1', () => {
   desktop.signal();
   if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture();
 });
-server.on('close',()=>{sync.stop();capture.destroy();});
+server.on('close',()=>{sync.stop();capture.destroy();npcapInstaller.destroy();});

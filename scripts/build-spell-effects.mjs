@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
-// Usage: node build-spell-effects.mjs <spells.xml> [spell-effects.json]
+// Usage: node build-spell-effects.mjs <spells.xml> [data/spell-effects.json]
 // Reproduces the client's spell template numbering and keeps metadata for
 // reading ActiveSpellEffectsUpdate (event 11) and rendering visible buffs.
 
@@ -74,9 +74,9 @@ function isVisibleBuff(attrs, timed) {
 }
 
 const xmlPath = process.argv[2];
-const outPath = process.argv[3] || 'spell-effects.json';
+const outPath = process.argv[3] || 'data/spell-effects.json';
 if (!xmlPath) {
-  console.error('Usage: node build-spell-effects.mjs <spells.xml> [spell-effects.json]');
+  console.error('Usage: node build-spell-effects.mjs <spells.xml> [data/spell-effects.json]');
   process.exit(1);
 }
 const xml = readFileSync(xmlPath, 'utf8');

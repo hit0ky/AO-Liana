@@ -1527,7 +1527,7 @@ internal sealed class AtlasWindow : Form
                     return current != null && current.IsActive ? (Rectangle?)current.BoundsSnapshot : (Rectangle?)null;
                 },
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
-                Path.Combine(baseDir, "app", "zones.json"),
+                Path.Combine(baseDir, "app", "data", "zones.json"),
                 Port);
             if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity);
             if (lootOverlayEnabled)

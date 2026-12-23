@@ -29,6 +29,8 @@
 .item-result em{color:#a397b3;font-size:11px;font-style:normal}
 .material-identity{display:flex;align-items:center;gap:11px;min-width:0}
 .material-identity>div{min-width:0;overflow-wrap:anywhere}
+.material-total{color:var(--text);font-weight:750;font-variant-numeric:tabular-nums}
+.material-per-craft{color:var(--muted);white-space:nowrap}
 #language{padding:7px 9px;background:#22192e;font-size:12px}
 @media(max-width:560px){.top-actions{gap:6px}.material-row{align-items:flex-start;flex-wrap:wrap}.material-row .field{width:100%}}
 .saved-craft{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}

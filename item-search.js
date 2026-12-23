@@ -35,6 +35,15 @@ export function isSelectableCraft(recipe) {
 export function enchantableRefinement(recipe) {
   return isRefinedResource(recipe) && /^T[4-8]_(PLANKS|METALBAR|LEATHER|CLOTH)$/.test(recipe.uniquename);
 }
+const enchantableMaterialPattern = /^T\d+_(WOOD|PLANKS|ROCK|METALBAR|HIDE|LEATHER|ORE|FIBER|CLOTH)$/;
+export function isEnchantableMaterial(id) {
+  return enchantableMaterialPattern.test(String(id || ''));
+}
+export function enchantedMaterialId(id, enchant) {
+  const level = Math.floor(Number(enchant) || 0);
+  if (level < 1 || level > 4 || !isEnchantableMaterial(id)) return marketId(id);
+  return marketId(id + '_LEVEL' + level + '@' + level);
+}
 export function craftOutputId(id, enchant, recipe) {
   if(!enchant)return marketId(id);
   return enchantableRefinement(recipe)?marketId(id+'_LEVEL'+enchant):marketId(id)+'@'+enchant;

@@ -13,7 +13,7 @@ const LIST_TIMEOUT_MS = 10000;
 
 function loadItemIndex() {
   try {
-    return JSON.parse(readFileSync(path.join(root, 'item-index.json'), 'utf8'));
+    return JSON.parse(readFileSync(path.join(root, 'data', 'item-index.json'), 'utf8'));
   } catch {
     return {};
   }
@@ -21,7 +21,7 @@ function loadItemIndex() {
 
 function loadSpellEffects() {
   try {
-    return JSON.parse(readFileSync(path.join(root, 'spell-effects.json'), 'utf8'));
+    return JSON.parse(readFileSync(path.join(root, 'data', 'spell-effects.json'), 'utf8'));
   } catch {
     return null;
   }
