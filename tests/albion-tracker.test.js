@@ -104,39 +104,32 @@ test('aggregates damage, healing and damage taken for the encounter', () => {
   assert.ok(enc);
   assert.equal(enc.active, true);
   assert.equal(enc.elapsedMs, 1600);
-  assert.equal(enc.totalDamage, 250);
+  assert.equal(enc.totalDamage, 175);
   assert.equal(enc.totalHealing, 30);
   assert.equal(enc.taken, 100);
-  assert.deepEqual(enc.rows.map(r => r.name), ['Hero', 'Ally', 'Enemy', '#400']);
+  assert.deepEqual(enc.rows.map(r => r.name), ['Hero', 'Ally']);
   assert.equal(enc.rows[0].id, '100');
   assert.equal(enc.rows[0].damage, 100);
   assert.equal(enc.rows[0].healing, 0);
   assert.equal(enc.rows[0].isLocal, true);
   assert.equal(enc.rows[0].isParty, false);
-  assert.equal(enc.rows[0].share, 0.4);
+  assert.ok(Math.abs(enc.rows[0].share - 100 / 175) < 1e-9);
   assert.ok(Math.abs(enc.rows[0].dps - 62.5) < 1e-9);
   assert.equal(enc.rows[1].id, '200');
   assert.equal(enc.rows[1].damage, 75);
   assert.equal(enc.rows[1].healing, 30);
   assert.equal(enc.rows[1].isParty, true);
   assert.equal(enc.rows[1].isLocal, false);
-  assert.equal(enc.rows[2].name, 'Enemy');
-  assert.equal(enc.rows[2].damage, 50);
-  assert.equal(enc.rows[2].isParty, false);
-  assert.equal(enc.rows[3].name, '#400');
-  assert.equal(enc.rows[3].damage, 25);
-  assert.equal(enc.rows[3].isLocal, false);
-  assert.equal(enc.rows[3].isParty, false);
   assert.equal(snap.dps.history, undefined);
 
   const idle = tracker.snapshot({ now: 9601 });
   assert.ok(idle.dps.encounter);
   assert.equal(idle.dps.encounter.active, false);
   assert.equal(idle.dps.encounter.elapsedMs, 600);
-  assert.equal(idle.dps.encounter.totalDamage, 250);
+  assert.equal(idle.dps.encounter.totalDamage, 175);
   assert.equal(idle.dps.encounter.totalHealing, 30);
   assert.equal(idle.dps.encounter.taken, 100);
-  assert.deepEqual(idle.dps.encounter.rows.map(r => r.name), ['Hero', 'Ally', 'Enemy', '#400']);
+  assert.deepEqual(idle.dps.encounter.rows.map(r => r.name), ['Hero', 'Ally']);
 });
 
 test('keeps one running meter and pauses combat time across gaps', () => {
@@ -144,41 +137,43 @@ test('keeps one running meter and pauses combat time across gaps', () => {
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 100 }, 20000));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 100 }, 21000));
-  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 400 }, 30000));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 100 }, 30000));
 
   const snap = tracker.snapshot({ now: 30900 });
   assert.ok(snap.dps.encounter);
   assert.equal(snap.dps.encounter.active, true);
   assert.equal(snap.dps.encounter.totalDamage, 120);
   assert.equal(snap.dps.encounter.elapsedMs, 1900);
-  assert.deepEqual(snap.dps.encounter.rows.map(r => r.name), ['Hero', '#400']);
+  assert.deepEqual(snap.dps.encounter.rows.map(r => r.name), ['Hero']);
   assert.equal(snap.dps.history, undefined);
 
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 100 }, 32000));
   const later = tracker.snapshot({ now: 32100 });
   assert.equal(later.dps.encounter.totalDamage, 130);
   assert.equal(later.dps.encounter.elapsedMs, 3100);
-  assert.equal(later.dps.encounter.rows.length, 2);
+  assert.equal(later.dps.encounter.rows.length, 1);
 });
 
 test('reads batch HealthUpdates dictionaries', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: [guid(0x22)], 9: ['Ally'] }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'Ally', 7: guid(0x22) }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATES, {
-    0: 900, 2: { 0: -10, 1: -20 }, 6: { 0: 100, 1: 400 }
+    0: 900, 2: { 0: -10, 1: -20 }, 6: { 0: 100, 1: 200 }
   }, 1000));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATES, {
     0: 900, 2: { 0: 0, 1: -5.5 }, 6: { 0: 100, 1: 100 }
   }, 1500));
   const enc = tracker.snapshot({ now: 2000 }).dps.encounter;
   assert.equal(enc.totalDamage, 35.5);
-  assert.equal(enc.rows[0].id, '400');
+  assert.equal(enc.rows[0].id, '200');
   assert.equal(enc.rows[0].damage, 20);
   assert.equal(enc.rows[1].id, '100');
   assert.equal(enc.rows[1].damage, 15.5);
 });
 
-test('tracks party roster and keeps named players outside the party in the meter', () => {
+test('tracks party roster and excludes named players outside the party', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   const allyGuid = guid(0x22);
   const mateGuid = guid(0x44);
@@ -200,17 +195,23 @@ test('tracks party roster and keeps named players outside the party in the meter
 
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'Ally', 7: allyGuid }, 50));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 200 }, 1000));
-  assert.equal(tracker.snapshot({ now: 2000 }).dps.encounter.totalDamage, 30);
+  assert.equal(tracker.snapshot({ now: 2000 }).dps.encounter, null);
 
   tracker.setIdentity({ name: 'Hero', objectId: 100 });
   tracker.reset('dps');
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 300, 1: 'Enemy' }, 60));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 300 }, 4000));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 200 }, 4100));
-  const fight = tracker.snapshot({ now: 4200 }).dps.encounter;
-  assert.equal(fight.totalDamage, 60);
-  assert.deepEqual(fight.rows.map(r => r.name).sort(), ['Ally', 'Enemy']);
-  assert.equal(fight.rows.every(r => !r.isParty), true);
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 100 }, 4200));
+  const solo = tracker.snapshot({ now: 4300 }).dps.encounter;
+  assert.equal(solo.totalDamage, 20);
+  assert.deepEqual(solo.rows.map(r => r.name), ['Hero']);
+
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: [allyGuid], 9: ['Ally'] }, 4400));
+  const fight = tracker.snapshot({ now: 4500 }).dps.encounter;
+  assert.equal(fight.totalDamage, 50);
+  assert.deepEqual(fight.rows.map(r => r.name), ['Ally', 'Hero']);
+  assert.equal(fight.rows.find(r => r.name === 'Ally').isParty, true);
 });
 
 test('reads real PartyJoined roster layout and replaces stale members', () => {
@@ -278,6 +279,56 @@ test('deduplicates party names regardless of case', () => {
   }, 10));
   tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: guid(0x33), 2: 'mate' }, 20));
   assert.deepEqual(tracker.snapshot({ now: 20 }).party, ['Local', 'Mate']);
+});
+
+test('ignores guid-shaped placeholders in party names without shifting guid mapping', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const localGuid = guid(0x11);
+  const ghostGuid = guid(0x22);
+  const mateGuid = guid(0x33);
+  const updateGuid = guid(0x44);
+  const joinGuid = guid(0x55);
+  const placeholder = '76846d5f-b367-4007-a220-ac3f20ba2ceb';
+  const placeholder2 = 'FD4C3DBD-A410-4FA0-B488-1B1407909E21';
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: localGuid, 2: 'Local' }, 10));
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, {
+    3: localGuid,
+    4: Buffer.concat([localGuid, ghostGuid, mateGuid]),
+    5: ['Local', placeholder, 'Ally']
+  }, 20));
+  let snap = tracker.snapshot({ now: 20 });
+  assert.deepEqual(new Set(snap.party), new Set(['Local', 'Ally']));
+  assert.ok(!snap.party.includes(placeholder));
+  assert.equal(tracker.guidNames.get(ghostGuid.toString('hex')), undefined);
+  assert.equal(tracker.guidNames.get(mateGuid.toString('hex')), 'Ally');
+  assert.ok(tracker.partyGuids.has(ghostGuid.toString('hex')));
+
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 0: 200, 1: joinGuid, 2: placeholder2 }, 30));
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_UPDATED, { 1: updateGuid, 2: placeholder }, 40));
+  tracker.handleMessage(ev(EVENTS.PARTY_ON_CLUSTER_JOINED, {
+    0: Buffer.concat([ghostGuid]), 1: [300], 2: [placeholder]
+  }, 50));
+  snap = tracker.snapshot({ now: 50 });
+  assert.deepEqual(new Set(snap.party), new Set(['Local', 'Ally']));
+  assert.ok(!snap.party.some(name => /^[0-9a-f-]{32,36}$/i.test(name)));
+  assert.equal(tracker.guidNames.get(joinGuid.toString('hex')), undefined);
+  assert.equal(tracker.guidNames.get(updateGuid.toString('hex')), undefined);
+  assert.equal(tracker.guidNames.get(ghostGuid.toString('hex')), undefined);
+});
+
+test('filters guid-shaped names from the persisted name cache', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const placeholder = 'c52e90d4-5501-4e28-8ec5-7bb231c06d64';
+  const guidKey = guid(0x22).toString('hex');
+  tracker.importNames({
+    entities: { 100: { name: placeholder, kind: 'player' }, 200: { name: 'Ally', kind: 'player' } },
+    guids: { [guidKey]: placeholder },
+    party: { guids: [guidKey], names: [placeholder, 'Ally'] }
+  });
+  const snap = tracker.snapshot({ now: 1 });
+  assert.deepEqual(snap.party, ['Ally']);
+  assert.equal(tracker.entities.get('100'), undefined);
+  assert.equal(tracker.guidNames.get(guidKey), undefined);
 });
 
 test('learns looter nicknames and party members from OtherGrabbedLoot events', () => {
@@ -375,7 +426,7 @@ test('looter nicknames never override known identity or mobs and ignore split in
   assert.equal(tracker.snapshot({ now: 200 }).partyKnown, false);
 });
 
-test('marks former party members and supports manual binding of unknown rows', () => {
+test('marks former party members and excludes them from the party meter', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   const allyGuid = guid(0x22);
   tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid]), 9: ['Ally'] }, 10));
@@ -384,40 +435,38 @@ test('marks former party members and supports manual binding of unknown rows', (
   assert.equal(tracker.snapshot({ now: 1500 }).dps.encounter.rows[0].isParty, true);
 
   tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_LEFT, { 1: allyGuid }, 1600));
-  const afterLeave = tracker.snapshot({ now: 1700 }).dps.encounter.rows[0];
-  assert.equal(afterLeave.isParty, false);
+  assert.equal(tracker.snapshot({ now: 1700 }).dps.encounter, null);
 
   tracker.setIdentity({ name: 'Me', objectId: 400 });
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 200 }, 1800));
-  assert.equal(tracker.snapshot({ now: 1900 }).dps.encounter.totalDamage, 50);
-
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -15, 6: 400 }, 2000));
   const rows = tracker.snapshot({ now: 2100 }).dps.encounter.rows;
-  const bound = rows.find(r => r.id === '400');
-  assert.ok(bound);
-  assert.equal(bound.name, 'Me');
-  assert.equal(bound.isLocal, true);
-  assert.equal(tracker.snapshot({ now: 2100 }).dps.encounter.totalDamage, 65);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'Me');
+  assert.equal(rows[0].isLocal, true);
+  assert.equal(tracker.snapshot({ now: 2100 }).dps.encounter.totalDamage, 15);
 });
 
 test('resolves nicknames from Died and KilledPlayer events and refreshes meter rows', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 9: ['AllyNick', 'MateNick'] }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -80, 6: 48059 }, 1000));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -40, 6: 48047 }, 1100));
-  let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
-  assert.deepEqual(enc.rows.map(r => r.name), ['#48059', '#48047']);
+  assert.equal(tracker.snapshot({ now: 1500 }).dps.encounter, null);
 
   tracker.handleMessage(ev(EVENTS.DIED, { 1: 48059, 2: 'AllyNick', 3: 'GuildA', 9: 100, 10: 'Hero', 17: true }, 1200));
   tracker.handleMessage(ev(EVENTS.KILLED_PLAYER, { 0: 100, 1: 48047, 2: 'MateNick' }, 1250));
-  enc = tracker.snapshot({ now: 1500 }).dps.encounter;
+  let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
   const ally = enc.rows.find(r => r.id === '48059');
   const mate = enc.rows.find(r => r.id === '48047');
   assert.equal(ally.name, 'AllyNick');
   assert.equal(ally.guild, 'GuildA');
   assert.equal(ally.kind, 'player');
+  assert.equal(ally.isParty, true);
   assert.equal(mate.name, 'MateNick');
   assert.equal(mate.kind, 'player');
+  assert.equal(mate.isParty, true);
 
   const later = tracker.snapshot({ now: 12000 });
   assert.equal(later.dps.encounter.active, false);
@@ -427,6 +476,7 @@ test('resolves nicknames from Died and KilledPlayer events and refreshes meter r
 test('learns nicknames from KnockedDown events and never treats mob names as players', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 9: ['AllyNick'] }, 20));
   tracker.handleMessage(ev(EVENTS.KNOCKED_DOWN, {
     0: 48059, 1: 36250256, 2: 55555, 3: '@MOB_ARCANE_CRYSTALBEETLE_VETERAN_BOSS', 4: 48059, 5: 'AllyNick'
   }, 1000));
@@ -442,12 +492,13 @@ test('learns nicknames from KnockedDown events and never treats mob names as pla
   assert.equal(enc.totalDamage, 80);
   assert.deepEqual(enc.rows.map(r => r.name), ['AllyNick']);
   assert.equal(enc.rows[0].kind, 'player');
+  assert.equal(enc.rows[0].isParty, true);
   assert.equal(tracker.entities.get('49106').kind, 'mob');
   assert.equal(tracker.entities.get('55555').kind, 'mob');
   assert.equal(tracker.entities.get('100').kind, 'player');
 });
 
-test('resets the meter and stale entities on cluster change but not on same-cluster join', () => {
+test('keeps the meter across cluster changes and merges rows by identity until manual reset', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   const heroGuid = guid(0x11);
   tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: heroGuid, 2: 'Hero' }, 100));
@@ -471,7 +522,8 @@ test('resets the meter and stale entities on cluster change but not on same-clus
 
   tracker.handleMessage(resp(OPS.JOIN, { 0: 777, 1: heroGuid, 2: 'Hero' }, 50000));
   snap = tracker.snapshot({ now: 50000 });
-  assert.equal(snap.dps.encounter, null);
+  assert.ok(snap.dps.encounter);
+  assert.equal(snap.dps.encounter.totalDamage, 90);
   assert.equal(snap.identity.objectId, '777');
   assert.equal(snap.identity.name, 'Hero');
   assert.equal(snap.entities, 1);
@@ -479,12 +531,26 @@ test('resets the meter and stale entities on cluster change but not on same-clus
 
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 777 }, 51000));
   snap = tracker.snapshot({ now: 51500 });
-  assert.equal(snap.dps.encounter.totalDamage, 10);
-  assert.deepEqual(snap.dps.encounter.rows.map(r => r.name), ['Hero']);
+  assert.equal(snap.dps.encounter.totalDamage, 100);
+  assert.equal(snap.dps.encounter.rows.length, 2);
+  assert.equal(snap.dps.encounter.rows.find(r => r.isLocal).damage, 75);
 
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 888, 1: 'Hero', 7: heroGuid }, 52000));
-  assert.equal(tracker.snapshot({ now: 52000 }).dps.encounter, null);
-  assert.equal(tracker.snapshot({ now: 52000 }).identity.objectId, '888');
+  snap = tracker.snapshot({ now: 52000 });
+  assert.ok(snap.dps.encounter);
+  assert.equal(snap.dps.encounter.totalDamage, 100);
+  assert.equal(snap.identity.objectId, '888');
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -5, 6: 888 }, 52500));
+  snap = tracker.snapshot({ now: 52600 });
+  assert.equal(snap.dps.encounter.totalDamage, 105);
+  assert.equal(snap.dps.encounter.rows.length, 2);
+  assert.equal(snap.dps.encounter.rows.find(r => r.isLocal).id, '888');
+  assert.equal(snap.dps.encounter.rows.find(r => r.isLocal).damage, 80);
+
+  tracker.reset('dps');
+  snap = tracker.snapshot({ now: 52700 });
+  assert.equal(snap.dps.encounter, null);
+  assert.equal(snap.identity.objectId, '888');
 });
 
 test('updates earlier entities and meter rows when party or guid names arrive later', () => {
@@ -495,13 +561,13 @@ test('updates earlier entities and meter rows when party or guid names arrive la
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 210, 1: '', 7: mateGuid }, 11));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 200 }, 1000));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 210 }, 1100));
-  let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
-  assert.deepEqual(enc.rows.map(r => r.name), ['#200', '#210']);
+  assert.equal(tracker.snapshot({ now: 1500 }).dps.encounter, null);
 
   tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid, mateGuid]), 9: ['Ally', 'Mate'] }, 1200));
-  enc = tracker.snapshot({ now: 1500 }).dps.encounter;
+  let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
   assert.deepEqual(enc.rows.map(r => r.name), ['Ally', 'Mate']);
   assert.equal(enc.rows.every(r => r.isParty), true);
+  assert.equal(enc.totalDamage, 50);
 
   tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: guid(0x55), 2: 'Newbie' }, 1300));
   const snap = tracker.snapshot({ now: 20000 });
@@ -583,9 +649,17 @@ test('tracks equipped weapons from character equipment, casts and party equipmen
   const tracker = new AlbionTracker({ now: () => 0, itemIndex });
   const heroGuid = guid(0x11);
   const mateGuid = guid(0x22);
+  const allyGuid = guid(0x23);
+  const mateBGuid = guid(0x24);
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, {
     0: 100, 1: 'Hero', 7: heroGuid, 40: [6847, 2148, 3636, 0, 0, 0, 0, 0, 0, 0]
   }, 10));
+  tracker.setIdentity({ name: 'Hero', objectId: 100 });
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'MateA', 7: allyGuid }, 11));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 201, 1: 'MateB', 7: mateBGuid }, 12));
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, {
+    8: Buffer.concat([allyGuid, mateBGuid, mateGuid]), 9: ['MateA', 'MateB', 'Mate']
+  }, 13));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 100 }, 1000));
   let rows = tracker.snapshot({ now: 1500 }).dps.encounter.rows;
   assert.equal(rows.find(row => row.id === '100').weaponId, 'T7_2H_DEMONICSTAFF@4');
@@ -682,10 +756,9 @@ test('resolves an unknown party row by cached weapon match on cast', () => {
     8: Buffer.concat([localGuid, mateGuid, otherGuid]), 9: ['HiT0ky', 'IIIAKALPOJIZNI', 'Other']
   }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -100, 6: 761 }, 1000));
-  let row = tracker.snapshot({ now: 1100 }).dps.encounter.rows[0];
-  assert.equal(row.name, '#761');
+  assert.equal(tracker.snapshot({ now: 1100 }).dps.encounter, null);
   tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 761, 5: 999, 6: 7411 }, 1150));
-  row = tracker.snapshot({ now: 1200 }).dps.encounter.rows[0];
+  let row = tracker.snapshot({ now: 1200 }).dps.encounter.rows[0];
   assert.equal(row.name, 'IIIAKALPOJIZNI');
   assert.equal(row.isParty, true);
   assert.equal(row.kind, 'player');
@@ -707,11 +780,10 @@ test('resolves an unknown party row when party equipment arrives after a cast', 
   }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -100, 6: 761 }, 1000));
   tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 761, 5: 999, 6: 7411 }, 1100));
-  let row = tracker.snapshot({ now: 1150 }).dps.encounter.rows[0];
-  assert.equal(row.name, '#761');
+  assert.equal(tracker.snapshot({ now: 1150 }).dps.encounter, null);
   const gear = [7411, 201, 202, 203, 204, 205, 206, 207, 208, 209];
   tracker.handleMessage(ev(EVENTS.PARTY_MEMBER_EQUIPMENT, { 0: mateGuid, 2: gear }, 1200));
-  row = tracker.snapshot({ now: 1250 }).dps.encounter.rows[0];
+  let row = tracker.snapshot({ now: 1250 }).dps.encounter.rows[0];
   assert.equal(row.name, 'Mate');
   assert.equal(row.isParty, true);
   assert.equal(row.kind, 'player');
@@ -737,17 +809,16 @@ test('distinguishes party members by full equipment when weapons are identical',
   tracker.handleMessage(ev(EVENTS.PARTY_MEMBER_EQUIPMENT, { 0: mateBGuid, 2: gearB }, 110));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 701 }, 200));
   tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 701, 5: 999, 6: 7411 }, 210));
-  let row = tracker.snapshot({ now: 300 }).dps.encounter.rows.find(r => r.id === '701');
-  assert.equal(row.name, '#701');
-  assert.equal(row.isParty, false);
+  assert.equal(tracker.snapshot({ now: 300 }).dps.encounter, null);
   assert.equal(tracker.entities.get('701').guid, '');
 
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -100, 6: 700 }, 500));
   tracker.handleMessage(ev(EVENTS.CHARACTER_EQUIPMENT_CHANGED, { 0: 700, 2: gearA }, 600));
-  row = tracker.snapshot({ now: 700 }).dps.encounter.rows.find(r => r.id === '700');
+  let row = tracker.snapshot({ now: 700 }).dps.encounter.rows.find(r => r.id === '700');
   assert.equal(row.name, 'MateA');
   assert.equal(row.isParty, true);
   assert.equal(tracker.entities.get('700').guid, mateAGuid.toString('hex'));
+  assert.equal(tracker.snapshot({ now: 700 }).dps.encounter.rows.some(r => r.id === '701'), false);
 
   tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 701, 5: 999, 6: 7411 }, 800));
   row = tracker.snapshot({ now: 900 }).dps.encounter.rows.find(r => r.id === '701');
@@ -765,7 +836,7 @@ test('maps chat speakers to party members and resolves unknown rows', () => {
     8: Buffer.concat([localGuid, mateGuid]), 9: ['Hero', 'Mate']
   }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 48059 }, 1000));
-  assert.equal(tracker.snapshot({ now: 1100 }).dps.encounter.rows[0].name, '#48059');
+  assert.equal(tracker.snapshot({ now: 1100 }).dps.encounter, null);
   tracker.handleMessage(ev(EVENTS.CHAT_SAY, { 0: 'Mate', 1: 'pull', 4: 48059, 5: mateGuid }, 1200));
   const row = tracker.snapshot({ now: 1300 }).dps.encounter.rows[0];
   assert.equal(row.name, 'Mate');
@@ -787,11 +858,14 @@ test('authoritative character announcements override heuristic weapon bindings',
   }, 20));
   tracker.handleMessage(ev(EVENTS.CAST_START, { 0: 761, 5: 999, 6: 7411 }, 100));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -100, 6: 761 }, 1000));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 853 }, 1050));
   assert.equal(tracker.entities.get('761').name, 'Mate');
   tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 761, 1: 'Enemy', 7: enemyGuid }, 1100));
-  const row = tracker.snapshot({ now: 1200 }).dps.encounter.rows[0];
-  assert.equal(row.name, 'Enemy');
-  assert.equal(row.isParty, false);
+  const snap = tracker.snapshot({ now: 1200 });
+  assert.equal(snap.dps.encounter.rows.length, 1);
+  assert.equal(snap.dps.encounter.rows[0].name, 'HiT0ky');
+  assert.equal(snap.dps.encounter.rows[0].isLocal, true);
+  assert.equal(tracker.entities.get('761').name, 'Enemy');
   assert.equal(tracker.entities.get('761').guid, enemyGuid.toString('hex'));
 });
 
@@ -818,13 +892,12 @@ test('assigns an unknown meter row to a party member by name', () => {
     8: Buffer.concat([localGuid, mateGuid]), 9: ['Hero', 'Mate']
   }, 20));
   tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 48059 }, 1000));
-  let row = tracker.snapshot({ now: 1500 }).dps.encounter.rows[0];
-  assert.equal(row.name, '#48059');
-  assert.equal(row.isParty, false);
+  assert.equal(tracker.snapshot({ now: 1500 }).dps.encounter, null);
 
   assert.equal(tracker.assignPlayer({ objectId: '48059', name: 'Stranger' }), false);
+  assert.equal(tracker.snapshot({ now: 1500 }).dps.encounter, null);
   assert.equal(tracker.assignPlayer({ objectId: '48059', name: 'Mate' }), true);
-  row = tracker.snapshot({ now: 1500 }).dps.encounter.rows[0];
+  let row = tracker.snapshot({ now: 1500 }).dps.encounter.rows[0];
   assert.equal(row.name, 'Mate');
   assert.equal(row.isParty, true);
   assert.equal(row.kind, 'player');
@@ -1095,7 +1168,8 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   tracker.reset('stats');
   assert.equal(tracker.snapshot({ now: 100000 }).buffs.length, 1);
   tracker.handleMessage(resp(OPS.JOIN, { 0: 101, 1: guid(0x11), 2: 'Hero' }, 110000));
-  assert.deepEqual(tracker.snapshot({ now: 110000 }).buffs, []);
+  snap = tracker.snapshot({ now: 110000 });
+  assert.deepEqual(snap.buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]), [[4081, 100000, 10000]]);
 
   tracker.handleMessage(ev(11, {
     0: 101, 1: [4081], 7: packTriplets([3]), 8: [10000], 5: Buffer.from([1])
@@ -1103,6 +1177,38 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   assert.equal(tracker.snapshot({ now: 115000 }).buffs.length, 1);
   tracker.reset('all');
   assert.deepEqual(tracker.snapshot({ now: 115000 }).buffs, []);
+});
+
+test('preserves buff timers across cluster re-entry when starts are omitted', () => {
+  const ticks = ms => BigInt(ms) * 10000n + 621355968000000000n;
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  const food = (unit, extra, ts) => ev(11, {
+    0: unit,
+    1: [4273],
+    2: [], 3: [],
+    5: Buffer.from([1]),
+    7: packTriplets([3, 3, 3]),
+    8: [1800000, 1800000, 1800000],
+    9: Buffer.from([0]),
+    10: [],
+    ...extra
+  }, ts);
+
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 10));
+  tracker.handleMessage(food(100, { 4: [ticks(100000)] }, 105000));
+  assert.equal(tracker.snapshot({ now: 105000 }).buffs[0].remainingMs, 1795000);
+
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 200, 1: guid(0x11), 2: 'Hero' }, 200000));
+  let snap = tracker.snapshot({ now: 200000 });
+  assert.deepEqual(snap.buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]), [[4273, 100000, 1700000]]);
+
+  tracker.handleMessage(food(200, {}, 300000));
+  snap = tracker.snapshot({ now: 300000 });
+  assert.deepEqual(snap.buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]), [[4273, 100000, 1600000]]);
+
+  tracker.handleMessage(food(200, { 4: [ticks(400000)] }, 400000));
+  snap = tracker.snapshot({ now: 400000 });
+  assert.deepEqual(snap.buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]), [[4273, 400000, 1800000]]);
 });
 
 test('decodes live slot layout, start ticks and overflowed long buff timers', () => {

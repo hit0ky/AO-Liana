@@ -364,15 +364,25 @@ test('capture service persists learned nicknames and restores them after restart
       helperPath: 'fake-helper.exe', itemIndex: {}, namesCachePath: cachePath, namesSaveDelay: 10, spawnImpl: first.spawnImpl
     });
     await service.start('');
+    const localGuid = guidBuffer('aa'.repeat(16));
     const allyGuid = guidBuffer('bb'.repeat(16));
     const t0 = Date.now();
+    const join = command(6, responseBody(2, 0, [
+      [0, types.compressedLong, 100],
+      [1, types.byteArray, localGuid],
+      [2, types.string, 'Hero']
+    ]));
+    const party = command(6, eventBody(230, [
+      [8, types.byteArray, Buffer.concat([allyGuid])],
+      [9, types.stringArray, ['Ally']]
+    ]));
     const newChar = command(6, eventBody(29, [
       [0, types.compressedLong, 200],
       [1, types.string, 'Ally'],
       [7, types.byteArray, allyGuid],
       [8, types.string, 'GuildA']
     ]));
-    firstProc.stdout.write(record(t0, packet([newChar], { challenge: 7 })));
+    firstProc.stdout.write(record(t0, packet([join, party, newChar], { challenge: 7 })));
     await delay(60);
     service.destroy();
     const saved = JSON.parse(readFileSync(cachePath, 'utf8'));

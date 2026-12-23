@@ -57,10 +57,16 @@ const DOTNET_EPOCH_TICKS = 621355968000000000n;
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 
+const GUID_TEXT_RE = /^(?:\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{32})$/i;
+
+function isGuidText(value) {
+  return typeof value === 'string' && GUID_TEXT_RE.test(value.trim());
+}
+
 function cleanName(value) {
   if (typeof value !== 'string') return '';
   const name = value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 64);
-  return name === 'PA' ? '' : name;
+  return !name || name === 'PA' || isGuidText(name) ? '' : name;
 }
 
 function isMobName(name) {
@@ -313,10 +319,15 @@ export class AlbionTracker {
   }
 
   handleClusterChange() {
-    this.meter = null;
+    if (this.meter) {
+      for (const row of this.meter.rows.values()) this.syncMeterRow(row);
+    }
     this.entities.clear();
     this.lootBodies.clear();
-    this.activeBuffs.clear();
+    const now = this.now();
+    for (const [key, buff] of this.activeBuffs) {
+      if (!(buff.endsAt > now)) this.activeBuffs.delete(key);
+    }
     this.tradeSessions.clear();
     this.pendingTradeInvite = null;
   }
@@ -537,10 +548,7 @@ export class AlbionTracker {
       const key = idKey(objectId);
       const changedId = key !== this.local.objectId;
       this.local.objectId = key;
-      if (changedId) {
-        this.activeBuffs.clear();
-        this.applyPendingBuffs();
-      }
+      if (changedId) this.applyPendingBuffs();
       const existing = key ? this.entities.get(key) : null;
       if (existing) {
         if (existing.guid) this.local.guid = existing.guid;
@@ -576,10 +584,7 @@ export class AlbionTracker {
     const previousId = this.local.objectId;
     const changed = this.local.objectId !== entity.id || (!!entity.guid && this.local.guid !== entity.guid);
     this.local.objectId = entity.id;
-    if (previousId !== entity.id) {
-      this.activeBuffs.clear();
-      this.applyPendingBuffs();
-    }
+    if (previousId !== entity.id) this.applyPendingBuffs();
     if (entity.guid) this.local.guid = entity.guid;
     if (!this.local.guild && entity.guild) this.local.guild = entity.guild;
     if (!this.local.alliance && entity.alliance) this.local.alliance = entity.alliance;
@@ -1217,7 +1222,8 @@ export class AlbionTracker {
     const rawNames = realRoster ? params[5] : params[9];
     const localGuid = realRoster ? firstGuid(params[3]) : '';
     const guids = guidList(rawGuids);
-    const names = listOfNames(rawNames).map(cleanName).filter(name => name && !isMobName(name));
+    const rawNameList = listOfNames(rawNames);
+    const names = rawNameList.map(cleanName).filter(name => name && !isMobName(name));
     const nextGuids = new Set(guids);
     const nextNames = new Set(names);
     let changed = false;
@@ -1245,9 +1251,11 @@ export class AlbionTracker {
         changed = true;
       }
     }
-    for (let i = 0; i < guids.length && i < names.length; i++) {
-      if (this.guidNames.get(guids[i]) !== names[i]) {
-        this.guidNames.set(guids[i], names[i]);
+    for (let i = 0; i < guids.length && i < rawNameList.length; i++) {
+      const name = cleanName(rawNameList[i]);
+      if (!name || isMobName(name)) continue;
+      if (this.guidNames.get(guids[i]) !== name) {
+        this.guidNames.set(guids[i], name);
         changed = true;
       }
     }
@@ -1427,56 +1435,91 @@ export class AlbionTracker {
     const amount = Math.abs(change);
     if (!amount || !Number.isFinite(amount)) return;
     const dealtByTracked = this.isTrackedPlayer(causer);
+    const dealtByParty = this.isLocalOrParty(causer);
     const takenByParty = change < 0 && causer !== affected && this.isLocalOrParty(affected);
     if (!dealtByTracked && !takenByParty) return;
     if (!this.meter) {
       this.meter = {
         startedAt: ts,
-        lastAt: ts,
+        lastAt: 0,
         combatMs: 0,
         rows: new Map(),
-        totalDamage: 0,
-        totalHealing: 0,
         taken: 0
       };
     }
     const meter = this.meter;
-    if (ts > meter.lastAt) {
-      const gap = ts - meter.lastAt;
-      if (gap <= ENCOUNTER_GAP_MS) meter.combatMs += gap;
-      meter.lastAt = ts;
+    const relevant = dealtByParty || takenByParty;
+    if (relevant) {
+      if (!meter.lastAt) {
+        meter.startedAt = ts;
+        meter.lastAt = ts;
+      } else if (ts > meter.lastAt) {
+        const gap = ts - meter.lastAt;
+        if (gap <= ENCOUNTER_GAP_MS) meter.combatMs += gap;
+        meter.lastAt = ts;
+      }
+      if (ts < meter.startedAt) meter.startedAt = ts;
     }
-    if (ts < meter.startedAt) meter.startedAt = ts;
     if (change < 0) {
       if (dealtByTracked) {
         const row = this.meterRow(meter, causer);
         row.damage += amount;
         row.lastAt = Math.max(row.lastAt, ts);
-        meter.totalDamage += amount;
       }
       if (takenByParty) meter.taken += amount;
     } else if (dealtByTracked) {
       const row = this.meterRow(meter, causer);
       row.healing += amount;
       row.lastAt = Math.max(row.lastAt, ts);
-      meter.totalHealing += amount;
     }
+  }
+
+  syncMeterRow(row) {
+    const entity = this.entities.get(row.id);
+    if (entity) {
+      if (entity.name) row.name = entity.name;
+      if (entity.guid) row.guid = entity.guid;
+      if (entity.guild) row.guild = entity.guild;
+      if (entity.weaponId) row.weaponId = entity.weaponId;
+      if (entity.kind && entity.kind !== 'unknown') row.kind = entity.kind;
+    }
+    if (row.id === this.local.objectId) {
+      if (this.local.name) row.name = this.local.name;
+      if (this.local.guid) row.guid = this.local.guid;
+      row.kind = 'player';
+    }
+    return row;
   }
 
   meterRow(meter, key) {
     let row = meter.rows.get(key);
     if (!row) {
-      row = { id: key, damage: 0, healing: 0, lastAt: meter.lastAt };
+      row = { id: key, damage: 0, healing: 0, lastAt: 0, name: '', guid: '', guild: '', weaponId: '', kind: '' };
       meter.rows.set(key, row);
     }
-    return row;
+    return this.syncMeterRow(row);
+  }
+
+  meterRowInfo(row) {
+    this.syncMeterRow(row);
+    const guid = row.guid || '';
+    const name = row.name || (guid ? this.guidNames.get(guid) || '' : '');
+    if (!row.name && name) row.name = name;
+    const isLocal = (!!this.local.objectId && row.id === this.local.objectId) ||
+      (!!guid && !!this.local.guid && guid === this.local.guid) ||
+      (!!name && !!this.local.name && sameName(name, this.local.name));
+    const isParty = !isLocal && (
+      (!!guid && this.partyGuids.has(guid)) ||
+      (!!name && this.hasPartyName(name))
+    );
+    return { isLocal, isParty, guid, name };
   }
 
   partyMemberNames() {
     const names = new Set();
     const seen = new Set();
     const add = value => {
-      if (!value) return;
+      if (!value || isGuidText(value)) return;
       const key = value.toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
@@ -1518,32 +1561,62 @@ export class AlbionTracker {
     return true;
   }
 
-  formatRows(rows, durationMs, totalDamage) {
+  formatRows(rows, durationMs) {
     const seconds = Math.max(1, durationMs / 1000);
-    const output = [];
+    const groups = new Map();
     for (const row of rows) {
       if (row.damage <= 0 && row.healing <= 0) continue;
-      const entity = this.entities.get(row.id);
-      const name = this.entityName(row.id);
-      const isLocal = row.id === this.local.objectId || sameName(name, this.local.name);
-      const isParty = !isLocal && this.isLocalOrParty(row.id);
-      output.push({
-        id: row.id,
-        name,
-        kind: entity?.kind || 'unknown',
-        guild: entity?.guild || '',
-        weaponId: entity?.weaponId || '',
-        isLocal,
-        isParty,
-        damage: row.damage,
-        healing: row.healing,
-        dps: row.damage / seconds,
-        hps: row.healing / seconds,
-        share: totalDamage ? row.damage / totalDamage : 0
-      });
+      const info = this.meterRowInfo(row);
+      if (!info.isLocal && !info.isParty) continue;
+      const key = info.isLocal ? 'local' : info.guid ? 'guid:' + info.guid : info.name ? 'name:' + info.name.toLowerCase() : 'id:' + row.id;
+      let item = groups.get(key);
+      if (!item) {
+        item = {
+          id: row.id, name: '', guid: '', kind: 'player', guild: '', weaponId: '',
+          isLocal: info.isLocal, isParty: info.isParty, damage: 0, healing: 0, lastAt: -Infinity
+        };
+        groups.set(key, item);
+      }
+      item.damage += row.damage;
+      item.healing += row.healing;
+      if (row.lastAt >= item.lastAt) {
+        item.lastAt = row.lastAt;
+        item.id = row.id;
+        item.isLocal = info.isLocal;
+        item.isParty = info.isParty;
+        if (info.name) item.name = info.name;
+        if (info.guid) item.guid = info.guid;
+        const entity = this.entities.get(row.id);
+        if (entity?.guild || row.guild) item.guild = entity?.guild || row.guild;
+        if (entity?.weaponId || row.weaponId) item.weaponId = entity?.weaponId || row.weaponId;
+        if (entity?.kind || row.kind) item.kind = entity?.kind || row.kind;
+      }
     }
+    const list = [...groups.values()];
+    const totalDamage = list.reduce((sum, item) => sum + item.damage, 0);
+    const totalHealing = list.reduce((sum, item) => sum + item.healing, 0);
+    const output = list.map(item => {
+      const entity = this.entities.get(item.id);
+      const guid = entity?.guid || item.guid || '';
+      const name = entity?.name || item.name || (guid ? this.guidNames.get(guid) || '' : '') ||
+        (item.isLocal ? this.local.name : '') || `#${item.id}`;
+      return {
+        id: item.id,
+        name,
+        kind: entity?.kind || item.kind || 'player',
+        guild: entity?.guild || item.guild || '',
+        weaponId: entity?.weaponId || item.weaponId || '',
+        isLocal: item.isLocal,
+        isParty: item.isParty,
+        damage: item.damage,
+        healing: item.healing,
+        dps: item.damage / seconds,
+        hps: item.healing / seconds,
+        share: totalDamage ? item.damage / totalDamage : 0
+      };
+    });
     output.sort((a, b) => b.damage - a.damage || b.healing - a.healing);
-    return output.slice(0, MAX_DPS_ROWS);
+    return { rows: output.slice(0, MAX_DPS_ROWS), totalDamage, totalHealing };
   }
 
   handleFameGain(params, ts) {
@@ -1794,9 +1867,10 @@ export class AlbionTracker {
           if ((value & 1) && duration > durationMs) durationMs = duration;
         }
       }
-      let casterKey = unit;
+      let casterKey = 'self';
       if (readBit(casterBits, i)) {
-        casterKey = idKey(listAt(casters, casterIndex)) || '0';
+        const explicitCaster = idKey(listAt(casters, casterIndex)) || '0';
+        casterKey = explicitCaster === unit ? 'self' : explicitCaster;
         casterIndex++;
       }
       const buffName = this.spellBuffs[String(spellId)];
@@ -1804,14 +1878,24 @@ export class AlbionTracker {
       if (!name || !(durationMs > 0)) continue;
       const startKey = idKey(listAt(starts, i));
       const key = spellId + '|' + startKey + '|' + casterKey;
-      const existing = this.activeBuffs.get(key);
+      let existing = this.activeBuffs.get(key);
+      if (!existing && this.activeBuffs.size) {
+        for (const buff of this.activeBuffs.values()) {
+          if (buff.id === spellId && buff.casterKey === casterKey && buff.durationMs === durationMs && buff.endsAt > ts) {
+            if (!existing || buff.endsAt > existing.endsAt) existing = buff;
+          }
+        }
+      }
       const startMs = dotNetTicksToMs(listAt(starts, i));
       const serverStart = startMs > 0 && startMs <= ts + 60000 ? startMs : 0;
       const startedAt = serverStart || (existing && existing.endsAt > ts ? existing.startedAt : ts);
       const endsAt = startedAt + durationMs;
       if (!(endsAt > ts)) continue;
       const stackCount = Math.max(1, Math.trunc(num(listAt(stacks, i), 1)) || 1);
-      next.set(key, { id: spellId, name, kind: buffName ? 'buff' : 'debuff', stacks: stackCount, durationMs, startedAt, endsAt });
+      next.set(key, {
+        id: spellId, name, kind: buffName ? 'buff' : 'debuff', stacks: stackCount,
+        durationMs, startedAt, endsAt, casterKey
+      });
     }
     this.activeBuffs = next;
   }
@@ -1874,18 +1958,21 @@ export class AlbionTracker {
     };
     if (this.meter) {
       const meter = this.meter;
-      const live = now - meter.lastAt <= ENCOUNTER_GAP_MS;
+      const live = meter.lastAt > 0 && now - meter.lastAt <= ENCOUNTER_GAP_MS;
       const elapsedMs = Math.max(0, meter.combatMs + (live && now > meter.lastAt ? now - meter.lastAt : 0));
-      snapshot.dps.encounter = {
-        active: live,
-        startedAt: meter.startedAt,
-        lastAt: meter.lastAt,
-        elapsedMs,
-        totalDamage: meter.totalDamage,
-        totalHealing: meter.totalHealing,
-        taken: meter.taken,
-        rows: this.formatRows(meter.rows.values(), elapsedMs, meter.totalDamage)
-      };
+      const formatted = this.formatRows(meter.rows.values(), elapsedMs);
+      if (formatted.rows.length) {
+        snapshot.dps.encounter = {
+          active: live,
+          startedAt: meter.startedAt,
+          lastAt: meter.lastAt,
+          elapsedMs,
+          totalDamage: formatted.totalDamage,
+          totalHealing: formatted.totalHealing,
+          taken: meter.taken,
+          rows: formatted.rows
+        };
+      }
     }
     return snapshot;
   }

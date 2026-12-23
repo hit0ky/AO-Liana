@@ -1,4 +1,4 @@
-AO Liana 2.5.8 for Windows x64
+AO Liana 2.5.9 for Windows x64
 ================================
 
 ENGLISH
@@ -10,18 +10,13 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.8 (hotfix):
-- We are sorry: the portal finder broke in the previous update. This hotfix
-  fixes it: portal search works again and OCR portal-zone detection in the
-  overlay is more reliable.
-- Added the Avalon Routes Planner: saved portal routes, timers with expiry
-  notifications and the history of portals checked today.
-- Added quick build/meta search by weapon with solo/group/ZvZ/Avalon filters
-  and approximate set cost from current market prices.
-- The buffs overlay no longer shows infinite mount states; temporary buffs are
-  green and debuffs such as root, stun or poison are red.
-- Settings are always available from the top bar, and the community user
-  counter now estimates users from the most downloaded single release.
+What's new in 2.5.9:
+- The DPS meter now counts only you and your current party. The fight
+  persists across location changes and pauses until you manually reset it,
+  and your character is set in the character field instead of row buttons.
+- Buff and debuff timers keep their original end time when re-entering a
+  location.
+- Technical GUID placeholders no longer appear as party nicknames.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -88,9 +83,9 @@ logging in, nicknames of characters already nearby appear after changing
 location or logging back in (recognized nicknames are cached locally).
 
 The loot logger only counts items and resources: silver and fame are not
-added to the log. Your own character is marked in the DPS meter with the
-"Вы" ("You") badge; if the row is not marked, click "Это я" ("This is me") —
-the binding is saved locally.
+added to the log. The DPS meter counts only you and your current party and
+keeps the fight until you press "Reset fight"; your own character is set in
+the "Your character" field at the top and is marked with the "You" badge.
 
 Capture is passive: it does not read game memory, modify the game client or
 automate gameplay. Credentials are never collected or stored.
@@ -164,7 +159,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.8 для Windows x64
+AO Liana 2.5.9 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -173,18 +168,14 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.8 (хотфикс):
-- Извиняемся: порталлер сломался в прошлом обновлении. Этот хотфикс
-  исправляет его — поиск порталов снова работает, а OCR-определение зоны
-  портала в оверлее стало надёжнее.
-- Добавлен планировщик маршрутов по порталам Авалона: свои маршруты,
-  таймеры с уведомлениями и история проверок за сегодня.
-- Добавлен быстрый поиск билдов и меты по оружию с фильтрами
-  «соло / группа / ZvZ / Avalon» и оценкой стоимости сета.
-- Оверлей баффов больше не показывает бесконечные состояния маунта;
-  временные баффы зелёные, дебаффы вроде рута, стана и яда — красные.
-- «Настройки» теперь всегда доступны в верхней панели, а счётчик сообщества
-  оценивает аудиторию по максимуму скачиваний одной версии.
+Что нового в 2.5.9:
+- DPS-метр теперь считает только ваш персонаж и текущую группу. Бой
+  сохраняется при переходах между локациями и паузах до ручного сброса,
+  а свой персонаж задаётся в поле «Ваш персонаж» вместо кнопок у строк.
+- Таймеры баффов и дебаффов сохраняют исходное время окончания при
+  перезаходе в локацию.
+- Технические GUID-идентификаторы больше не показываются вместо ников
+  участников группы.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -252,8 +243,9 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 (распознанные ники сохраняются локально).
 
 Лут-логер учитывает только предметы и ресурсы: серебро и слава в журнал
-не попадают. Свой персонаж в DPS-метре отмечается бейджем «Вы»; если строка
-не отмечена, нажмите «Это я» — привязка сохранится локально.
+не попадают. DPS-метр считает только вас и текущую группу и сохраняет бой
+до нажатия «Сбросить бой»; свой персонаж задаётся в поле «Ваш персонаж»
+сверху и отмечается бейджем «Вы».
 
 Захват пассивен: он не читает память игры, не изменяет игровой клиент
 и не автоматизирует игровые действия. Учётные данные не собираются

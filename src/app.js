@@ -113,7 +113,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',dpsScope:'all'};
+let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -125,7 +125,7 @@ let updateReminderPending=false,updateReminderShown=false,updateLaunchChecked=fa
 let uninstallState={busy:false,error:'',timer:null};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
-try{const ui=JSON.parse(localStorage.getItem('avalon-dps-ui')||'{}');if(['meter','top','self'].includes(ui.tab))capture.dpsTab=ui.tab;if(['damage','dps','healing','hps'].includes(ui.sort))capture.dpsSort=ui.sort;if(['all','party','others'].includes(ui.scope))capture.dpsScope=ui.scope;}catch{}
+try{const ui=JSON.parse(localStorage.getItem('avalon-dps-ui')||'{}');if(['meter','top','self'].includes(ui.tab))capture.dpsTab=ui.tab;if(['damage','dps','healing','hps'].includes(ui.sort))capture.dpsSort=ui.sort;}catch{}
 try{routeState.notificationsEnabled=localStorage.getItem('avalon-route-notifications')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
@@ -153,7 +153,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.8 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.9 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -1043,8 +1043,8 @@ async function loadComparison(ids,request=++comparisonRequest){
 }
 function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I},splitSaves,splitLimit));}
 function captureHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
-function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,npcap:currentNpcap(),dpsTab:capture.dpsTab,dpsSort:capture.dpsSort,dpsScope:capture.dpsScope};}
-function persistCaptureDps(){try{localStorage.setItem('avalon-dps-ui',JSON.stringify({tab:capture.dpsTab,sort:capture.dpsSort,scope:capture.dpsScope}));}catch{}}
+function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,npcap:currentNpcap(),dpsTab:capture.dpsTab,dpsSort:capture.dpsSort};}
+function persistCaptureDps(){try{localStorage.setItem('avalon-dps-ui',JSON.stringify({tab:capture.dpsTab,sort:capture.dpsSort}));}catch{}}
 function renderCapture(){shell(captureShell(view,capture.data,language,captureHelpers(),captureUi()));}
 let captureStatusCache={el:null,html:''};
 let captureLiveCache={el:null,key:'',html:''};
@@ -1059,7 +1059,7 @@ function captureLiveKey(data){
   }
   const enc=data.dps?.encounter;
   if(enc?.active)return '';
-  return language+'|'+(enc?[enc.startedAt||0,enc.lastAt||0,enc.elapsedMs||0,enc.totalDamage||0,enc.totalHealing||0,enc.taken||0].join(','):'')+'|'+JSON.stringify(enc?.rows||[])+'|'+statKey+'|'+identity+'|'+party+'|'+(data.partyKnown?1:0)+'|'+capture.dpsTab+','+capture.dpsSort+','+capture.dpsScope;
+  return language+'|'+(enc?[enc.startedAt||0,enc.lastAt||0,enc.elapsedMs||0,enc.totalDamage||0,enc.totalHealing||0,enc.taken||0].join(','):'')+'|'+JSON.stringify(enc?.rows||[])+'|'+statKey+'|'+identity+'|'+party+'|'+(data.partyKnown?1:0)+'|'+capture.dpsTab+','+capture.dpsSort;
 }
 function updateCaptureLive(force=false){
   if(!(view==='loot'||view==='dps')||!capture.data)return;
@@ -1200,17 +1200,6 @@ async function saveCaptureIdentity(name){
   try{if(clean)localStorage.setItem('avalon-identity-name',clean);else localStorage.removeItem('avalon-identity-name');}catch{}
   try{capture.data=await apiPost('/api/capture/identity',{name:clean});toast(clean?'Персонаж сохранён':'Имя персонажа очищено');}
   catch{toast('Не удалось сохранить персонажа');}
-  if(view==='loot'||view==='dps')renderCapture();
-}
-async function bindCaptureRow(id){
-  const row=(capture.data?.dps?.encounter?.rows||[]).find(r=>r.id===id);if(!row)return;
-  let name=(capture.identityDraft||'').trim()||capture.data?.identity?.name||'';
-  if(!name&&row.name&&!String(row.name).startsWith('#'))name=row.name;
-  if(!name){toast('Сначала укажите имя персонажа');$('#capture-identity')?.focus();return;}
-  capture.identityDraft=name;capture.identityDirty=false;
-  try{localStorage.setItem('avalon-identity-name',name);}catch{}
-  try{capture.data=await apiPost('/api/capture/identity',{name,objectId:String(id)});toast('Персонаж привязан');}
-  catch{toast('Не удалось привязать персонажа');}
   if(view==='loot'||view==='dps')renderCapture();
 }
 async function assignCaptureRow(id,name){
@@ -1932,7 +1921,6 @@ function go(action){
   if(action==='update-remind-later'){closeModal();return;}
   if(action==='update-remind-install'){closeModal();void installUpdate();return;}
   if(action==='update-remind-apply'){closeModal();void applyUpdate();return;}
-  if(action.startsWith('capture-bind-')){void bindCaptureRow(action.slice(13));return;}
   if(action.startsWith('capture-dps-tab-')){
     const tab=action.slice(16);
     if(['meter','top','self'].includes(tab)&&capture.dpsTab!==tab){capture.dpsTab=tab;persistCaptureDps();updateCaptureLive(true);}
@@ -2139,10 +2127,6 @@ document.addEventListener('change',e=>{
   if(t.dataset.captureAssign!==undefined){const name=t.value;t.value='';if(name)void assignCaptureRow(t.dataset.captureAssign,name);return;}
   if(t.dataset.captureDpsSort!==undefined){
     if(['damage','dps','healing','hps'].includes(t.value)&&capture.dpsSort!==t.value){capture.dpsSort=t.value;persistCaptureDps();updateCaptureLive(true);}
-    return;
-  }
-  if(t.dataset.captureDpsScope!==undefined){
-    if(['all','party','others'].includes(t.value)&&capture.dpsScope!==t.value){capture.dpsScope=t.value;persistCaptureDps();updateCaptureLive(true);}
     return;
   }
   if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}

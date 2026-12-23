@@ -196,15 +196,15 @@ test('captureLive renders item loot rows with identity and party badges and no s
   assert.match(html, /×3/);
 });
 
-test('captureLive renders one continuous meter with ranked bars, tabs and bind buttons', () => {
+test('captureLive renders one continuous party-only meter without bind buttons', () => {
   const data = {
     dps: {
       encounter: {
-        active: true, elapsedMs: 2000, totalDamage: 300, totalHealing: 40, taken: 10,
+        active: true, elapsedMs: 2000, totalDamage: 250, totalHealing: 40, taken: 10,
         rows: [
-          { id: '100', name: 'Hero', damage: 200, healing: 0, dps: 100, hps: 0, share: 2 / 3, isLocal: true, isParty: false },
-          { id: '200', name: 'Ally', damage: 50, healing: 40, dps: 25, hps: 20, share: 1 / 6, isLocal: false, isParty: true },
-          { id: '400', name: '#400', damage: 50, healing: 0, dps: 25, hps: 0, share: 1 / 6, isLocal: false, isParty: false }
+          { id: '100', name: 'Hero', damage: 200, healing: 0, dps: 100, hps: 0, share: 0.8, isLocal: true, isParty: false },
+          { id: '200', name: 'Ally', damage: 50, healing: 40, dps: 25, hps: 20, share: 0.2, isLocal: false, isParty: true },
+          { id: '400', name: '#400', damage: 50, healing: 0, dps: 25, hps: 0, share: 0, isLocal: false, isParty: false }
         ]
       }
     }
@@ -218,7 +218,7 @@ test('captureLive renders one continuous meter with ranked bars, tabs and bind b
   assert.match(html, /data-action="capture-dps-tab-self"/);
   assert.match(html, /dps-toolbar/);
   assert.match(html, /data-capture-dps-sort/);
-  assert.match(html, /data-capture-dps-scope/);
+  assert.doesNotMatch(html, /data-capture-dps-scope/);
   assert.match(html, /capture-fight-meta/);
   assert.match(html, /capture-local-row/);
   assert.match(html, /capture-you">Вы</);
@@ -226,14 +226,15 @@ test('captureLive renders one continuous meter with ranked bars, tabs and bind b
   assert.match(html, /class="dps-bar" style="width:100\.0%"/);
   assert.match(html, /class="dps-bar" style="width:25\.0%"/);
   assert.match(html, /dps-rank">1<\/span>.*?Hero/);
-  assert.match(html, /dps-pct">66\.7%</);
+  assert.match(html, /dps-pct">80\.0%</);
   assert.match(html, /dps-row-heal/);
   assert.match(html, /dps-heal-line/);
-  assert.match(html, /data-action="capture-bind-200"/);
-  assert.match(html, /data-action="capture-bind-400"/);
-  assert.doesNotMatch(html, /data-action="capture-bind-100"/);
+  assert.doesNotMatch(html, /data-action="capture-bind-/);
+  assert.doesNotMatch(html, /Это я/);
+  assert.doesNotMatch(html, /#400/);
   assert.doesNotMatch(html, /История боёв/);
-  assert.match(html, /Метр суммирует весь бой/);
+  assert.match(html, /Метр суммирует весь бой до нажатия «Сбросить бой»/);
+  assert.doesNotMatch(html, /смены локации/);
 
   const paused = captureLive('dps', {
     dps: {
@@ -297,7 +298,7 @@ test('capture views show nickname hints, party roster and guild labels', () => {
         rows: [
           { id: '100', name: 'Hit0ky', guild: 'GuildA', damage: 200, healing: 0, dps: 100, hps: 0, share: 2 / 3, isLocal: true, isParty: false },
           { id: '200', name: 'Ally', guild: '', damage: 60, healing: 0, dps: 30, hps: 0, share: 0.2, isLocal: false, isParty: true },
-          { id: '48059', name: '#48059', guild: '', damage: 40, healing: 0, dps: 20, hps: 0, share: 0.13, isLocal: false, isParty: false }
+          { id: '48059', name: '#48059', guild: '', damage: 40, healing: 0, dps: 20, hps: 0, share: 0.13, isLocal: false, isParty: true }
         ]
       },
       history: []
@@ -309,7 +310,6 @@ test('capture views show nickname hints, party roster and guild labels', () => {
   assert.match(html, /Ally/);
   assert.match(html, /dps-avatar local/);
   assert.match(html, /dps-avatar party/);
-  assert.match(html, /dps-avatar unknown/);
   assert.match(html, /GuildA/);
   assert.match(html, /Ник неизвестен<small>#48059<\/small>/);
   assert.match(html, /смена локации/);
@@ -326,7 +326,7 @@ test('captureLive shows equipped weapons and lets unknown rows pick an unbound p
         rows: [
           { id: '100', name: 'Hit0ky', weaponId: 'T5_SWORD', damage: 200, healing: 0, dps: 100, hps: 0, share: 2 / 3, isLocal: true, isParty: false },
           { id: '200', name: 'Ally', weaponId: 'T4_BAG', damage: 60, healing: 0, dps: 30, hps: 0, share: 0.2, isLocal: false, isParty: true },
-          { id: '48059', name: '#48059', weaponId: 'T5_SWORD', damage: 40, healing: 0, dps: 20, hps: 0, share: 0.13, isLocal: false, isParty: false }
+          { id: '48059', name: '#48059', weaponId: 'T5_SWORD', damage: 40, healing: 0, dps: 20, hps: 0, share: 0.13, isLocal: false, isParty: true }
         ]
       }
     }
@@ -354,11 +354,11 @@ test('captureLive shows equipped weapons and lets unknown rows pick an unbound p
   assert.doesNotMatch(withoutWeapon, /capture-assign/);
 });
 
-test('captureLive sorts and filters players by the selected meter display', () => {
+test('captureLive sorts party rows and hides non-party rows', () => {
   const data = {
     dps: {
       encounter: {
-        active: false, elapsedMs: 4000, totalDamage: 350, totalHealing: 80, taken: 15,
+        active: false, elapsedMs: 4000, totalDamage: 250, totalHealing: 80, taken: 15,
         rows: [
           { id: '100', name: 'Hero', weaponId: 'T5_SWORD', damage: 200, dps: 40, healing: 0, hps: 0, isLocal: true, isParty: false },
           { id: '200', name: 'Ally', weaponId: 'T5_FIRESTAFF', damage: 50, dps: 100, healing: 80, hps: 20, isLocal: false, isParty: true },
@@ -368,13 +368,14 @@ test('captureLive sorts and filters players by the selected meter display', () =
     }
   };
   const byDamage = captureLive('dps', data, 'ru', h);
-  assert.ok(byDamage.indexOf('>Hero<') < byDamage.indexOf('#48059'));
-  assert.ok(byDamage.indexOf('#48059') < byDamage.indexOf('>Ally<'));
-  assert.match(byDamage, /dps-pct">57\.1%</);
+  assert.ok(byDamage.indexOf('>Hero<') < byDamage.indexOf('>Ally<'));
+  assert.doesNotMatch(byDamage, /#48059/);
+  assert.match(byDamage, /dps-pct">80\.0%</);
+  assert.doesNotMatch(byDamage, /data-capture-dps-scope/);
 
   const byDps = captureLive('dps', data, 'ru', h, { dpsSort: 'dps' });
   assert.ok(byDps.indexOf('>Ally<') < byDps.indexOf('>Hero<'));
-  assert.ok(byDps.indexOf('>Hero<') < byDps.indexOf('#48059'));
+  assert.doesNotMatch(byDps, /#48059/);
   assert.match(byDps, /<option value="dps" selected>/);
   assert.match(byDps, /<b class="dps-value">100<\/b>/);
 
@@ -384,24 +385,13 @@ test('captureLive sorts and filters players by the selected meter display', () =
   assert.match(byHealing, /<option value="healing" selected>/);
   assert.match(byHealing, /<b class="dps-value">80<\/b>/);
 
-  const partyOnly = captureLive('dps', data, 'ru', h, { dpsScope: 'party' });
-  assert.match(partyOnly, />Hero</);
-  assert.match(partyOnly, />Ally</);
-  assert.doesNotMatch(partyOnly, /#48059/);
-  assert.match(partyOnly, /<option value="party" selected>/);
-
-  const othersOnly = captureLive('dps', data, 'ru', h, { dpsScope: 'others' });
-  assert.match(othersOnly, /#48059/);
-  assert.doesNotMatch(othersOnly, />Hero</);
-  assert.doesNotMatch(othersOnly, />Ally</);
-
-  const nobody = captureLive('dps', {
+  const onlyOutsider = captureLive('dps', {
     dps: { encounter: { active: false, elapsedMs: 1000, totalDamage: 10, totalHealing: 0, taken: 0, rows: [
-      { id: '100', name: 'Hero', damage: 10, dps: 10, healing: 0, hps: 0, isLocal: true, isParty: false }
+      { id: '48059', name: 'Stranger', damage: 10, dps: 10, healing: 0, hps: 0, isLocal: false, isParty: false }
     ] } }
-  }, 'ru', h, { dpsScope: 'others' });
-  assert.match(nobody, /В выбранном составе пока нет игроков/);
-  assert.match(nobody, /data-capture-dps-scope/);
+  }, 'ru', h);
+  assert.match(onlyOutsider, /Боевых событий пока нет/);
+  assert.doesNotMatch(onlyOutsider, /Stranger/);
 });
 
 test('captureLive top tab shows highlight cards and top-5 lists', () => {

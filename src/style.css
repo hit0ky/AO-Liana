@@ -285,7 +285,6 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .capture-item>.icon{color:var(--gold);width:18px;height:18px}
 .capture-you{background:#3b2a14;border-color:#7a5522;color:#f0c26b}
 .capture-party{background:#152a33;border-color:#2a6072;color:#86d7f0}
-.capture-bind{margin-left:2px;padding:3px 7px;font-size:10px}
 .capture-fight-meta{display:flex;gap:16px;flex-wrap:wrap;padding:12px 17px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .capture-fight-meta b{color:var(--text);font-variant-numeric:tabular-nums}
 .capture-fight-note{padding:4px 17px 14px}

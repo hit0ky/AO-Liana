@@ -130,7 +130,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
   const title = isLoot ? 'Лут-логер' : 'DPS-метр';
   const subtitle = isLoot
     ? 'Живой журнал добычи из игровых событий: кто, что и откуда забрал.'
-    : 'Урон и исцеление участников боя в реальном времени.';
+    : 'Урон и исцеление вашей группы в реальном времени.';
   const actions = isLoot
     ? button('Экспорт CSV', 'download', 'capture-export-loot') + button('Очистить лог', 'trash', 'capture-reset-loot')
     : button('Сбросить бой', 'trash', 'capture-reset-dps');
@@ -297,7 +297,6 @@ export function weaponType(itemId) {
 
 const DPS_TABS = ['meter', 'top', 'self'];
 const DPS_SORTS = ['damage', 'dps', 'healing', 'hps'];
-const DPS_SCOPES = ['all', 'party', 'others'];
 const dpsMetric = (row, key) => Number(row?.[key] || 0);
 const dpsDigits = key => key === 'dps' || key === 'hps' ? 1 : 0;
 
@@ -337,8 +336,6 @@ function dpsRow(row, index, opts, lang, h, partyChoices) {
   const healWidth = opts.maxHeal > 0 ? Math.max(0, Math.min(1, (row.healing || 0) / opts.maxHeal)) * 100 : 0;
   const badges = (row.isLocal ? '<span class="pill capture-you">Вы</span>' : '') +
     (row.isParty ? '<span class="pill capture-party">Группа</span>' : '');
-  const bind = row.isLocal ? '' :
-    '<button class="btn small capture-bind" data-action="capture-bind-' + escName(row.id) + '">Это я</button>';
   const weapon = row.weaponId
     ? '<span class="dps-weapon"><span class="dps-weapon-name">' + escName(itemName(row.weaponId, h)) + '</span></span>'
     : '';
@@ -365,7 +362,7 @@ function dpsRow(row, index, opts, lang, h, partyChoices) {
     '<div class="dps-row-content"><span class="dps-rank">' + (index + 1) + '</span>' + dpsSlot(row, unknown, h) +
     '<div class="dps-row-body"><div class="dps-row-head">' +
     '<div class="dps-row-name"><span class="capture-player">' +
-    (unknown ? dpsUnknownName(row) : '<span class="dps-name">' + escName(row.name) + '</span>') + badges + bind + '</span>' + guild + '</div>' +
+    (unknown ? dpsUnknownName(row) : '<span class="dps-name">' + escName(row.name) + '</span>') + badges + '</span>' + guild + '</div>' +
     '<div class="dps-row-nums"><b class="dps-pct">' + (share * 100).toFixed(1) + '%</b>' +
     '<b class="dps-value">' + numFmt(value, lang, dpsDigits(opts.sortKey)) + '</b>' +
     '<span class="dps-meta">' + secondary + '</span></div></div>' +
@@ -388,17 +385,14 @@ function dpsSelect(attr, label, options, current) {
 
 function dpsMeter(rows, enc, lang, h, partyChoices, ui) {
   const sortKey = DPS_SORTS.includes(ui?.dpsSort) ? ui.dpsSort : 'damage';
-  const scope = DPS_SCOPES.includes(ui?.dpsScope) ? ui.dpsScope : 'all';
-  const visibleRows = rows.filter(row => scope === 'party' ? (row.isLocal || row.isParty) : scope === 'others' ? !row.isLocal && !row.isParty : true);
   let html = '<div class="dps-toolbar">' +
     dpsSelect('data-capture-dps-sort', 'Показ', [['damage', 'По урону'], ['dps', 'По DPS'], ['healing', 'По исцелению'], ['hps', 'По HPS']], sortKey) +
-    dpsSelect('data-capture-dps-scope', 'Игроки', [['all', 'Все игроки'], ['party', 'Группа'], ['others', 'Другие игроки']], scope) +
     '</div>' +
     '<div class="capture-fight-meta"><span>Длительность: <b>' + duration(enc.elapsedMs) + '</b></span>' +
     '<span>Получено урона: <b>' + numFmt(enc.taken || 0, lang) + '</b></span>' +
     '<span>Игроков в бою: <b>' + rows.length + '</b></span></div>';
-  if (!visibleRows.length) return html + '<div class="empty">В выбранном составе пока нет игроков.</div>';
-  const sorted = visibleRows.slice().sort((a, b) => dpsMetric(b, sortKey) - dpsMetric(a, sortKey) || (b.damage || 0) - (a.damage || 0));
+  if (!rows.length) return html + '<div class="empty">В бою пока нет игроков.</div>';
+  const sorted = rows.slice().sort((a, b) => dpsMetric(b, sortKey) - dpsMetric(a, sortKey) || (b.damage || 0) - (a.damage || 0));
   const maxValue = sorted.reduce((max, row) => Math.max(max, dpsMetric(row, sortKey)), 0);
   const maxHeal = sorted.reduce((max, row) => Math.max(max, row.healing || 0), 0);
   const shareOf = dpsShares(sorted, enc, sortKey);
@@ -455,7 +449,7 @@ function dpsTop(rows, lang, h) {
 
 function dpsSelf(rows, enc, lang, h) {
   const local = rows.find(row => row.isLocal);
-  if (!local) return '<div class="empty">Ваш персонаж пока не определён. Нажмите «Это я» в строке игрока в метре или укажите ник в настройках захвата.</div>';
+  if (!local) return '<div class="empty">Ваш персонаж пока не определён. Укажите свой ник в поле «Ваш персонаж» выше.</div>';
   const type = weaponType(local.weaponId);
   const color = WEAPON_COLORS[type] || WEAPON_COLORS.unknown;
   const rank = rows.slice().sort((a, b) => (b.damage || 0) - (a.damage || 0)).findIndex(row => row.id === local.id) + 1;
@@ -489,7 +483,7 @@ function dpsLive(data, lang, h, ui = {}) {
   const { I } = h;
   const dps = data.dps || { encounter: null };
   const enc = dps.encounter;
-  const rows = enc?.rows || [];
+  const rows = (enc?.rows || []).filter(row => row.isLocal || row.isParty);
   const seconds = enc ? Math.max(1, (enc.elapsedMs || 0) / 1000) : 0;
   const totalDps = enc ? (enc.totalDamage || 0) / seconds : 0;
   const identityName = data.identity?.name || '';
@@ -526,9 +520,9 @@ function dpsLive(data, lang, h, ui = {}) {
       notes.push('Ник неизвестен у части игроков: выберите имя из группы в строке игрока или дождитесь, когда персонаж снова попадёт в зону видимости (смена локации или перезаход в игру с запущенным захватом).');
     }
     if (!rows.some(row => row.isLocal)) {
-      notes.push('Нажмите «Это я» в строке своего персонажа, чтобы отметить себя и учитывать полученный урон.');
+      notes.push('Укажите свой ник в поле «Ваш персонаж» выше, чтобы отметить себя и учитывать полученный урон.');
     }
-    notes.push('Метр суммирует весь бой до нажатия «Сбросить бой» или смены локации.');
+    notes.push('Метр суммирует весь бой до нажатия «Сбросить бой».');
     html += dpsTabs(tab, h);
     if (tab === 'top') html += dpsTop(rows, lang, h);
     else if (tab === 'self') html += dpsSelf(rows, enc, lang, h);
