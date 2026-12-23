@@ -193,7 +193,9 @@ function quotePowerShell(value) {
 
 function extractArchive(zipPath, destination) {
   const script = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " +
-    'Expand-Archive -LiteralPath ' + quotePowerShell(zipPath) + ' -DestinationPath ' + quotePowerShell(destination) + ' -Force';
+    "Add-Type -AssemblyName System.IO.Compression.FileSystem; " +
+    'if (Test-Path -LiteralPath ' + quotePowerShell(destination) + ') { Remove-Item -LiteralPath ' + quotePowerShell(destination) + ' -Recurse -Force }; ' +
+    '[System.IO.Compression.ZipFile]::ExtractToDirectory(' + quotePowerShell(zipPath) + ', ' + quotePowerShell(destination) + ')';
   return new Promise((resolve, reject) => {
     let child;
     try {
