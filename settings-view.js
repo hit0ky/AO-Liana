@@ -225,6 +225,16 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   let detailError = false;
   let actions = '';
   let progressHtml = '';
+  const unavailableItems = [
+    'Лут-логер и DPS-метр',
+    'История трейдов',
+    'Живая статистика и таймеры баффов в оверлее',
+    'Оверлей подбираемых предметов'
+  ];
+  const unavailableHtml = !busy && (rawState === 'missing' || rawState === 'error')
+    ? '<div class="npcap-unavailable"><b>' + esc(t('Без Npcap не будут работать:')) + '</b><ul>' +
+      unavailableItems.map(item => '<li>' + esc(t(item)) + '</li>').join('') + '</ul></div>'
+    : '';
 
   if (busy) {
     if (installStatus === 'downloading') {
@@ -279,6 +289,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
         '<div class="npcap-copy"><b>' + esc(headline) + '</b>' +
         '<p class="muted' + (detailError ? ' npcap-copy-error' : '') + '">' + esc(detail) + '</p></div>' +
       '</div>' +
+      unavailableHtml +
       progressHtml +
       '<div class="npcap-actions">' + actions + '</div>' +
       '<p class="muted settings-hint">' + esc(t('Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.')) + '</p>' +

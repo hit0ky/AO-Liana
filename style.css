@@ -880,6 +880,12 @@ html[data-theme="light"] .best-city-selected{border-color:#7bc79d;box-shadow:0 0
 .npcap-copy p.npcap-copy-error{color:#ffb4c2}
 html[data-theme="light"] .npcap-copy p.npcap-copy-error{color:#a12339}
 .npcap-actions,.overlay-npcap-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.npcap-unavailable{padding:10px 12px;border:1px solid #6e5522;border-radius:11px;background:linear-gradient(90deg,#241d10,#17130e);color:#f0d391;font-size:12px;line-height:1.45}
+.npcap-unavailable b{display:block;margin-bottom:4px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#ffd87a}
+.npcap-unavailable ul{margin:0;padding-left:17px;display:grid;gap:2px}
+.npcap-unavailable li{line-height:1.45}
+html[data-theme="light"] .npcap-unavailable{background:linear-gradient(90deg,#fdf5e3,#fff9ec);border-color:#d9bd7e;color:#7a5307}
+html[data-theme="light"] .npcap-unavailable b{color:#7a5307}
 .npcap-panel a.btn,.overlay-npcap-actions a.btn,.npcap-reminder-actions a.btn,.update-reminder-actions a.btn{text-decoration:none}
 .npcap-panel .btn:disabled,.npcap-panel .btn[disabled]{opacity:.5;cursor:default;transform:none;box-shadow:none}
 .npcap-panel .npcap-actions .npcap-link{display:inline-flex;align-items:center;padding:7px 11px;border:1px solid var(--teal-line);border-radius:8px;background:var(--teal-bg);color:var(--teal2);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
