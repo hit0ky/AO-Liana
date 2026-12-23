@@ -30,5 +30,5 @@ for (const item of formatted) {
   const en = item.LocalizedNames?.['EN-US'], ru = item.LocalizedNames?.['RU-RU'];
   if (wanted.has(id) && en && ru) names[id] = [en, ru];
 }
-writeFileSync('data/dragon-data.json', JSON.stringify({ recipes, names }));
+writeFileSync('src/data/dragon-data.json', JSON.stringify({ recipes, names }));
 console.log('Saved', recipes.length, 'recipes and', Object.keys(names).length, 'names');

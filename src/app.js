@@ -143,7 +143,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.4 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.5 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);

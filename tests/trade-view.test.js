@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tradeHistoryBody } from '../trade-view.js';
+import { tradeHistoryBody } from '../src/trade-view.js';
 
 const normalize = html => html.replace(/[\u00a0\u202f]/g, ' ');
 const h = {

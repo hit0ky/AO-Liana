@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AlbionTracker, EVENTS, OPS } from '../albion-tracker.js';
+import { AlbionTracker, EVENTS, OPS } from '../src/albion-tracker.js';
 
 const ev = (code, params, ts) => ({ kind: 'event', code, params, timestamp: ts });
 const resp = (code, params, ts) => ({ kind: 'response', code, returnCode: 0, params, timestamp: ts });

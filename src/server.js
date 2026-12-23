@@ -14,12 +14,13 @@ import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
 const localDataDir=process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'capture-names.json'));
 const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'trade-history.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
-const capture=createCaptureService({rootDir:root,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
+const capture=createCaptureService({rootDir:projectRoot,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
 const npcapInstaller=createNpcapInstaller({
   dataDir: process.env.AO_LIANA_NPCAP_DIR || path.join(localDataDir, 'AvalonAtlas'),
   scriptPath: path.join(root, 'npcap-install.ps1'),
@@ -48,7 +49,7 @@ const desktop=createDesktopSettings({
   onSignal: line => console.log('AO-DESKTOP:' + line)
 });
 const updates=createUpdateService({
-  appDir: root,
+  appDir: projectRoot,
   installRoot: process.env.AO_LIANA_INSTALL_ROOT || undefined,
   updatesDir: process.env.AO_LIANA_UPDATES_DIR || undefined,
   desktopMode: process.env.AO_LIANA_DESKTOP === '1',

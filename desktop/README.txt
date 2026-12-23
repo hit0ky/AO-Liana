@@ -1,4 +1,4 @@
-AO Liana 2.5.4 for Windows x64
+AO Liana 2.5.5 for Windows x64
 ================================
 
 ENGLISH
@@ -10,11 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.4:
-- If Npcap is missing or not working, the Settings Npcap panel now lists
-  which features are unavailable without it: loot logger and DPS meter,
-  trade history, live overlay stats and buff timers, and the picked-up
-  items overlay.
+What's new in 2.5.5:
+- Source files are now organized into a separate src folder. The app itself
+  is unchanged from 2.5.4.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -137,7 +135,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.4 для Windows x64
+AO Liana 2.5.5 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -146,11 +144,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.4:
-- Если Npcap не найден или не работает, блок Npcap в настройках теперь
-  показывает, какие функции без него недоступны: лут-логер и DPS-метр,
-  история трейдов, живая статистика и таймеры баффов в оверлее, а также
-  оверлей подбираемых предметов.
+Что нового в 2.5.5:
+- Исходные файлы перенесены в отдельную папку src. Само приложение
+  не изменилось по сравнению с 2.5.4.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

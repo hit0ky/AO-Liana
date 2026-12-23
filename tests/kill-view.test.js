@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { killDetailHtml } from '../kill-view.js';
+import { killDetailHtml } from '../src/kill-view.js';
 
 const h = {
   I: name => '<svg class="icon" data-icon="' + name + '"></svg>',

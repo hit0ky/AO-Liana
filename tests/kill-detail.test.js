@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createKillDetailService, inventoryItems, parseEventTemplate } from '../kill-detail.js';
+import { createKillDetailService, inventoryItems, parseEventTemplate } from '../src/kill-detail.js';
 
 const regions = {
   eu: { game: 'https://gameinfo-ams.albiononline.com/api/gameinfo' },

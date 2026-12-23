@@ -14,5 +14,5 @@ for (const item of source) {
   const names = item.LocalizedNames;
   if (id && names?.['EN-US'] && names?.['RU-RU'] && !result[id]) result[id] = [names['EN-US'], names['RU-RU']];
 }
-writeFileSync('data/item-names.json', JSON.stringify(result));
+writeFileSync('src/data/item-names.json', JSON.stringify(result));
 console.log('Saved ' + Object.keys(result).length + ' localized names.');

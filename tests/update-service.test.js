@@ -17,7 +17,7 @@ import {
   releaseNotesFromBody,
   readReleaseInfo,
   UpdateError
-} from '../update-service.js';
+} from '../src/update-service.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -366,7 +366,7 @@ test('update installer script replaces files, restarts the app and reports failu
   const powershell = existsSync(path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'))
     ? path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     : 'powershell.exe';
-  const scriptPath = path.join(root, 'update-install.ps1');
+  const scriptPath = path.join(root, 'src', 'update-install.ps1');
   const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-installer-'));
   try {
     const updatesDir = path.join(dir, 'updates');
@@ -449,7 +449,7 @@ test('update API checks, prepares and emits the install signal', async () => {
   const state = { asset: zip, release: null };
   const feed = await startMockFeed(state);
   state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length });
-  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
+  const child = spawn(process.execPath, [path.join(root, 'src', 'server.js')], {
     env: {
       ...process.env,
       PORT: '0',

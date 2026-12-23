@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, NPCAP_DEFAULT_VERSION } from '../npcap-install.js';
+import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, NPCAP_DEFAULT_VERSION } from '../src/npcap-install.js';
 
 test('Npcap download resolution uses the newest official installer version', () => {
   assert.equal(pickNpcapVersion(''), NPCAP_DEFAULT_VERSION);

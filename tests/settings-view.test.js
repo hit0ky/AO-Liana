@@ -4,7 +4,7 @@ import {
   resolutionId, settingsBody, npcapPanelBody, updatePanelBody, uninstallPanelBody,
   uninstallModalBody, uninstallErrorMessage, UNINSTALL_ERRORS,
   THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME
-} from '../settings-view.js';
+} from '../src/settings-view.js';
 
 test('resolution mapping matches presets', () => {
   assert.equal(resolutionId(0, 0), 'auto');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGUAGES, normalizeLanguage, localeOf, translate, cityLabel } from '../i18n.js';
+import { LANGUAGES, normalizeLanguage, localeOf, translate, cityLabel } from '../src/i18n.js';
 
 test('language helpers normalize and map supported locales', () => {
   assert.deepEqual(LANGUAGES, ['ru', 'en', 'de', 'es']);

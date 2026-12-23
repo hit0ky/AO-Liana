@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, DEFAULT_LOOT_OVERLAY, formatBuffTime, overlayBody } from '../overlay-view.js';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, DEFAULT_LOOT_OVERLAY, formatBuffTime, overlayBody } from '../src/overlay-view.js';
 
 const zone = {
   name: 'Test Zone <b>',

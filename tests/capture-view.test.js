@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,

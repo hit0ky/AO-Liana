@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateSplit,validateSplit,defaultSplit,splitText,readSplit,saveSplit,readSplitSaves,saveSplitSaves} from '../loot-split.js';
+import {calculateSplit,validateSplit,defaultSplit,splitText,readSplit,saveSplit,readSplitSaves,saveSplitSaves} from '../src/loot-split.js';
 const state=(extra={})=>({...defaultSplit(),total:'804006000',people:'10',bonus:'20',treasury:'10',positions:'1 6 4',...extra});
 test('example follows treasury and weighted bonus, preserving every silver',()=>{
   const r=calculateSplit(state());

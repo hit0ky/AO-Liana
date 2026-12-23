@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { createCaptureService } from '../capture-service.js';
+import { createCaptureService } from '../src/capture-service.js';
 import { packet, command, responseBody, eventBody, types, record, guidBuffer } from './wire-fixtures.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));

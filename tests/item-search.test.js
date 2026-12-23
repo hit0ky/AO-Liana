@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, isEnchantableMaterial, enchantedMaterialId, focusCostFor } from '../item-search.js';
-import { translate } from '../i18n.js';
+import { marketId, itemNames, makeSearchIndex, searchItems, tierLabel, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, isEnchantableMaterial, enchantedMaterialId, focusCostFor } from '../src/item-search.js';
+import { translate } from '../src/i18n.js';
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
-const localized=read(new URL('../data/item-names.json', import.meta.url)), recipes=read(new URL('../data/recipes-source.json', import.meta.url)), english=read(new URL('../data/names-source.json', import.meta.url));
+const localized=read(new URL('../src/data/item-names.json', import.meta.url)), recipes=read(new URL('../src/data/recipes-source.json', import.meta.url)), english=read(new URL('../src/data/names-source.json', import.meta.url));
 const index=makeSearchIndex(recipes,localized,english);
 test('catalog excludes standalone artifacts and mounts while allowing craftable items',()=>{
   const recipe=(id,category,material)=>({uniquename:id,shopcategory:category,variants:[{resources:[{item:material}]}]});
@@ -52,7 +52,7 @@ test('interface translation handles text and dynamic labels', () => {
   assert.equal(translate('Материалы и цены','ru'),'Материалы и цены');
 });
 test('focus cost resolves for base, enchanted and refined recipes', () => {
-  const dragon=read(new URL('../data/dragon-data.json', import.meta.url));
+  const dragon=read(new URL('../src/data/dragon-data.json', import.meta.url));
   assert.ok(Object.keys(dragon.focusCosts).length>=100);
   const bag=recipes.find(r=>r.uniquename==='T4_BAG');
   assert.equal(focusCostFor(bag,0,dragon.focusCosts),858);

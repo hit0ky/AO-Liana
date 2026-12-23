@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createTradeHistory, sanitizeTrade, MAX_RECENT_TRADES } from '../trade-history.js';
+import { createTradeHistory, sanitizeTrade, MAX_RECENT_TRADES } from '../src/trade-history.js';
 
 const makeTrade = (i, extra = {}) => ({
   tradeId: String(1000 + i),
