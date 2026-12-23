@@ -171,13 +171,33 @@ function allowedUrl(value, allowHttp) {
   return '';
 }
 
-export async function hashFile(filePath) {
+function abortError() {
+  const error = new Error('Операция отменена');
+  error.name = 'AbortError';
+  error.code = 'update-cancelled';
+  return error;
+}
+
+export async function hashFile(filePath, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError()); return; }
     const hash = createHash('sha256');
     const stream = createReadStream(filePath);
-    stream.on('error', reject);
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener('abort', onAbort);
+      callback(value);
+    };
+    const onAbort = () => {
+      stream.destroy();
+      finish(reject, abortError());
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    stream.on('error', error => finish(reject, signal?.aborted ? abortError() : error));
     stream.on('data', chunk => hash.update(chunk));
-    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('end', () => finish(resolve, hash.digest('hex')));
   });
 }
 
@@ -191,12 +211,22 @@ function quotePowerShell(value) {
   return "'" + String(value).replace(/'/g, "''") + "'";
 }
 
-function extractArchive(zipPath, destination) {
+async function removeTree(target) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try { await rm(target, { recursive: true, force: true }); return; } catch (error) {
+      if (attempt === 9) throw error;
+      await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
+}
+
+function extractArchive(zipPath, destination, signal, onChild) {
   const script = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " +
     "Add-Type -AssemblyName System.IO.Compression.FileSystem; " +
     'if (Test-Path -LiteralPath ' + quotePowerShell(destination) + ') { Remove-Item -LiteralPath ' + quotePowerShell(destination) + ' -Recurse -Force }; ' +
     '[System.IO.Compression.ZipFile]::ExtractToDirectory(' + quotePowerShell(zipPath) + ', ' + quotePowerShell(destination) + ')';
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError()); return; }
     let child;
     try {
       child = spawn(powershellPath(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
@@ -204,17 +234,37 @@ function extractArchive(zipPath, destination) {
         stdio: ['ignore', 'ignore', 'pipe']
       });
     } catch (error) { reject(error); return; }
+    if (onChild) onChild(child);
     let stderr = '';
-    child.stderr.on('data', chunk => { stderr += String(chunk); });
-    const timer = setTimeout(() => {
+    let settled = false;
+    let timer = null;
+    let abortTimer = null;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (abortTimer) clearTimeout(abortTimer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (onChild) onChild(null);
+      callback(value);
+    };
+    const onAbort = () => {
       try { child.kill(); } catch { }
-      reject(new UpdateError('update-extract-failed', 'PowerShell timed out'));
+      abortTimer = setTimeout(() => finish(reject, abortError()), 2000);
+      if (abortTimer.unref) abortTimer.unref();
+    };
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    timer = setTimeout(() => {
+      try { child.kill(); } catch { }
+      finish(reject, new UpdateError('update-extract-failed', 'PowerShell timed out'));
     }, EXTRACT_TIMEOUT_MS);
-    child.once('error', error => { clearTimeout(timer); reject(error); });
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+    child.once('error', error => finish(reject, signal?.aborted ? abortError() : error));
     child.once('exit', code => {
-      clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new UpdateError('update-extract-failed', stderr.trim().slice(0, 500) || `PowerShell exit ${code}`));
+      if (signal?.aborted) finish(reject, abortError());
+      else if (code === 0) finish(resolve);
+      else finish(reject, new UpdateError('update-extract-failed', stderr.trim().slice(0, 500) || `PowerShell exit ${code}`));
     });
   });
 }
@@ -300,6 +350,7 @@ export function createUpdateService(options = {}) {
   let asset = null;
   let checking = false;
   let preparing = false;
+  let activeRun = null;
 
   const snapshot = () => ({
     desktop: desktopMode,
@@ -394,8 +445,9 @@ export function createUpdateService(options = {}) {
     return snapshot();
   }
 
-  async function runPrepare() {
+  async function runPrepare(run) {
     const versionDir = path.join(updatesDir, state.latestVersion);
+    const signal = run.controller.signal;
     let partPath = '';
     try {
       ensureWritableSync(installRoot);
@@ -403,20 +455,23 @@ export function createUpdateService(options = {}) {
       if (!asset.sha256) throw new UpdateError('update-no-checksum');
       const safeName = path.basename(asset.name);
       if (!safeName || safeName !== asset.name) throw new UpdateError('update-archive-missing');
-      await rm(versionDir, { recursive: true, force: true });
+      if (signal.aborted) throw abortError();
+      await removeTree(versionDir);
       const extractDir = path.join(versionDir, 'extract');
       await mkdir(extractDir, { recursive: true });
       const zipPath = path.join(versionDir, safeName);
       partPath = zipPath + '.part';
 
+      if (signal.aborted) throw abortError();
       let response;
       try {
         response = await fetch(asset.url, {
           headers: { Accept: 'application/octet-stream', 'User-Agent': userAgent },
           redirect: 'follow',
-          signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+          signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)])
         });
       } catch (error) {
+        if (run.cancelled || signal.aborted) throw abortError();
         throw new UpdateError('update-download-failed', error?.message || 'network error');
       }
       if (!response.ok || !response.body) throw new UpdateError('update-download-failed', `HTTP ${response.status}`);
@@ -440,11 +495,13 @@ export function createUpdateService(options = {}) {
         }
       });
       try {
-        await pipeline(Readable.fromWeb(response.body), counter, createWriteStream(partPath));
+        await pipeline(Readable.fromWeb(response.body), counter, createWriteStream(partPath), { signal });
       } catch (error) {
+        if (run.cancelled || signal.aborted) throw abortError();
         if (error instanceof UpdateError) throw error;
         throw new UpdateError('update-download-failed', error?.message || 'stream error');
       }
+      if (signal.aborted) throw abortError();
       if (expectedSize > 0 && downloaded !== expectedSize) {
         throw new UpdateError('update-download-failed', `Размер архива ${downloaded} не совпадает с ${expectedSize}`);
       }
@@ -453,19 +510,23 @@ export function createUpdateService(options = {}) {
 
       state.status = 'verifying';
       state.progress = 100;
-      const actual = await hashFile(zipPath);
+      const actual = await hashFile(zipPath, signal);
+      if (signal.aborted) throw abortError();
       if (actual !== asset.sha256) {
         await rm(zipPath, { force: true }).catch(() => {});
         throw new UpdateError('update-checksum-mismatch', `Ожидалось ${asset.sha256}, получено ${actual}`);
       }
 
       state.status = 'extracting';
-      try { await extractArchive(zipPath, extractDir); }
+      try { await extractArchive(zipPath, extractDir, signal, child => { run.child = child; }); }
       catch (error) {
+        if (run.cancelled || signal.aborted) throw abortError();
         if (error instanceof UpdateError) throw error;
         throw new UpdateError('update-extract-failed', error?.message || '');
       }
+      if (signal.aborted) throw abortError();
       const stagedRoot = await locateStagedRoot(extractDir, state.latestVersion);
+      if (signal.aborted) throw abortError();
       state.stagingPath = stagedRoot;
       state.readyVersion = state.latestVersion;
       state.downloaded = downloaded;
@@ -475,11 +536,20 @@ export function createUpdateService(options = {}) {
       state.status = 'ready';
     } catch (error) {
       if (partPath) await rm(partPath, { force: true }).catch(() => {});
-      await rm(versionDir, { recursive: true, force: true }).catch(() => {});
+      await removeTree(versionDir).catch(() => {});
       state.stagingPath = '';
       state.readyVersion = '';
-      setFailure(error instanceof UpdateError ? error.code : 'update-prepare-failed', error?.detail || error?.message || '');
+      if (run.cancelled || signal.aborted) {
+        state.status = state.updateAvailable ? 'available' : 'idle';
+        state.downloaded = 0;
+        state.progress = 0;
+        state.error = '';
+        state.errorDetail = '';
+      } else {
+        setFailure(error instanceof UpdateError ? error.code : 'update-prepare-failed', error?.detail || error?.message || '');
+      }
     } finally {
+      if (activeRun === run) activeRun = null;
       preparing = false;
     }
   }
@@ -511,7 +581,32 @@ export function createUpdateService(options = {}) {
     state.errorDetail = '';
     state.stagingPath = '';
     state.readyVersion = '';
-    void runPrepare();
+    const run = { controller: new AbortController(), cancelled: false, child: null, promise: null };
+    activeRun = run;
+    run.promise = runPrepare(run);
+    return snapshot();
+  }
+
+  async function cancel() {
+    const run = activeRun;
+    if (run) {
+      run.cancelled = true;
+      try { run.controller.abort(); } catch { }
+      try { run.child?.kill(); } catch { }
+      await run.promise;
+      return snapshot();
+    }
+    if (state.status === 'ready') {
+      const versionDir = state.latestVersion ? path.join(updatesDir, state.latestVersion) : '';
+      if (versionDir) await removeTree(versionDir).catch(() => {});
+      state.stagingPath = '';
+      state.readyVersion = '';
+      state.downloaded = 0;
+      state.progress = 0;
+      state.error = '';
+      state.errorDetail = '';
+      state.status = state.updateAvailable ? 'available' : 'idle';
+    }
     return snapshot();
   }
 
@@ -541,6 +636,7 @@ export function createUpdateService(options = {}) {
     state: snapshot,
     check,
     prepare,
+    cancel,
     apply,
     text: code => TEXT[code] || code
   };

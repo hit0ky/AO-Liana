@@ -110,6 +110,7 @@ let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
+let userCounter={count:null,updatedAt:0,loading:false,error:''};
 let npcapDismissed=false;
 let npcapReminderPending=false,npcapReminderShown=false,npcapLaunchChecked=false,appReady=false;
 let updateReminderPending=false,updateReminderShown=false,updateLaunchChecked=false;
@@ -140,16 +141,17 @@ function shell(body){
   const viewEnter=pendingViewEnter||(view===viewEnterView&&performance.now()<viewEnterUntil);
   app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
-    '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
+    '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.6 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.7 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
   updateNpcapNotice();
   updateSyncIndicator();
   updateUpdateIndicator();
+  updateUserCounter();
   updateTopStats();
 }
 function currentNpcap(){return capture.data?.npcap||capture.npcap||null;}
@@ -1510,6 +1512,39 @@ async function applyUpdate(){
   ensureUpdatePolling();
   if(updateState.data?.status==='error')toast('Не удалось установить обновление');
 }
+async function cancelUpdate(){
+  if(updateState.busy)return;
+  updateState.autoApply=false;
+  updateState.busy=true;
+  try{updateState.data=await apiPost('/api/update/cancel',{});}
+  catch{toast('Не удалось отменить обновление');}
+  finally{updateState.busy=false;}
+  updateUpdateIndicator();
+  if(view==='settings')renderUpdatePanel();
+  ensureUpdatePolling();
+  if(updateState.data?.status==='available')toast('Обновление отменено');
+}
+function updateUserCounter(){
+  const el=$('#user-counter');if(!el)return;
+  const count=Number.isFinite(userCounter.count)?Math.max(0,Math.floor(userCounter.count)):null;
+  const value=count===null?'—':count.toLocaleString(localeOf(language));
+  el.innerHTML='<div class="eyebrow">'+esc(translate('Пользователи',language))+'</div>'+
+    '<strong>'+esc(value)+'</strong>'+
+    '<small>'+esc(translate('по загрузкам GitHub · обновляется раз в 10 минут',language))+'</small>';
+  el.title=translate('Оценка по числу скачиваний Windows-сборок AO Liana на GitHub. Обновляется раз в 10 минут.',language);
+  el.setAttribute('aria-label',translate('Пользователи',language)+': '+value);
+}
+async function refreshUserCounter(){
+  if(userCounter.loading)return;
+  userCounter.loading=true;
+  try{
+    const next=await json('/api/stats/users');
+    if(Number.isFinite(Number(next?.count))){userCounter.count=Number(next.count);userCounter.updatedAt=Number(next.updatedAt)||0;userCounter.error='';}
+    else userCounter.error='user-count-unavailable';
+  }catch{userCounter.error='user-count-unavailable';}
+  finally{userCounter.loading=false;}
+  updateUserCounter();
+}
 function showUninstallModal(state, animate=true){
   const title=translate(state==='error'?'Не удалось удалить AO Liana':'Удаление AO Liana',language);
   if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
@@ -1681,6 +1716,7 @@ function go(action){
   }
   if(action==='update-check'){void checkUpdates(true);return;}
   if(action==='update-install'){void installUpdate();return;}
+  if(action==='update-cancel'){void cancelUpdate();return;}
   if(action==='update-apply'){void applyUpdate();return;}
   if(action==='uninstall-open'){openUninstallModal();return;}
   if(action==='uninstall-confirm'){void runUninstall();return;}
@@ -1992,6 +2028,7 @@ async function init(){
   app.innerHTML='<div class="empty">'+esc(translate('Загрузка AO Liana…',language))+'</div>';
   void checkUpdatesOnLaunch();
   void checkNpcapOnLaunch();
+  void refreshUserCounter();
   try{
     await loadStaticData();
     markViewEnter();
@@ -2006,6 +2043,7 @@ async function init(){
 function resumeLivePolling(){
   refreshTradesNow();
   if(capture.timer)void pollCapture();
+  void refreshUserCounter();
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
@@ -2017,6 +2055,7 @@ window.addEventListener('pageshow',()=>resumeLivePolling());
 document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
 setInterval(()=>{if(!document.hidden)void pollSync();},30000);
+setInterval(()=>{if(!document.hidden)void refreshUserCounter();},10*60*1000);
 setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(document.hidden||view!=='overlay'||!overlayState.config)return;

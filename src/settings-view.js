@@ -88,6 +88,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   const retryButton = '<button class="btn primary" data-action="update-install">' + I('download') + '<span>' + esc(t('Повторить установку')) + '</span></button>';
   const manualButton = '<a class="btn" href="' + esc(releaseUrl || 'https://github.com/hit0ky/AO-Liana/releases/latest') + '" target="_blank" rel="noopener noreferrer">' + esc(t('Скачать вручную')) + '</a>';
   const applyButton = '<button class="btn primary" data-action="update-apply">' + I('refresh') + '<span>' + esc(t('Перезапустить и установить')) + '</span></button>';
+  const cancelButton = '<button class="btn" data-action="update-cancel">' + I('close') + '<span>' + esc(t('Отменить обновление')) + '</span></button>';
 
   const progressBar = (value, indeterminate = false) =>
     '<div class="update-progress' + (indeterminate ? ' indeterminate' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '"><i style="width:' + value + '%"></i></div>';
@@ -111,11 +112,14 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
       : '';
     body = '<div class="update-status"><b>' + esc(t('Доступно обновление')) + ' v' + esc(latestVersion) + '</b></div>' +
       progressBar(progress) +
-      '<div class="update-progress-meta"><span>' + esc(t('Загрузка обновления…')) + '</span><b>' + progress + '%' + sizeLabel + '</b></div>';
+      '<div class="update-progress-meta"><span>' + esc(t('Загрузка обновления…')) + '</span><b>' + progress + '%' + sizeLabel + '</b></div>' +
+      '<div class="update-actions">' + cancelButton + '</div>';
   } else if (status === 'verifying') {
-    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Проверка контрольной суммы…')) + '</b></div>' + progressBar(100);
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Проверка контрольной суммы…')) + '</b></div>' + progressBar(100) +
+      '<div class="update-actions">' + cancelButton + '</div>';
   } else if (status === 'extracting') {
-    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Распаковка обновления…')) + '</b></div>' + progressBar(100, true);
+    body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Распаковка обновления…')) + '</b></div>' + progressBar(100, true) +
+      '<div class="update-actions">' + cancelButton + '</div>';
   } else if (status === 'ready') {
     body = '<div class="update-status update-ok">' + I('download') + '<div><b>' + esc(t('Обновление готово к установке.')) + ' v' + esc(latestVersion) + '</b>' +
       '<small>' + esc(t('AO Liana перезапустится и установит обновление.')) + '</small></div></div>' +

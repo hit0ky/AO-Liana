@@ -1,4 +1,4 @@
-AO Liana 2.5.6 for Windows x64
+AO Liana 2.5.7 for Windows x64
 ================================
 
 ENGLISH
@@ -10,12 +10,11 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.6:
-- Automatic update checks can be disabled in Settings -> Updates; manual
-  checks remain available.
-- The Npcap capture filter is fixed in code.
-- Added SECURITY.md, MIT license and automated GitHub Actions releases with
-  SHA-256 checksums.
+What's new in 2.5.7:
+- Updates that have already started can be cancelled in Settings -> Updates
+  (download, checksum verification or extraction); partial files are removed.
+- Added a sidebar community user counter based on public GitHub downloads of
+  Windows builds, refreshed every 10 minutes without telemetry.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -34,7 +33,10 @@ If an update is available on launch or in Settings, you can read a short list
 of changes in the update window and Liana's reminder before downloading it.
 Automatic update checks at startup and every 30 minutes can be turned off in
 Settings -> Updates; manual checks stay available. Updates require SHA-256
-and are verified before extraction and installation.
+and are verified before extraction and installation. A running download,
+checksum check or extraction can be cancelled in Settings -> Updates.
+The sidebar shows a community user counter based on public GitHub downloads
+of Windows builds; it refreshes every 10 minutes and sends no telemetry.
 Release archives are built by GitHub Actions from a v* tag, with SHA256SUMS.txt
 attached to workflow-built releases. Verify downloads with
 Get-FileHash -Algorithm SHA256; the build is unsigned, see SECURITY.md.
@@ -147,7 +149,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.6 для Windows x64
+AO Liana 2.5.7 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -156,12 +158,11 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.6:
-- Автопроверку обновлений можно отключить в разделе «Настройки → Обновления»;
-  ручная проверка остаётся доступной.
-- Фильтр захвата Npcap зафиксирован в коде.
-- Добавлены SECURITY.md, лицензия MIT и автоматическая сборка релизов через
-  GitHub Actions с контрольными суммами SHA-256.
+Что нового в 2.5.7:
+- Начавшееся обновление можно отменить в разделе «Настройки → Обновления»
+  (загрузку, проверку контрольной суммы или распаковку); временные файлы удаляются.
+- Добавлен счётчик сообщества в боковой панели по публичному числу скачиваний
+  Windows-сборок на GitHub; обновляется раз в 10 минут без телеметрии.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -181,6 +182,11 @@ AvalonAtlas — legacy-название папки от ранних верси�
 Автопроверку обновлений при запуске и раз в 30 минут можно отключить в
 разделе «Настройки → Обновления»; ручная проверка остаётся доступной.
 Обновления требуют SHA-256 и проверяются до распаковки и установки.
+Начавшуюся загрузку, проверку контрольной суммы или распаковку можно
+отменить в разделе «Настройки → Обновления».
+В боковой панели есть счётчик сообщества по публичному числу скачиваний
+Windows-сборок на GitHub; он обновляется раз в 10 минут и не отправляет
+телеметрию.
 Релизные архивы собираются через GitHub Actions из тега v*; к сборкам
 прикрепляется SHA256SUMS.txt. Проверяйте скачанное через
 Get-FileHash -Algorithm SHA256; сборка не подписана, см. SECURITY.md.

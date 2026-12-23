@@ -147,16 +147,23 @@ test('update panel renders availability, progress and ready states in all langua
   assert.match(downloading, /42%/);
   assert.match(downloading, /MB/);
   assert.match(downloading, /data-action="update-check" disabled/);
+  assert.match(downloading, /data-action="update-cancel"/);
+  assert.match(downloading, /Отменить обновление/);
 
   const verifying = updatePanelBody({ ...base, status: 'verifying' }, { language: 'en' });
   assert.match(verifying, /Verifying checksum…/);
+  assert.match(verifying, /data-action="update-cancel"/);
+  assert.match(verifying, /Cancel update/);
   const extracting = updatePanelBody({ ...base, status: 'extracting' }, { language: 'en' });
   assert.match(extracting, /Extracting update…/);
   assert.match(extracting, /update-progress indeterminate/);
+  assert.match(extracting, /data-action="update-cancel"/);
+  assert.match(extracting, /Cancel update/);
 
   const ready = updatePanelBody({ ...base, status: 'ready' }, { language: 'ru' });
   assert.match(ready, /Обновление готово к установке\./);
   assert.match(ready, /data-action="update-apply"/);
+  assert.doesNotMatch(ready, /data-action="update-cancel"/);
   assert.match(ready, /Перезапустить и установить/);
   assert.match(ready, /AO Liana перезапустится и установит обновление\./);
   assert.match(ready, /<b>Что нового<\/b>/);
@@ -170,6 +177,7 @@ test('update panel renders availability, progress and ready states in all langua
 
   const installing = updatePanelBody({ ...base, status: 'installing' }, { language: 'ru' });
   assert.match(installing, /Перезапуск AO Liana для установки…/);
+  assert.doesNotMatch(installing, /data-action="update-cancel"/);
 
   const idle = updatePanelBody(null, { language: 'ru' });
   assert.match(idle, /Обновления проверяются автоматически при запуске\./);

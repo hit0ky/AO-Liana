@@ -13,7 +13,7 @@ Security fixes are provided for the latest released version and the `main` branc
 ## Security model / Модель безопасности
 
 - **No game memory reading, client injection or modification, game file changes or gameplay automation.** AO Liana only reads network traffic passively and uses public web APIs plus local UI state.
-- **No telemetry, analytics, advertising or webhooks.** Credentials, passwords, cookies, Discord tokens, browser profiles and other secrets are not collected or stored.
+- **No telemetry, analytics, advertising or webhooks.** Credentials, passwords, cookies, Discord tokens, browser profiles and other secrets are not collected or stored. The community user counter reads only public GitHub release download counts and does not identify users.
 - **Local-only server.** The Node.js backend listens on loopback (`127.0.0.1`) and serves the bundled WebView2 UI. It is not exposed to the network. State-changing POST requests require same-origin `application/json` requests and have a 64 KB body limit.
 - **Isolated storage.** The app has its own WebView2 profile and does not open or read your regular browser profile.
 - **No obfuscation or hidden scripts.** The application is plain JavaScript/HTML/CSS and C# compiled from the visible `desktop/` sources. There are no npm runtime dependencies; Node.js and WebView2 libraries are bundled with their licenses.
@@ -24,7 +24,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 | Domain | Purpose |
 | --- | --- |
-| `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates |
+| `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates and read public release download counts for the community counter |
 | `github.com` | Update download links, release links opened in the browser |
 | `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps` |
 | `gameinfo-ams.albiononline.com`, `gameinfo.albiononline.com`, `gameinfo-sgp.albiononline.com` | Albion Online public game API (Europe, Americas, Asia) |
@@ -57,7 +57,13 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 - A SHA-256 checksum is required: it is taken from the GitHub Release asset `digest` (`sha256:...`) or from lines in the release body (the workflow writes the same values into `SHA256SUMS.txt`). If no checksum is found, the update is refused (`update-no-checksum`).
 - The archive size is capped at 300 MB. After download the file is hashed with SHA-256 and compared before extraction; a mismatch aborts and deletes the archive (`update-checksum-mismatch`). Only then is the staged update validated and applied with a restart via `update-install.ps1`.
 - Automatic checks at startup and every 30 minutes can be disabled in **Settings → Updates → Check for updates automatically**. Manual **Check for updates** always remains available. Settings are stored in `desktop.json` under the legacy data folder.
+- Downloading, checksum verification and extraction can be cancelled from **Settings → Updates**; partial files and the staged version are removed. Installation after the restart signal has been sent is not cancellable.
 - Trust is anchored in HTTPS to GitHub and the repository's release permissions; there is no separate code-signing key for the update feed.
+
+## Community counter / Счётчик сообщества
+
+- The sidebar user counter is an estimate based on public GitHub release asset `download_count` values for `AO-Liana-*-Windows-x64.zip`, summed across published releases via `https://api.github.com/repos/hit0ky/AO-Liana/releases?per_page=100`. It refreshes every 10 minutes in both the backend cache and the UI.
+- It is not unique-user tracking: no identifiers, device data or telemetry are sent, and no new network hosts are contacted. GitHub only sees ordinary anonymous API requests.
 
 ## Data folder / Папка данных
 

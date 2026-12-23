@@ -12,6 +12,7 @@ import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
+import { createUserCounter } from './user-counter.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
@@ -59,6 +60,9 @@ const updates=createUpdateService({
   feedUrl: process.env.AO_LIANA_UPDATE_FEED || undefined,
   currentVersion: process.env.AO_LIANA_VERSION || undefined,
   onSignal: line => console.log('AO-UPDATE:' + line)
+});
+const userCounter = createUserCounter({
+  releasesUrl: process.env.AO_LIANA_RELEASES_FEED || undefined
 });
 function ensureCapture() {
   if (capture.state().status !== 'stopped') return;
@@ -191,6 +195,7 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && url.pathname === '/api/update/state') return send(res, 200, updates.state());
         if (req.method === 'POST' && url.pathname === '/api/update/check') return send(res, 200, await updates.check({ force: body.force !== false }));
         if (req.method === 'POST' && url.pathname === '/api/update/prepare') return send(res, 200, updates.prepare());
+        if (req.method === 'POST' && url.pathname === '/api/update/cancel') return send(res, 200, await updates.cancel());
         if (req.method === 'POST' && url.pathname === '/api/update/apply') return send(res, 200, updates.apply());
         return send(res, 404, { error: 'Маршрут не найден' });
       }
@@ -239,6 +244,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'Маршрут не найден' });
     }
     if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/api/stats/users') return send(res, 200, await userCounter.get());
       const region = regions[url.searchParams.get('region') || 'eu'];
       if (!region) return send(res, 400, { error: 'Неизвестный регион' });
       if(url.pathname==='/api/sync')return send(res,200,sync.status());

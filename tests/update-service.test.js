@@ -80,14 +80,15 @@ function buildZip(files) {
   return Buffer.concat([...locals, directory, end]);
 }
 
-function zipFor(version) {
+function zipFor(version, extra = {}) {
   const folder = `AO Liana ${version}`;
   return buildZip({
     [`${folder}/AO Liana.exe`]: 'new-exe',
     [`${folder}/app/server.js`]: '// server',
     [`${folder}/runtime/node.exe`]: 'node',
     [`${folder}/app/package.json`]: JSON.stringify({ name: 'ao-liana', version }),
-    [`${folder}/new-file.txt`]: 'fresh'
+    [`${folder}/new-file.txt`]: 'fresh',
+    ...extra
   });
 }
 
@@ -106,7 +107,19 @@ async function startMockFeed(state) {
     }
     if (req.url === '/asset.zip' && state.asset) {
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': state.asset.length });
-      res.end(state.asset);
+      if (state.delayMs > 0) {
+        let offset = 0;
+        const timer = setInterval(() => {
+          if (res.destroyed) { clearInterval(timer); return; }
+          if (offset >= state.asset.length) { clearInterval(timer); res.end(); return; }
+          const next = Math.min(state.asset.length, offset + 32768);
+          res.write(state.asset.subarray(offset, next));
+          offset = next;
+        }, state.delayMs);
+        req.on('close', () => clearInterval(timer));
+      } else {
+        res.end(state.asset);
+      }
       return;
     }
     res.writeHead(404);
@@ -282,6 +295,53 @@ test('update service checks, downloads, verifies, extracts and applies an update
   }
 });
 
+test('update service cancels preparation, cleans staged files and allows retry', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-update-cancel-'));
+  const installRoot = path.join(dir, 'install');
+  const appDir = path.join(installRoot, 'app');
+  const updatesDir = path.join(dir, 'updates');
+  mkdirSync(appDir, { recursive: true });
+  const zip = zipFor('2.5.0', { 'padding.bin': Buffer.alloc(512 * 1024, 7) });
+  const hash = sha256(zip);
+  const state = { asset: zip, release: null, delayMs: 30 };
+  const feed = await startMockFeed(state);
+  state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length });
+  try {
+    const service = createUpdateService({
+      appDir, installRoot, updatesDir, desktopMode: true,
+      feedUrl: feed.feedUrl, currentVersion: '2.4.2'
+    });
+    assert.equal((await service.check({ force: true })).status, 'available');
+    service.prepare();
+    assert.ok(await waitFor(() => service.state().downloaded > 0), 'download did not start');
+    assert.equal(service.state().status, 'downloading');
+
+    const cancelled = await service.cancel();
+    assert.equal(cancelled.status, 'available');
+    assert.equal(cancelled.ready, false);
+    assert.equal(cancelled.downloaded, 0);
+    assert.equal(cancelled.progress, 0);
+    assert.equal(cancelled.stagingPath, '');
+    assert.equal(cancelled.error, '');
+    assert.equal(existsSync(path.join(updatesDir, '2.5.0')), false);
+
+    state.delayMs = 0;
+    const retried = service.prepare();
+    assert.ok(['downloading', 'verifying', 'extracting', 'ready'].includes(retried.status));
+    assert.ok(await waitFor(() => service.state().status === 'ready'), 'retry after cancel did not finish');
+    assert.equal(existsSync(path.join(service.state().stagingPath, 'AO Liana.exe')), true);
+
+    const discarded = await service.cancel();
+    assert.equal(discarded.status, 'available');
+    assert.equal(discarded.ready, false);
+    assert.equal(discarded.stagingPath, '');
+    assert.equal(existsSync(path.join(updatesDir, '2.5.0')), false);
+  } finally {
+    await feed.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('update service reports validation, checksum, archive and desktop errors', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-update-errors-'));
   const installRoot = path.join(dir, 'install');
@@ -444,9 +504,9 @@ test('update API checks, prepares and emits the install signal', async () => {
   const appDir = path.join(installRoot, 'app');
   const updatesDir = path.join(dir, 'updates');
   mkdirSync(appDir, { recursive: true });
-  const zip = zipFor('2.5.0');
+  const zip = zipFor('2.5.0', { 'padding.bin': Buffer.alloc(512 * 1024, 5) });
   const hash = sha256(zip);
-  const state = { asset: zip, release: null };
+  const state = { asset: zip, release: null, delayMs: 30 };
   const feed = await startMockFeed(state);
   state.release = releaseFor('v2.5.0', feed.assetUrl, { digest: hash, size: zip.length });
   const child = spawn(process.execPath, [path.join(root, 'src', 'server.js')], {
@@ -498,6 +558,21 @@ test('update API checks, prepares and emits the install signal', async () => {
 
     const started = await (await post('/api/update/prepare', {})).json();
     assert.ok(['downloading', 'verifying', 'extracting', 'ready'].includes(started.status));
+    let downloading = null;
+    assert.ok(await waitFor(async () => {
+      downloading = await (await fetch(address + '/api/update/state')).json();
+      return downloading.status === 'downloading' && downloading.downloaded > 0;
+    }, 5000), 'download did not start: ' + JSON.stringify(downloading));
+    const cancelled = await (await post('/api/update/cancel', {})).json();
+    assert.equal(cancelled.status, 'available');
+    assert.equal(cancelled.downloaded, 0);
+    assert.equal(cancelled.stagingPath, '');
+    assert.equal(existsSync(path.join(updatesDir, '2.5.0')), false);
+    assert.equal((await fetch(address + '/api/update/cancel')).status, 404);
+
+    state.delayMs = 0;
+    const restarted = await (await post('/api/update/prepare', {})).json();
+    assert.ok(['downloading', 'verifying', 'extracting', 'ready'].includes(restarted.status));
     let ready = null;
     assert.ok(await waitFor(async () => {
       ready = await (await fetch(address + '/api/update/state')).json();
@@ -518,6 +593,7 @@ test('update API checks, prepares and emits the install signal', async () => {
 
     assert.equal((await fetch(address + '/api/update/state', { method: 'PUT' })).status, 405);
     assert.equal((await post('/api/update/check', {}, { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/update/cancel', {}, { 'Content-Type': 'text/plain' })).status, 415);
     assert.equal((await fetch(address + '/api/update/unknown')).status, 404);
     assert.equal((await fetch(address + '/api/update/check', { method: 'GET' })).status, 404);
     assert.equal((await fetch(address + '/update-service.js')).status, 404);
