@@ -4,6 +4,8 @@ import os from 'node:os';
 import { buildCatalog } from './catalog-build.js';
 
 export const SYNC_INTERVAL=10*60*1000;
+// Legacy hidden cache folder from earlier builds; kept so downloaded data cache is reused.
+export const LEGACY_CACHE_DIR='.avalon-atlas';
 const ZONE_SCHEMA=2;
 const raw='https://raw.githubusercontent.com/';
 const sources={
@@ -59,7 +61,7 @@ export function parseZoneData(text){
   return sorted;
 }
 export function createDataSync({directory,fetcher=fetch,disabled=false}={}){
-  const dir=directory||path.join(process.env.LOCALAPPDATA||os.homedir(),'.avalon-atlas','data-cache');
+  const dir=directory||path.join(process.env.LOCALAPPDATA||os.homedir(),LEGACY_CACHE_DIR,'data-cache');
   const metaPath=path.join(dir,'state.json');
   let meta={tags:{},revision:0},running=null,timer=null,ready=false;
   const cachedFiles=new Map();

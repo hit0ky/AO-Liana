@@ -17,12 +17,15 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
 const sync=createDataSync({disabled:process.env.AVALON_DISABLE_REFRESH==='1'});
 const localDataDir=process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'capture-names.json'));
-const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'trade-history.json'));
+// Legacy folder name from earlier AO Liana builds, kept for backward compatibility with existing user data.
+const LEGACY_DATA_DIR='AvalonAtlas';
+const legacyDataPath=(...parts)=>path.join(localDataDir, LEGACY_DATA_DIR, ...parts);
+const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-names.json'));
+const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('trade-history.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
 const capture=createCaptureService({rootDir:projectRoot,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
 const npcapInstaller=createNpcapInstaller({
-  dataDir: process.env.AO_LIANA_NPCAP_DIR || path.join(localDataDir, 'AvalonAtlas'),
+  dataDir: process.env.AO_LIANA_NPCAP_DIR || legacyDataPath(),
   scriptPath: path.join(root, 'npcap-install.ps1'),
   checkInstalled: async () => {
     try { return (await capture.adapters()).ok === true; } catch { return false; }
@@ -39,13 +42,13 @@ function canInstallNpcap() {
   try { return existsSync(capture.helperPath); } catch { return false; }
 }
 const overlay=createOverlayService({
-  configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'overlay.json')),
+  configPath: process.env.AO_LIANA_OVERLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('overlay.json')),
   onSignal: line => console.log('AO-OVERLAY:' + line)
 });
 const savedOverlay=overlay.get();
 if(savedOverlay.enabled || savedOverlay.loot.enabled) overlay.update({ enabled: false, loot: { enabled: false } });
 const desktop=createDesktopSettings({
-  configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : path.join(localDataDir, 'AvalonAtlas', 'desktop.json')),
+  configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('desktop.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
 });
 const updates=createUpdateService({

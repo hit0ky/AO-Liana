@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 export const UPDATE_REPOSITORY = 'hit0ky/AO-Liana';
 export const DEFAULT_FEED_URL = 'https://api.github.com/repos/hit0ky/AO-Liana/releases/latest';
+// Legacy folder name from earlier AO Liana builds; updates stay there so existing installs keep working.
+export const LEGACY_DATA_DIR = 'AvalonAtlas';
 export const UPDATE_CACHE_MS = 10 * 60 * 1000;
 export const MAX_UPDATE_BYTES = 300 * 1024 * 1024;
 export const WINDOWS_ASSET_PATTERN = /^AO-Liana-.+-Windows-x64\.zip$/i;
@@ -262,7 +264,7 @@ export function createUpdateService(options = {}) {
   const appDir = options.appDir || moduleDir;
   const installRoot = options.installRoot || path.dirname(appDir);
   const localDataDir = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || moduleDir, 'AppData', 'Local');
-  const updatesDir = options.updatesDir || path.join(localDataDir, 'AvalonAtlas', 'updates');
+  const updatesDir = options.updatesDir || path.join(localDataDir, LEGACY_DATA_DIR, 'updates');
   const desktopMode = options.desktopMode === true;
   const onSignal = typeof options.onSignal === 'function' ? options.onSignal : () => {};
   const feedUrl = options.feedUrl || DEFAULT_FEED_URL;

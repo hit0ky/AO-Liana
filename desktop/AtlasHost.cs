@@ -797,6 +797,22 @@ internal sealed class ZoneMatcher
     }
 }
 
+internal static class LegacyDataPaths
+{
+    // Legacy "AvalonAtlas" folder from earlier builds; kept so settings and history survive updates.
+    public const string FolderName = "AvalonAtlas";
+
+    public static string Root
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FolderName); }
+    }
+
+    public static string Combine(string child)
+    {
+        return Path.Combine(Root, child);
+    }
+}
+
 internal sealed class DesktopConfig
 {
     public bool Autostart;
@@ -807,7 +823,7 @@ internal sealed class DesktopConfig
     {
         get
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "desktop.json");
+            return LegacyDataPaths.Combine("desktop.json");
         }
     }
 
@@ -1496,7 +1512,7 @@ internal sealed class AtlasWindow : Form
         {
             await StartServerAsync();
             if (closing) return;
-            string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "WebView2");
+            string profile = LegacyDataPaths.Combine("WebView2");
             Directory.CreateDirectory(profile);
             CoreWebView2Environment created = await CoreWebView2Environment.CreateAsync(null, profile);
             environment = created;
@@ -1572,7 +1588,7 @@ internal sealed class AtlasWindow : Form
                 return;
             }
             string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string dataPath = Path.Combine(localData, "AvalonAtlas");
+            string dataPath = LegacyDataPaths.Root;
             string legacyDataPath = Path.Combine(localData, ".avalon-atlas");
             string uninstallDir = Path.Combine(Path.GetTempPath(), "ao-liana-uninstall-" + Process.GetCurrentProcess().Id);
             Directory.CreateDirectory(uninstallDir);
@@ -1625,7 +1641,7 @@ internal sealed class AtlasWindow : Form
         {
             string staging = Encoding.UTF8.GetString(Convert.FromBase64String(signal.Substring(prefix.Length).Trim()));
             string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string updatesDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvalonAtlas", "updates");
+            string updatesDir = LegacyDataPaths.Combine("updates");
             string fullStaging = Path.GetFullPath(staging);
             string fullUpdates = Path.GetFullPath(updatesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if (!fullStaging.StartsWith(fullUpdates + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;

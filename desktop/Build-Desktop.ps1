@@ -1,7 +1,9 @@
-﻿param([switch]$CreateShortcut)
+﻿param([switch]$CreateShortcut, [string]$Version = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$output = Join-Path $root 'dist/AO Liana 2.5.5'
+if (-not $Version) { $Version = (Get-Content -Raw -LiteralPath (Join-Path $root 'package.json') | ConvertFrom-Json).version }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Некорректная версия: $Version" }
+$output = Join-Path $root "dist/AO Liana $Version"
 $app = Join-Path $output 'app'
 $runtime = Join-Path $output 'runtime'
 $vendor = Join-Path $PSScriptRoot 'vendor'
@@ -24,16 +26,26 @@ Copy-Item -LiteralPath (Join-Path $vendor 'LICENSE.txt') -Destination (Join-Path
 Copy-Item -LiteralPath (Join-Path $vendor 'NOTICE.txt') -Destination (Join-Path $output 'licenses/WEBVIEW2-NOTICE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $vendor 'NODE-LICENSE.txt') -Destination (Join-Path $output 'licenses') -Force
 Copy-Item -LiteralPath (Join-Path $root 'MAP-DATA-LICENSE.txt') -Destination (Join-Path $output 'licenses') -Force
+Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $output 'licenses/AO-LIANA-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $root 'SECURITY.md') -Destination $output -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.txt') -Destination $output -Force
+$manifestSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'AtlasHost.manifest')
+$manifestPath = Join-Path ([IO.Path]::GetTempPath()) ("ao-liana-manifest-" + [guid]::NewGuid().ToString('N') + ".manifest")
+$manifestText = [regex]::Replace($manifestSource, '(<assemblyIdentity\s+version=")[^"]+(")', ('${1}' + $Version + '.0${2}'))
+[IO.File]::WriteAllText($manifestPath, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
 $exe = Join-Path $output 'AO Liana.exe'
 $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',("/out:" + $exe),
-    ("/win32manifest:" + (Join-Path $PSScriptRoot 'AtlasHost.manifest')),
+    ("/win32manifest:" + $manifestPath),
     ("/win32icon:" + (Join-Path $PSScriptRoot 'atlas.ico')),
     '/reference:System.dll','/reference:System.Core.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
     ("/reference:" + (Join-Path $vendor 'Microsoft.Web.WebView2.Core.dll')),
     ("/reference:" + (Join-Path $vendor 'Microsoft.Web.WebView2.WinForms.dll')), (Join-Path $PSScriptRoot 'AtlasHost.cs'))
-& $csc @compilerArgs
-if ($LASTEXITCODE -ne 0) { throw 'Ошибка компиляции Windows-приложения.' }
+try {
+    & $csc @compilerArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Ошибка компиляции Windows-приложения.' }
+} finally {
+    Remove-Item -LiteralPath $manifestPath -Force -ErrorAction SilentlyContinue
+}
 $captureExe = Join-Path $app 'capture-host.exe'
 $captureArgs = @('/nologo','/target:exe','/platform:x64','/optimize+',("/out:" + $captureExe), (Join-Path $PSScriptRoot 'CaptureHost.cs'))
 & $csc @captureArgs

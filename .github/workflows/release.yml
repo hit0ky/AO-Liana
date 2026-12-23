@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json
+          $version = [string]$pkg.version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid package.json version: $version" }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $expected = "v$version"
+            if ($env:GITHUB_REF_NAME -ne $expected) {
+              throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version (expected $expected)"
+            }
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building AO Liana $version"
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          node --test
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+
+      - name: Build Windows x64 application
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          & .\desktop\Build-Desktop.ps1 -Version $version
+          if ($LASTEXITCODE -ne 0) { throw "Build failed for $version" }
+
+      - name: Package archives and checksums
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $dist = "dist/AO Liana $version"
+          if (-not (Test-Path -LiteralPath $dist)) { throw "Missing build output: $dist" }
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $windowsZip = "AO-Liana-$version-Windows-x64.zip"
+          $sourceZip = "AO-Liana-$version-Source.zip"
+          Compress-Archive -Path $dist -DestinationPath "release-assets/$windowsZip" -CompressionLevel Optimal
+          git archive --format=zip --prefix="AO-Liana-$version-Source/" -o "release-assets/$sourceZip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
+          $lines = foreach ($name in @($windowsZip, $sourceZip)) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$name").Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          $sums = ($lines -join "`n") + "`n"
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'release-assets/SHA256SUMS.txt'), $sums, (New-Object System.Text.UTF8Encoding($false)))
+          $lines | ForEach-Object { Write-Host $_ }
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AO-Liana-${{ steps.version.outputs.version }}
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "v$version"
+          $windowsZip = "AO-Liana-$version-Windows-x64.zip"
+          $sourceZip = "AO-Liana-$version-Source.zip"
+          $windowsHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$windowsZip").Hash.ToLowerInvariant()
+          $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$sourceZip").Hash.ToLowerInvariant()
+          $changes = @()
+          $prev = git describe --tags --abbrev=0 "$tag^" 2>$null
+          if ($LASTEXITCODE -eq 0 -and $prev) {
+            $changes = @(git log --no-merges --pretty=format:"- %s" "$prev..$tag")
+          } else {
+            $changes = @(git log --no-merges -n 10 --pretty=format:"- %s" $tag)
+          }
+          if (-not $changes -or $changes.Count -eq 0) { $changes = @("- Automated build from tag $tag.") }
+          $notes = @(
+            "### What's new",
+            ($changes -join "`n"),
+            "",
+            "### Checksums (SHA-256)",
+            "- ``$windowsZip``: ``$windowsHash``",
+            "- ``$sourceZip``: ``$sourceHash``",
+            "",
+            "Verify downloads with ``SHA256SUMS.txt`` attached to this release. The Windows build is unsigned; see SECURITY.md and README.md."
+          ) -join "`n"
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes-$version.md"
+          [IO.File]::WriteAllText($notesPath, $notes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          gh release create $tag "release-assets/$windowsZip" "release-assets/$sourceZip" "release-assets/SHA256SUMS.txt" --title "AO Liana $version" --notes-file $notesPath --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

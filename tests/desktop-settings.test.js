@@ -39,7 +39,7 @@ test('desktop settings persist, sanitize and emit signals', () => {
     assert.equal(enabled.height, 0);
     assert.deepEqual(signals, ['autostart=1;width=0;height=0']);
     assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), {
-      version: DESKTOP_VERSION, autostart: true, width: 0, height: 0
+      version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true
     });
 
     const preset = service.update({ resolution: '1920x1080' });
@@ -55,17 +55,23 @@ test('desktop settings persist, sanitize and emit signals', () => {
     assert.equal(service.update({ width: 1000 }).width, 3840);
 
     const auto = service.update({ resolution: 'auto' });
-    assert.deepEqual(auto, { version: DESKTOP_VERSION, autostart: true, width: 0, height: 0 });
+    assert.deepEqual(auto, { version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true });
 
     const off = service.update({ autostart: false, width: 1280, height: 720 });
-    assert.deepEqual(off, { version: DESKTOP_VERSION, autostart: false, width: 1280, height: 720 });
+    assert.deepEqual(off, { version: DESKTOP_VERSION, autostart: false, width: 1280, height: 720, autoCheckUpdates: true });
     assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720');
+
+    const noAutoCheck = service.update({ autoCheckUpdates: false });
+    assert.equal(noAutoCheck.autoCheckUpdates, false);
+    assert.equal(noAutoCheck.autostart, false);
+    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720');
+    assert.equal(service.update({ autoCheckUpdates: 'yes' }).autoCheckUpdates, false);
 
     service.uninstall();
     assert.equal(signals[signals.length - 1], 'uninstall');
 
     const reloaded = createDesktopSettings({ configPath });
-    assert.deepEqual(reloaded.get(), off);
+    assert.deepEqual(reloaded.get(), noAutoCheck);
     reloaded.signal();
   } finally {
     rmSync(dir, { recursive: true, force: true });

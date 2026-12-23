@@ -10,14 +10,16 @@ using System.Threading;
 // Modes:
 //   CaptureHost.exe --list
 //     stdout: {"ok":true,"adapters":[{index,name,description,flags,ipv4[],up,running,wireless}],"error":"","backend":"npcap"}
-//   CaptureHost.exe --capture <adapter name or index> [--filter "<bpf>"]
+//   CaptureHost.exe --capture <adapter name or index>
 //     stderr: JSON status lines {"event":"ready",...,"backend":"npcap"} / {"event":"error","code":"...","message":"..."}
 //     stdout: binary records per UDP datagram:
 //       [uint32 BE recordLength][int64 BE timestampMs UTC][uint16 BE srcPort][uint16 BE dstPort][udp payload]
 //       where recordLength = 12 + payload length.
+// Capture is read-only and local: only Albion Online UDP ports are captured and no data is sent anywhere.
 // The process exits when stdin closes or receives "stop" on stdin.
 class CaptureHost
 {
+    const string AlbionUdpFilter = "udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)";
     [StructLayout(LayoutKind.Sequential)]
     struct timeval { public int tv_sec; public int tv_usec; }
 
@@ -467,11 +469,6 @@ class CaptureHost
             if (args.Length >= 2 && args[0] == "--capture")
             {
                 string target = args[1];
-                string filter = "udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)";
-                for (int i = 2; i + 1 < args.Length; i++)
-                {
-                    if (args[i] == "--filter") filter = args[i + 1];
-                }
                 string message;
                 string code = NpcapStatus(out message);
                 if (code.Length > 0)
@@ -479,9 +476,9 @@ class CaptureHost
                     ErrorLine(code, message);
                     return 2;
                 }
-                return RunNpcapCapture(target, filter);
+                return RunNpcapCapture(target, AlbionUdpFilter);
             }
-            Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Usage: CaptureHost --list | --capture <adapter> [--filter <expr>]\"}");
+            Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Usage: CaptureHost --list | --capture <adapter>\"}");
             return 1;
         }
         catch (DllNotFoundException)

@@ -63,6 +63,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   const desktop = update?.desktop === true;
   const busy = ['checking', 'downloading', 'verifying', 'extracting', 'installing'].includes(status);
   const releaseUrl = safeHref(update?.releaseUrl);
+  const autoCheck = prefs.autoCheckUpdates !== false;
   const hasAsset = Boolean(update?.assetName);
   const notes = Array.isArray(update?.releaseNotes)
     ? update.releaseNotes.map(note => String(note ?? '').trim()).filter(Boolean).slice(0, 6)
@@ -76,6 +77,10 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
       I('refresh') + '<span>' + esc(t('Проверить обновления')) + '</span></button></div></div>';
 
   const currentRow = '<div class="update-current"><span>' + esc(t('Текущая версия')) + '</span><b>v' + esc(currentVersion) + '</b></div>';
+  const autoCheckRow = '<label class="settings-toggle update-auto-check">' +
+    '<input type="checkbox" data-setting-auto-update-check' + (autoCheck ? ' checked' : '') + '>' +
+    '<span><b>' + esc(t('Проверять обновления автоматически')) + '</b>' +
+    '<small>' + esc(t('При запуске и раз в 30 минут. Ручная проверка по кнопке всегда доступна.')) + '</small></span></label>';
   const releaseLink = releaseUrl && latestVersion
     ? '<a class="update-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('Открыть релиз на GitHub')) + '</a>'
     : '';
@@ -92,7 +97,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
     body = '<div class="update-status"><span class="update-spinner" aria-hidden="true"></span><b>' + esc(t('Проверяем обновления…')) + '</b></div>';
   } else if (status === 'up-to-date') {
     body = '<div class="update-status update-ok">' + I('check') + '<b>' + esc(t('Установлена последняя версия.')) + '</b></div>' +
-      '<p class="muted settings-hint">' + esc(t('Обновления проверяются автоматически при запуске.')) + '</p>';
+      '<p class="muted settings-hint">' + esc(t(autoCheck ? 'Обновления проверяются автоматически при запуске.' : 'Автопроверка обновлений выключена. Ручная проверка доступна по кнопке.')) + '</p>';
   } else if (status === 'available') {
     body = '<div class="update-status"><div><b>' + esc(t('Доступно обновление')) + ' v' + esc(latestVersion) + '</b>' +
       (publishedLabel(update?.publishedAt, language) ? '<small>' + esc(t('Опубликовано')) + ': ' + esc(publishedLabel(update.publishedAt, language)) + '</small>' : '') +
@@ -125,14 +130,14 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
     body = '<div class="notice settings-error update-error"><b>' + esc(t(key)) + '</b>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>' +
       '<div class="update-actions">' + (canRetry ? retryButton : '') + (releaseUrl && latestVersion ? releaseLink : '') + '</div>';
   } else {
-    body = '<div class="update-status"><b>' + esc(t('Обновления проверяются автоматически при запуске.')) + '</b></div>';
+    body = '<div class="update-status"><b>' + esc(t(autoCheck ? 'Обновления проверяются автоматически при запуске.' : 'Автопроверка обновлений выключена. Ручная проверка доступна по кнопке.')) + '</b></div>';
   }
 
   const installError = status !== 'error' && update?.installError
     ? '<div class="notice settings-error update-error"><b>' + esc(t('Не удалось установить обновление')) + '</b><small>' + esc(String(update.installError)) + '</small></div>'
     : '';
 
-  return head + '<div class="pad stack">' + currentRow + installError + body + '</div>';
+  return head + '<div class="pad stack">' + currentRow + autoCheckRow + installError + body + '</div>';
 }
 
 function publishedLabel(value, language) {

@@ -103,6 +103,8 @@ test('update panel renders availability, progress and ready states in all langua
   assert.match(ruAvailable, /Доступно обновление/);
   assert.match(ruAvailable, /v2\.5\.0/);
   assert.match(ruAvailable, /data-action="update-check"/);
+  assert.match(ruAvailable, /data-setting-auto-update-check checked/);
+  assert.match(ruAvailable, /Проверять обновления автоматически/);
   assert.match(ruAvailable, /data-action="update-install"/);
   assert.match(ruAvailable, /Установить обновление/);
   assert.match(ruAvailable, /href="https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/tag\/v2\.5\.0"/);
@@ -171,6 +173,12 @@ test('update panel renders availability, progress and ready states in all langua
 
   const idle = updatePanelBody(null, { language: 'ru' });
   assert.match(idle, /Обновления проверяются автоматически при запуске\./);
+
+  const disabledAuto = updatePanelBody(null, { language: 'ru', autoCheckUpdates: false });
+  assert.match(disabledAuto, /data-setting-auto-update-check>/);
+  assert.match(disabledAuto, /Автопроверка обновлений выключена\. Ручная проверка доступна по кнопке\./);
+  const disabledAutoEn = updatePanelBody({ ...base, status: 'up-to-date', updateAvailable: false }, { language: 'en', autoCheckUpdates: false });
+  assert.match(disabledAutoEn, /Automatic update checks are disabled\. Use the button to check manually\./);
 });
 
 test('update panel handles desktop-only, missing asset, errors and escaping', () => {

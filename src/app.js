@@ -1402,7 +1402,7 @@ async function toggleTradeFavorite(id,favorite){
   finally{tradesState.busy=false;}
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState()},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false},{heading,button,esc,I}));
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -1427,7 +1427,7 @@ function updateUpdateIndicator(){
 }
 function renderUpdatePanel(){
   const panel=$('#update-panel');if(!panel)return;
-  panel.innerHTML=updatePanelBody(updateState.data,{language,region,theme,update:updateState.data},{heading,button,esc,I});
+  panel.innerHTML=updatePanelBody(updateState.data,{language,region,theme,update:updateState.data,autoCheckUpdates:autoUpdateCheckEnabled()},{heading,button,esc,I});
   localize(panel,language);
   updateUpdateIndicator();
 }
@@ -1454,9 +1454,12 @@ async function pollUpdate(){
   if(data?.status==='ready'&&updateState.autoApply){updateState.autoApply=false;void applyUpdate();}
   else if(['error','available','up-to-date'].includes(data?.status))updateState.autoApply=false;
 }
+function autoUpdateCheckEnabled(){return desktopSettings.data?.autoCheckUpdates!==false;}
 async function checkUpdatesOnLaunch(){
   if(updateLaunchChecked)return;
   updateLaunchChecked=true;
+  await refreshDesktopSettings();
+  if(!autoUpdateCheckEnabled())return;
   await refreshUpdateState();
   await checkUpdates(true);
   const data=updateState.data;
@@ -1586,6 +1589,13 @@ async function changeWindowResolution(id){
 async function changeAutostart(enabled){
   const next=enabled===true;
   if(await saveDesktopSettings({autostart:next}))toast(next?'Автозапуск с Albion включён':'Автозапуск с Albion выключен');
+}
+async function changeAutoUpdateCheck(enabled){
+  const next=enabled===true;
+  if(await saveDesktopSettings({autoCheckUpdates:next})){
+    if(!next)updateReminderPending=false;
+    toast(next?'Автопроверка обновлений включена':'Автопроверка обновлений выключена');
+  }
 }
 function updateSplit(){const el=$('#split-result');if(el){el.innerHTML=splitResult(splitState,language,splitLimit);localize(el,language);}}
 function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
@@ -1821,6 +1831,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
   if(t.dataset.settingResolution!==undefined){void changeWindowResolution(t.value);return;}
   if(t.dataset.settingAutostart!==undefined){void changeAutostart(t.checked);return;}
+  if(t.dataset.settingAutoUpdateCheck!==undefined){void changeAutoUpdateCheck(t.checked);return;}
   if(t.dataset.split==='total'){
     const r=calculateSplit(splitState);
     if(r){splitState.total=r.total.toLocaleString(localeOf(language));t.value=splitState.total;persistSplit();}return;
@@ -2006,7 +2017,7 @@ window.addEventListener('pageshow',()=>resumeLivePolling());
 document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
 setInterval(()=>{if(!document.hidden)void pollSync();},30000);
-setInterval(()=>{if(!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
+setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
   Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{

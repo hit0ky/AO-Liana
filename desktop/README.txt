@@ -19,7 +19,9 @@ Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
 https://developer.microsoft.com/microsoft-edge/webview2/
 
 The app profile is stored in %LOCALAPPDATA%\AvalonAtlas\WebView2.
-Data and language are stored separately from your regular browser.
+AvalonAtlas is a legacy folder name from earlier builds (previously Avalon
+Atlas), kept so settings and history survive updates. Local data never leaves
+your PC. Data and language are stored separately from your regular browser.
 Interface languages: Русский, English, Deutsch, Español.
 In Settings you can choose language, server region, window theme (dark/light),
 window resolution and autostart with Albion Online (tray icon).
@@ -27,10 +29,17 @@ Settings also checks GitHub Releases for updates: a new version can be
 downloaded and installed right from the app, after which AO Liana restarts.
 If an update is available on launch or in Settings, you can read a short list
 of changes in the update window and Liana's reminder before downloading it.
+Automatic update checks at startup and every 30 minutes can be turned off in
+Settings -> Updates; manual checks stay available. Updates require SHA-256
+and are verified before extraction and installation.
+Release archives are built by GitHub Actions from a v* tag, with SHA256SUMS.txt
+attached to workflow-built releases. Verify downloads with
+Get-FileHash -Algorithm SHA256; the build is unsigned, see SECURITY.md.
 The Settings Npcap section shows whether Npcap is working, lists the features
 that are unavailable when Npcap is not working, and can install it
-automatically; if Npcap is missing on launch, Liana reminds you about
-installing it.
+automatically; installation is optional and can also be done manually from
+the official npcap.com website. Auto-install starts only after your action.
+If Npcap is missing on launch, Liana reminds you about installing it.
 Liana, the purple rabbit mascot, greets you on launch and reacts to kills,
 deaths, battle balance and crafting: she rejoices over good results and gets
 angry about bad ones. In desktop Settings you can uninstall AO Liana: program
@@ -153,7 +162,9 @@ Node.js уже входит в комплект.
 https://developer.microsoft.com/microsoft-edge/webview2/
 
 Профиль приложения хранится в %LOCALAPPDATA%\AvalonAtlas\WebView2.
-Данные и язык хранятся отдельно от обычного браузера.
+AvalonAtlas — legacy-название папки от ранних версий (раньше приложение
+называлось Avalon Atlas), сохранённое для обратной совместимости. Локальные
+данные никуда не отправляются. Данные и язык хранятся отдельно от обычного браузера.
 Языки интерфейса: Русский, English, Deutsch, Español.
 В настройках можно выбрать язык, регион сервера, тему окна (тёмная/светлая),
 разрешение окна и автозапуск с Albion Online (значок в трее).
@@ -161,9 +172,17 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 устанавливается прямо в программе, после чего AO Liana перезапускается.
 Если обновление доступно при запуске или в настройках, в окне обновления и
 в напоминании Лианы можно прочитать короткий список изменений до загрузки.
+Автопроверку обновлений при запуске и раз в 30 минут можно отключить в
+разделе «Настройки → Обновления»; ручная проверка остаётся доступной.
+Обновления требуют SHA-256 и проверяются до распаковки и установки.
+Релизные архивы собираются через GitHub Actions из тега v*; к сборкам
+прикрепляется SHA256SUMS.txt. Проверяйте скачанное через
+Get-FileHash -Algorithm SHA256; сборка не подписана, см. SECURITY.md.
 В разделе «Настройки» есть проверка Npcap: она показывает, работает ли Npcap,
 перечисляет функции, недоступные без него, и помогает установить Npcap
-автоматически; если Npcap не установлен, Лиана напоминает об установке при
+автоматически; установка опциональна, её можно выполнить вручную с
+официального сайта npcap.com. Автоустановка запускается только после вашего
+действия; если Npcap не установлен, Лиана напоминает об установке при
 запуске.
 Фиолетовая Лиана — маскот программы: она встречает при запуске и реагирует
 на убийства, смерти, баланс боёв и расчёт крафта: радуется хорошим результатам
