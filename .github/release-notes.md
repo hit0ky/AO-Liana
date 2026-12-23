@@ -1,4 +1,4 @@
-- Проверка обновлений теперь переключается на резервный Atom-фид релизов GitHub и прямые ссылки на скачивание, если API GitHub ограничил запросы.
-- В окне ошибки проверки обновлений появилась кнопка «Скачать вручную».
-- Update checks now fall back to GitHub's release Atom feed and direct download links when the GitHub API is rate-limited.
-- The update error panel now offers a manual download button.
+- В DPS-метре появилась кнопка «Скопировать для чата»: она копирует сводку боя по вам и группе с уроном, DPS, долей, исцелением и оружием.
+- Сводка готова для вставки в игровой чат или Discord.
+- Added a "Copy for chat" button to the DPS meter: it copies a fight summary for you and your party with damage, DPS, share, healing and weapons.
+- The summary is ready to paste into game chat or Discord.

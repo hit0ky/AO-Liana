@@ -374,7 +374,8 @@ function dpsTabs(active, h) {
   const tabs = [['meter', 'swords', 'Метр'], ['top', 'star', 'Топ'], ['self', 'user', 'Мои статы']];
   return '<div class="dps-tabs" role="tablist">' + tabs.map(([id, icon, label]) =>
     '<button type="button" role="tab" class="dps-tab' + (active === id ? ' active' : '') + '" data-action="capture-dps-tab-' + id +
-    '" aria-selected="' + (active === id ? 'true' : 'false') + '">' + h.I(icon) + '<span>' + label + '</span></button>').join('') + '</div>';
+    '" aria-selected="' + (active === id ? 'true' : 'false') + '">' + h.I(icon) + '<span>' + label + '</span></button>').join('') +
+    h.button('Скопировать для чата', 'copy', 'capture-copy-dps', 'small dps-copy') + '</div>';
 }
 
 function dpsSelect(attr, label, options, current) {
@@ -531,6 +532,35 @@ function dpsLive(data, lang, h, ui = {}) {
   }
   html += '</section>';
   return html;
+}
+
+export function dpsChatText(data, lang, h) {
+  const enc = data?.dps?.encounter;
+  const rows = (enc?.rows || []).filter(row => row.isLocal || row.isParty);
+  if (!rows.length) return '';
+  const sorted = rows.slice().sort((a, b) => (b.damage || 0) - (a.damage || 0) || (b.dps || 0) - (a.dps || 0));
+  const seconds = Math.max(1, (enc.elapsedMs || 0) / 1000);
+  const totalDps = (enc.totalDamage || 0) / seconds;
+  const shareOf = dpsShares(sorted, enc, 'damage');
+  const t = value => translate(value, lang);
+  const header = [
+    t('Длительность боя') + ': ' + duration(enc.elapsedMs),
+    t('Всего урона') + ': ' + numFmt(enc.totalDamage || 0, lang),
+    t('Общий DPS') + ': ' + numFmt(totalDps, lang, 1)
+  ];
+  if ((enc.totalHealing || 0) > 0) header.push(t('Исцеление') + ': ' + numFmt(enc.totalHealing, lang));
+  header.push(t('Игроков в бою:') + ' ' + sorted.length);
+  const lines = sorted.map((row, index) => {
+    const name = isUnknownName(row.name) ? '#' + (row.id ?? '') : String(row.name);
+    const stats = numFmt(row.damage || 0, lang) + ' (' + (shareOf(row) * 100).toFixed(1) + '%, DPS ' + numFmt(row.dps || 0, lang, 1) + ')';
+    const extra = [];
+    if ((row.healing || 0) > 0) {
+      extra.push(t('Исцеление') + ': ' + numFmt(row.healing, lang) + ' (HPS ' + numFmt(row.hps || 0, lang, 1) + ')');
+    }
+    if (row.weaponId) extra.push(itemName(row.weaponId, h));
+    return (index + 1) + '. ' + name + ' — ' + stats + (extra.length ? ' · ' + extra.join(' · ') : '');
+  });
+  return [header.join(' · '), ...lines].join('\n');
 }
 
 export function lootCsv(data, lang, h) {

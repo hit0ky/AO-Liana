@@ -1,4 +1,4 @@
-AO Liana 2.5.12 for Windows x64
+AO Liana 2.5.13 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.12:
-- Update checks now fall back to GitHub's release feed and direct
-  download links when the GitHub API is rate-limited.
-- The update error panel now offers a "Download manually" button.
+What's new in 2.5.13:
+- The DPS meter now has a "Copy for chat" button that copies a fight
+  summary for you and your party with damage, DPS, share, healing and
+  weapons, ready to paste into game chat or Discord.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -156,7 +156,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.12 для Windows x64
+AO Liana 2.5.13 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -165,10 +165,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.12:
-- Проверка обновлений теперь переключается на Atom-фид релизов
-  GitHub и прямые ссылки, если API GitHub ограничил запросы.
-- В окне ошибки обновления появилась кнопка «Скачать вручную».
+Что нового в 2.5.13:
+- В DPS-метре появилась кнопка «Скопировать для чата»: она копирует
+  сводку боя по вам и группе с уроном, DPS, долей, исцелением и оружием.
+- Сводку можно сразу вставить в игровой чат или Discord.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

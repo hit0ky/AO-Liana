@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.5.12 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.12/AO-Liana-2.5.12-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.5.13 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.13/AO-Liana-2.5.13-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.12:** update checks now automatically fall back to GitHub's release feed and direct download links when the GitHub API is rate-limited, and the error panel offers a manual download button.
+**What's new in 2.5.13:** the DPS meter now has a "Copy for chat" button that copies a fight summary for you and your party with damage, DPS, share, healing and weapons, ready to paste into game chat or Discord.
 
 ## Features
 
@@ -18,7 +18,7 @@ A Windows desktop companion for **Albion Online**.
 - **Player Statistics** — fame, kills and deaths, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return, focus accounting, profitable locations, best parameters, Black Market prices and saved crafts.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
-- **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs; the fight persists until manual reset (Npcap only; installing Npcap is optional and the app can download and launch the official installer with UAC).
+- **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset (Npcap only; installing Npcap is optional and the app can download and launch the official installer with UAC).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
 - **Overlay** — always-on-top portal and stat card with OCR zone detection, temporary buff and debuff timers that keep their end time across location changes, plus a separate picked-up items overlay; disabled on every launch, settings are kept.
 - **Settings** — available from the top bar in every section; interface language (Русский, English, Deutsch, Español), server region, dark or light theme, window resolution, autostart with Albion Online and tray; the Npcap panel checks capture support, shows which features are unavailable when Npcap is not working, and can optionally install Npcap automatically (manual installation from npcap.com also works).
@@ -33,7 +33,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.5.12-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.12/AO-Liana-2.5.12-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.5.13-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.13/AO-Liana-2.5.13-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**, and installing it is optional. You can install it manually from the official [npcap.com](https://npcap.com/) website ("Install Npcap in WinPcap API-compatible Mode"), or click the install button in **Settings → Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies its Authenticode signature from Nmap Software LLC and launches it with UAC (WinPcap API-compatible mode is selected automatically). Auto-install runs only after your action; without Npcap the rest of the app still works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -68,15 +68,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.12** release archives:
+For the **v2.5.13** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.12-Windows-x64.zip` | 39,233,662 bytes | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
-| `AO-Liana-2.5.12-Source.zip` | 3,093,673 bytes | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
+| `AO-Liana-2.5.13-Windows-x64.zip` | 39,233,662 bytes | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
+| `AO-Liana-2.5.13-Source.zip` | 3,093,673 bytes | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.12-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.13-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -97,9 +97,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.5.12 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.12/AO-Liana-2.5.12-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.5.13 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.13/AO-Liana-2.5.13-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.12:** проверка обновлений теперь автоматически переключается на Atom-фид релизов GitHub и прямые ссылки на скачивание, если API GitHub ограничил запросы, а в окне ошибки появилась кнопка «Скачать вручную».
+**Что нового в 2.5.13:** в DPS-метре появилась кнопка «Скопировать для чата» — она копирует сводку боя по вам и группе с уроном, DPS, долей, исцелением и оружием, готовую для вставки в игровой чат или Discord.
 
 ## Возможности
 
@@ -109,7 +109,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Статистика игроков** — слава, убийства и смерти, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов, учёт фокуса, выгодные места, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
-- **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики; бой сохраняется до ручного сброса (только Npcap; установка Npcap опциональна, приложение может само скачать и запустить официальный установщик с запросом UAC).
+- **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса (только Npcap; установка Npcap опциональна, приложение может само скачать и запустить официальный установщик с запросом UAC).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
 - **Оверлей** — карточка портала и статистики поверх окон с OCR-распознаванием зоны, таймеры временных баффов и дебаффов, сохраняющие время окончания при смене локации, и отдельный оверлей подбираемых предметов; при каждом запуске выключен, настройки сохраняются.
 - **Настройки** — доступны в верхней панели из любого раздела; язык интерфейса (Русский, English, Deutsch, Español), регион сервера, тёмная или светлая тема, разрешение окна, автозапуск с Albion Online и трей; раздел Npcap проверяет поддержку захвата, показывает, какие функции недоступны без Npcap, и при желании устанавливает Npcap автоматически (можно установить вручную с npcap.com).
@@ -124,7 +124,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.5.12-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.12/AO-Liana-2.5.12-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.5.13-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.13/AO-Liana-2.5.13-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**, и его установка опциональна. Установите его вручную с официального сайта [npcap.com](https://npcap.com/) («Install Npcap in WinPcap API-compatible Mode») или нажмите кнопку установки в разделе **Настройки → Npcap**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит его подпись Authenticode от Nmap Software LLC и запустит с запросом UAC (режим WinPcap API-compatible включается автоматически). Автоустановка запускается только после вашего действия; без Npcap остальные функции приложения работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -159,15 +159,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.12**:
+Для архивов релиза **v2.5.13**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.12-Windows-x64.zip` | 39 233 662 байт | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
-| `AO-Liana-2.5.12-Source.zip` | 3 093 673 байт | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
+| `AO-Liana-2.5.13-Windows-x64.zip` | 39 233 662 байт | `4c5fe38b9beca946b59b7917a1e2356ff09fbd796a9c66fdad5ac8348a1ef78e` |
+| `AO-Liana-2.5.13-Source.zip` | 3 093 673 байт | `1aebbc5675922a52afc8adb1a276634fd06d6b88095dce965e9445d9fa5fef11` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.12-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.13-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

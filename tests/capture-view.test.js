@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
+import { captureShell, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -216,6 +216,8 @@ test('captureLive renders one continuous party-only meter without bind buttons',
   assert.match(html, /data-action="capture-dps-tab-meter"/);
   assert.match(html, /data-action="capture-dps-tab-top"/);
   assert.match(html, /data-action="capture-dps-tab-self"/);
+  assert.match(html, /data-action="capture-copy-dps"/);
+  assert.match(html, /Скопировать для чата/);
   assert.match(html, /dps-toolbar/);
   assert.match(html, /data-capture-dps-sort/);
   assert.doesNotMatch(html, /data-capture-dps-scope/);
@@ -250,6 +252,34 @@ test('captureLive renders one continuous party-only meter without bind buttons',
   assert.match(empty, /Ожидание боя/);
   assert.match(empty, /Боевых событий пока нет/);
   assert.doesNotMatch(empty, /История боёв/);
+});
+
+test('dpsChatText builds a party-only fight summary for chats', () => {
+  const data = {
+    dps: {
+      encounter: {
+        active: false, elapsedMs: 60000, totalDamage: 330, totalHealing: 80, taken: 15,
+        rows: [
+          { id: '1', name: 'Hero', weaponId: 'T5_SWORD', damage: 250, dps: 250, healing: 80, hps: 80, isLocal: true, isParty: false },
+          { id: '2', name: 'Ally', damage: 80, dps: 80, healing: 0, hps: 0, isLocal: false, isParty: true },
+          { id: '4', name: '#4', damage: 0, dps: 0, healing: 0, hps: 0, isLocal: false, isParty: true },
+          { id: '9', name: 'Outsider', damage: 999, dps: 999, healing: 0, hps: 0, isLocal: false, isParty: false }
+        ]
+      }
+    }
+  };
+  const ru = dpsChatText(data, 'ru', h);
+  assert.equal(ru, [
+    'Длительность боя: 01:00 · Всего урона: 330 · Общий DPS: 5,5 · Исцеление: 80 · Игроков в бою: 3',
+    '1. Hero — 250 (75.8%, DPS 250) · Исцеление: 80 (HPS 80) · Sword',
+    '2. Ally — 80 (24.2%, DPS 80)',
+    '3. #4 — 0 (0.0%, DPS 0)'
+  ].join('\n'));
+  assert.doesNotMatch(ru, /Outsider/);
+  const en = dpsChatText(data, 'en', h);
+  assert.match(en, /^Fight duration: 01:00 · Total damage: 330 · Overall DPS: 5\.5 · Healing: 80 · Players in fight: 3\n/);
+  assert.match(en, /1\. Hero — 250 \(75\.8%, DPS 250\) · Healing: 80 \(HPS 80\) · Sword/);
+  assert.equal(dpsChatText({ dps: { encounter: null } }, 'ru', h), '');
 });
 
 test('weaponType maps weapon item ids to StatisticsAnalysis-style weapon colors', () => {
