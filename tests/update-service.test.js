@@ -15,6 +15,9 @@ import {
   digestFromAsset,
   digestFromReleaseBody,
   releaseNotesFromBody,
+  digestFromChecksums,
+  htmlToText,
+  parseReleaseAtom,
   readReleaseInfo,
   UpdateError
 } from '../src/update-service.js';
@@ -98,28 +101,52 @@ function sha256(buffer) {
 
 async function startMockFeed(state) {
   const requests = [];
+  const serveAsset = (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': state.asset.length });
+    if (state.delayMs > 0) {
+      let offset = 0;
+      const timer = setInterval(() => {
+        if (res.destroyed) { clearInterval(timer); return; }
+        if (offset >= state.asset.length) { clearInterval(timer); res.end(); return; }
+        const next = Math.min(state.asset.length, offset + 32768);
+        res.write(state.asset.subarray(offset, next));
+        offset = next;
+      }, state.delayMs);
+      req.on('close', () => clearInterval(timer));
+    } else {
+      res.end(state.asset);
+    }
+  };
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     if (req.url === '/feed') {
+      if (state.feedStatus) {
+        res.writeHead(state.feedStatus);
+        res.end();
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(state.release));
       return;
     }
-    if (req.url === '/asset.zip' && state.asset) {
-      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': state.asset.length });
-      if (state.delayMs > 0) {
-        let offset = 0;
-        const timer = setInterval(() => {
-          if (res.destroyed) { clearInterval(timer); return; }
-          if (offset >= state.asset.length) { clearInterval(timer); res.end(); return; }
-          const next = Math.min(state.asset.length, offset + 32768);
-          res.write(state.asset.subarray(offset, next));
-          offset = next;
-        }, state.delayMs);
-        req.on('close', () => clearInterval(timer));
-      } else {
-        res.end(state.asset);
+    if (req.url === '/releases.atom' && state.atom) {
+      res.writeHead(200, { 'Content-Type': 'application/atom+xml; charset=utf-8' });
+      res.end(state.atom);
+      return;
+    }
+    if (req.url.startsWith('/releases/download/')) {
+      if (req.url.endsWith('/SHA256SUMS.txt') && state.sums) {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end(state.sums);
+        return;
       }
+      if (state.asset && req.url.endsWith('.zip')) {
+        serveAsset(req, res);
+        return;
+      }
+    }
+    if (req.url === '/asset.zip' && state.asset) {
+      serveAsset(req, res);
       return;
     }
     res.writeHead(404);
@@ -134,6 +161,31 @@ async function startMockFeed(state) {
     requests,
     close: () => new Promise(resolve => server.close(resolve))
   };
+}
+
+function atomEntry(tag, base, bodyHtml, title = '') {
+  const version = tag.replace(/^v/i, '');
+  const escaped = String(bodyHtml)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `  <entry>
+    <id>tag:github.com,2008:Repository/1/${tag}</id>
+    <updated>2026-12-23T20:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="${base}/releases/tag/${tag}"/>
+    <title>${title || `AO Liana ${version}`}</title>
+    <content type="html">${escaped}</content>
+  </entry>`;
+}
+
+function atomFor(tag, base, bodyHtml, { title = '', extraEntries = '' } = {}) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>tag:github.com,2008:Repository/1/releases</id>
+  <title>Release notes from AO-Liana</title>
+${atomEntry(tag, base, bodyHtml, title)}
+${extraEntries}
+</feed>`;
 }
 
 function releaseFor(tag, assetUrl, { digest = '', size = 0, name = '', draft = false, prerelease = false, body = '', assets = null } = {}) {
@@ -414,6 +466,67 @@ test('update service reports validation, checksum, archive and desktop errors', 
     const failed = await offline.check({ force: true });
     assert.equal(failed.status, 'error');
     assert.equal(failed.error, 'update-check-failed');
+  } finally {
+    await feed.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release atom feed and checksum parsing', () => {
+  const hash = 'b'.repeat(64);
+  assert.equal(digestFromChecksums(`${hash}  AO-Liana-2.5.0-Windows-x64.zip\n`, 'AO-Liana-2.5.0-Windows-x64.zip'), hash);
+  assert.equal(digestFromChecksums(`${hash} *AO-Liana-2.5.0-Windows-x64.zip\r\n`, 'AO-Liana-2.5.0-Windows-x64.zip'), hash);
+  assert.equal(digestFromChecksums(`${hash}  other.zip`, 'AO-Liana-2.5.0-Windows-x64.zip'), null);
+  assert.equal(digestFromChecksums('bad', 'AO-Liana-2.5.0-Windows-x64.zip'), null);
+  assert.equal(htmlToText('<h3>What&#39;s new</h3><ul><li>One &amp; two</li></ul>'), "### What's new\n\n- One & two");
+  const atom = atomFor('v2.5.0', 'https://github.com/hit0ky/AO-Liana', "<h3>What's new</h3><ul><li>Fallback note</li></ul>");
+  const entry = parseReleaseAtom(atom);
+  assert.equal(entry.tag, 'v2.5.0');
+  assert.equal(entry.version, '2.5.0');
+  assert.equal(entry.title, 'AO Liana 2.5.0');
+  assert.match(entry.href, /releases\/tag\/v2\.5\.0$/);
+  assert.deepEqual(releaseNotesFromBody(htmlToText(entry.content)), ['Fallback note']);
+  assert.throws(() => parseReleaseAtom('<feed></feed>'), /Atom/);
+});
+
+test('update service falls back to release Atom feed when GitHub API is rate limited', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-update-fallback-'));
+  const installRoot = path.join(dir, 'install');
+  const appDir = path.join(installRoot, 'app');
+  const updatesDir = path.join(dir, 'updates');
+  mkdirSync(appDir, { recursive: true });
+  const zip = zipFor('2.5.0');
+  const hash = sha256(zip);
+  const assetName = 'AO-Liana-2.5.0-Windows-x64.zip';
+  const state = { asset: zip, release: null, feedStatus: 403 };
+  const feed = await startMockFeed(state);
+  const assetPath = `/releases/download/v2.5.0/${assetName}`;
+  state.sums = `${hash}  ${assetName}\n`;
+  state.atom = atomFor('v2.5.0', feed.base, `<h3>What's new</h3><ul><li>Fallback update source</li></ul><p>${assetName}: ${hash}</p>`, {
+    extraEntries: atomEntry('v2.5.1', feed.base, '<p>AO Liana 2.5.1</p>')
+  });
+  try {
+    const service = createUpdateService({
+      appDir, installRoot, updatesDir, desktopMode: true,
+      feedUrl: feed.feedUrl, fallbackUrl: `${feed.base}/releases.atom`, currentVersion: '2.4.2'
+    });
+    const available = await service.check({ force: true });
+    assert.equal(available.status, 'available');
+    assert.equal(available.updateAvailable, true);
+    assert.equal(available.latestVersion, '2.5.0');
+    assert.equal(available.assetName, assetName);
+    assert.equal(available.error, '');
+    assert.match(available.releaseUrl, /releases\/tag\/v2\.5\.0/);
+    assert.deepEqual(available.releaseNotes, ['Fallback update source']);
+    assert.equal(feed.requests.includes('/releases.atom'), true);
+    assert.equal(feed.requests.includes('/releases/download/v2.5.0/SHA256SUMS.txt'), true);
+    assert.equal(feed.requests.includes(assetPath), false);
+
+    service.prepare();
+    assert.ok(await waitFor(() => service.state().status === 'ready'), 'fallback download did not finish');
+    assert.equal(service.state().downloaded, zip.length);
+    assert.equal(existsSync(path.join(service.state().stagingPath, 'AO Liana.exe')), true);
+    assert.equal(feed.requests.includes(assetPath), true);
   } finally {
     await feed.close();
     rmSync(dir, { recursive: true, force: true });

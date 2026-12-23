@@ -1,4 +1,4 @@
-AO Liana 2.5.11 for Windows x64
+AO Liana 2.5.12 for Windows x64
 ================================
 
 ENGLISH
@@ -10,11 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.11:
-- Builds & Meta now shows only the top 5 builds per weapon,
-  ranked by usage and average item power.
-- Builds are counted across the full fight roster, including
-  GroupMembers, so ZvZ weapons like Bloodletter stay visible.
+What's new in 2.5.12:
+- Update checks now fall back to GitHub's release feed and direct
+  download links when the GitHub API is rate-limited.
+- The update error panel now offers a "Download manually" button.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -157,7 +156,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.11 для Windows x64
+AO Liana 2.5.12 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -166,11 +165,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.11:
-- В разделе «Билды и мета» теперь показываются только 5 лучших
-  сборок на оружие, отсортированных по использованию и среднему IP.
-- Сборки считаются по полному составу боя, включая GroupMembers,
-  поэтому ZvZ-оружия вроде Кровопускателя больше не пропадают.
+Что нового в 2.5.12:
+- Проверка обновлений теперь переключается на Atom-фид релизов
+  GitHub и прямые ссылки, если API GitHub ограничил запросы.
+- В окне ошибки обновления появилась кнопка «Скачать вручную».
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

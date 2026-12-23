@@ -132,7 +132,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
     const detail = String(update?.errorDetail || '').trim();
     const canRetry = desktop && hasAsset && update?.updateAvailable && !['update-archive-missing', 'update-no-checksum', 'update-desktop-only'].includes(update?.error);
     body = '<div class="notice settings-error update-error"><b>' + esc(t(key)) + '</b>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>' +
-      '<div class="update-actions">' + (canRetry ? retryButton : '') + (releaseUrl && latestVersion ? releaseLink : '') + '</div>';
+      '<div class="update-actions">' + (canRetry ? retryButton : '') + (releaseUrl && latestVersion ? releaseLink : manualButton) + '</div>';
   } else {
     body = '<div class="update-status"><b>' + esc(t(autoCheck ? 'Обновления проверяются автоматически при запуске.' : 'Автопроверка обновлений выключена. Ручная проверка доступна по кнопке.')) + '</b></div>';
   }

@@ -1,4 +1,4 @@
-- В разделе «Билды и мета» теперь показываются только 5 лучших сборок на каждое оружие.
-- Сборки считаются по полному составу боя, включая GroupMembers, поэтому ZvZ-оружия вроде Кровопускателя больше не пропадают из фильтра ZvZ.
-- Builds & Meta now shows only the top 5 builds per weapon.
-- Builds are counted across the full fight roster, including GroupMembers, so ZvZ weapons like Bloodletter no longer disappear from the ZvZ filter.
+- Проверка обновлений теперь переключается на резервный Atom-фид релизов GitHub и прямые ссылки на скачивание, если API GitHub ограничил запросы.
+- В окне ошибки проверки обновлений появилась кнопка «Скачать вручную».
+- Update checks now fall back to GitHub's release Atom feed and direct download links when the GitHub API is rate-limited.
+- The update error panel now offers a manual download button.

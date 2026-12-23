@@ -216,6 +216,15 @@ test('update panel handles desktop-only, missing asset, errors and escaping', ()
   assert.doesNotMatch(missing, /data-action="update-install"/);
   assert.match(missing, /Открыть релиз на GitHub/);
 
+  const checkFailed = updatePanelBody({
+    desktop: true, currentVersion: '2.5.10', status: 'error',
+    error: 'update-check-failed', errorDetail: 'GitHub API 403'
+  }, { language: 'ru' });
+  assert.match(checkFailed, /Не удалось проверить обновления/);
+  assert.match(checkFailed, /GitHub API 403/);
+  assert.match(checkFailed, /Скачать вручную/);
+  assert.match(checkFailed, /https:\/\/github\.com\/hit0ky\/AO-Liana\/releases\/latest/);
+
   const unsafe = updatePanelBody({ ...base, status: 'available', releaseUrl: 'javascript:alert(1)', latestVersion: '2.5.0<b>' }, { language: 'ru' });
   assert.doesNotMatch(unsafe, /javascript:/);
   assert.match(unsafe, /v2\.5\.0&lt;b&gt;/);

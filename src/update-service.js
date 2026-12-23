@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 export const UPDATE_REPOSITORY = 'hit0ky/AO-Liana';
 export const DEFAULT_FEED_URL = 'https://api.github.com/repos/hit0ky/AO-Liana/releases/latest';
+export const DEFAULT_FALLBACK_URL = 'https://github.com/hit0ky/AO-Liana/releases.atom';
 // Legacy folder name from earlier AO Liana builds; updates stay there so existing installs keep working.
 export const LEGACY_DATA_DIR = 'AvalonAtlas';
 export const UPDATE_CACHE_MS = 10 * 60 * 1000;
@@ -118,6 +119,93 @@ export function releaseNotesFromBody(body, limit = 6) {
     if (notes.length >= limit) break;
   }
   return notes;
+}
+
+export function digestFromChecksums(text, assetName) {
+  if (typeof text !== 'string' || !assetName) return null;
+  const target = String(assetName).trim();
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const match = raw.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+    if (!match) continue;
+    const name = match[2].trim().replace(/^\.?\//, '');
+    if (name === target || path.posix.basename(name) === target) return match[1].toLowerCase();
+  }
+  return null;
+}
+
+function decodeEntities(value) {
+  return String(value || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => codepoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => codepoint(Number(dec)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
+function codepoint(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 0x10ffff ? String.fromCodePoint(value) : '';
+}
+
+export function htmlToText(html) {
+  return decodeEntities(String(html || '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n### ')
+    .replace(/<\/h[1-6]>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|ul|ol|tr|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, ''))
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function releaseAtomEntries(xml) {
+  if (typeof xml !== 'string' || !/<feed\b/i.test(xml)) throw new UpdateError('update-check-failed', 'Некорректный Atom-фид');
+  const entries = [];
+  const entryPattern = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+  let match;
+  while ((match = entryPattern.exec(xml))) {
+    const block = match[1];
+    const link = block.match(/<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i) ||
+      block.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*rel=["']alternate["']/i) ||
+      block.match(/<link\b[^>]*href=["']([^"']+)["']/i);
+    const href = link ? decodeEntities(link[1]) : '';
+    const tagMatch = href.match(/\/releases\/tag\/([^/?#]+)/i);
+    if (!tagMatch) continue;
+    let tag;
+    try { tag = decodeURIComponent(tagMatch[1]); } catch { tag = tagMatch[1]; }
+    const version = tag.replace(/^v/i, '');
+    if (!parseVersion(version)) continue;
+    const titleMatch = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+    const contentMatch = block.match(/<content\b[^>]*>([\s\S]*?)<\/content>/i);
+    const updatedMatch = block.match(/<(?:updated|published)>([^<]+)<\/(?:updated|published)>/i);
+    entries.push({
+      tag,
+      version,
+      title: titleMatch ? decodeEntities(titleMatch[1]).replace(/\s+/g, ' ').trim() : tag,
+      href,
+      content: contentMatch ? decodeEntities(contentMatch[1]) : '',
+      updated: updatedMatch ? updatedMatch[1].trim() : ''
+    });
+  }
+  if (!entries.length) throw new UpdateError('update-check-failed', 'В Atom-фиде нет релизов');
+  entries.sort((a, b) => compareVersions(b.version, a.version) || 0);
+  return entries;
+}
+
+export function parseReleaseAtom(xml) {
+  return releaseAtomEntries(xml)[0];
+}
+
+function releasesBase(fallbackUrl) {
+  const url = new URL(fallbackUrl);
+  const prefix = url.pathname.replace(/\/releases\.atom$/i, '').replace(/\/+$/, '');
+  return `${url.origin}${prefix}`;
 }
 
 export function readReleaseInfo(release, currentVersion) {
@@ -320,7 +408,10 @@ export function createUpdateService(options = {}) {
   const desktopMode = options.desktopMode === true;
   const onSignal = typeof options.onSignal === 'function' ? options.onSignal : () => {};
   const feedUrl = options.feedUrl || DEFAULT_FEED_URL;
-  const allowHttp = options.allowHttp === true || isLocalHttpUrl(feedUrl);
+  const fallbackUrl = options.fallbackUrl !== undefined
+    ? String(options.fallbackUrl || '')
+    : (feedUrl === DEFAULT_FEED_URL ? DEFAULT_FALLBACK_URL : '');
+  const allowHttp = options.allowHttp === true || isLocalHttpUrl(feedUrl) || isLocalHttpUrl(fallbackUrl);
   let currentVersion = options.currentVersion;
   if (!currentVersion) {
     try { currentVersion = JSON.parse(readFileSync(path.join(appDir, 'package.json'), 'utf8')).version; }
@@ -328,6 +419,57 @@ export function createUpdateService(options = {}) {
   }
   currentVersion = String(currentVersion || '0.0.0');
   const userAgent = `AO-Liana/${currentVersion}`;
+
+  async function fetchFallbackRelease() {
+    let response;
+    try {
+      response = await fetch(fallbackUrl, {
+        headers: { Accept: 'application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1', 'User-Agent': userAgent },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+      });
+    } catch (error) {
+      throw new UpdateError('update-check-failed', error?.message || 'резервный источник недоступен');
+    }
+    if (!response.ok) throw new UpdateError('update-check-failed', `Atom ${response.status}`);
+    let xml;
+    try { xml = await response.text(); }
+    catch { throw new UpdateError('update-check-failed', 'Не удалось прочитать Atom-фид'); }
+    const entries = releaseAtomEntries(xml);
+    const base = releasesBase(fallbackUrl);
+    for (const entry of entries) {
+      const assetName = `AO-Liana-${entry.version}-Windows-x64.zip`;
+      const downloadBase = `${base}/releases/download/${encodeURIComponent(entry.tag)}`;
+      const body = htmlToText(entry.content);
+      let sha256 = null;
+      try {
+        const sums = await fetch(`${downloadBase}/SHA256SUMS.txt`, {
+          headers: { Accept: 'text/plain', 'User-Agent': userAgent },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+        });
+        if (sums.ok) sha256 = digestFromChecksums(await sums.text(), assetName);
+      } catch { }
+      if (!sha256) sha256 = digestFromReleaseBody(body, assetName);
+      if (!sha256) continue;
+      return {
+        tag_name: entry.tag,
+        name: entry.title || entry.tag,
+        html_url: entry.href || `${base}/releases/tag/${encodeURIComponent(entry.tag)}`,
+        published_at: entry.updated,
+        draft: false,
+        prerelease: false,
+        body,
+        assets: [{
+          name: assetName,
+          size: 0,
+          browser_download_url: `${downloadBase}/${encodeURIComponent(assetName)}`,
+          digest: `sha256:${sha256}`
+        }]
+      };
+    }
+    throw new UpdateError('update-check-failed', 'В Atom-фиде нет опубликованных релизов с контрольной суммой');
+  }
 
   const state = {
     status: 'idle',
@@ -390,20 +532,32 @@ export function createUpdateService(options = {}) {
     state.error = '';
     state.errorDetail = '';
     try {
-      let response;
+      let info;
       try {
-        response = await fetch(feedUrl, {
-          headers: { Accept: 'application/vnd.github+json', 'User-Agent': userAgent },
-          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
-        });
-      } catch (error) {
-        throw new UpdateError('update-check-failed', error?.message || 'network error');
+        let response;
+        try {
+          response = await fetch(feedUrl, {
+            headers: { Accept: 'application/vnd.github+json', 'User-Agent': userAgent },
+            signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+          });
+        } catch (error) {
+          throw new UpdateError('update-check-failed', error?.message || 'network error');
+        }
+        if (!response.ok) throw new UpdateError('update-check-failed', `GitHub API ${response.status}`);
+        let payload;
+        try { payload = await response.json(); }
+        catch { throw new UpdateError('update-check-failed', 'Некорректный JSON от GitHub'); }
+        info = readReleaseInfo(payload, currentVersion);
+      } catch (primaryError) {
+        if (!fallbackUrl) throw primaryError;
+        try {
+          info = readReleaseInfo(await fetchFallbackRelease(), currentVersion);
+        } catch (fallbackError) {
+          const first = primaryError?.detail || primaryError?.message || '';
+          const second = fallbackError?.detail || fallbackError?.message || '';
+          throw new UpdateError('update-check-failed', [first, second ? `резерв: ${second}` : ''].filter(Boolean).join('; '));
+        }
       }
-      if (!response.ok) throw new UpdateError('update-check-failed', `GitHub API ${response.status}`);
-      let payload;
-      try { payload = await response.json(); }
-      catch { throw new UpdateError('update-check-failed', 'Некорректный JSON от GitHub'); }
-      const info = readReleaseInfo(payload, currentVersion);
       state.checkedAt = Date.now();
       state.latestVersion = info.eligible ? info.latestVersion : currentVersion;
       state.releaseName = info.releaseName;
