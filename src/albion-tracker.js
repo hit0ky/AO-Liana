@@ -52,6 +52,7 @@ const MAX_TRADE_SESSIONS = 32;
 const TRADE_FINISHED_TTL_MS = 120000;
 const TRADE_STALE_TTL_MS = 600000;
 const TRADE_INVITE_TTL_MS = 60000;
+const DOTNET_EPOCH_TICKS = 621355968000000000n;
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
@@ -155,6 +156,18 @@ function readBit(bytes, position) {
   return (value >> (position & 7)) & 1;
 }
 
+function dotNetTicksToMs(value) {
+  if (value == null || value === '') return 0;
+  try {
+    const ticks = typeof value === 'bigint' ? value : BigInt(typeof value === 'string' ? value.trim() : Math.trunc(Number(value)));
+    if (ticks <= DOTNET_EPOCH_TICKS) return 0;
+    const ms = Number((ticks - DOTNET_EPOCH_TICKS) / 10000n);
+    return Number.isFinite(ms) && ms > 0 ? ms : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export function guidHex(value) {
   if (!value) return '';
   if (typeof value === 'string') {
@@ -256,6 +269,8 @@ export class AlbionTracker {
     this.seq = 0;
     this.spellRegs = parseSpellRegs(spellEffects && spellEffects.reg);
     this.spellBuffs = spellEffects && spellEffects.buffs && typeof spellEffects.buffs === 'object' ? spellEffects.buffs : {};
+    this.spellDebuffs = spellEffects && spellEffects.debuffs && typeof spellEffects.debuffs === 'object' ? spellEffects.debuffs : {};
+    this.spellLong = spellEffects && spellEffects.long && typeof spellEffects.long === 'object' ? spellEffects.long : {};
     this.activeBuffs = new Map();
     this.pendingBuffs = new Map();
     this.entities = new Map();
@@ -1767,13 +1782,15 @@ export class AlbionTracker {
       const spellId = Math.trunc(num(listAt(ids, i), -1));
       if (spellId < 0 || spellId >= this.spellRegs.length) return;
       const slots = this.spellRegs[spellId];
+      const longMs = Math.trunc(num(this.spellLong[String(spellId)], 0));
       let durationMs = 0;
       for (let slot = 0; slot < slots; slot++) {
         const value = readBit(bits, bitPos) | (readBit(bits, bitPos + 1) << 1) | (readBit(bits, bitPos + 2) << 2);
         bitPos += 3;
         if (value & 2) {
-          const duration = Math.max(0, Math.trunc(num(listAt(durations, durationIndex), 0)));
+          const rawDuration = Math.trunc(num(listAt(durations, durationIndex), 0));
           durationIndex++;
+          const duration = rawDuration > 0 ? rawDuration : Math.max(0, longMs);
           if ((value & 1) && duration > durationMs) durationMs = duration;
         }
       }
@@ -1782,16 +1799,19 @@ export class AlbionTracker {
         casterKey = idKey(listAt(casters, casterIndex)) || '0';
         casterIndex++;
       }
-      const name = this.spellBuffs[String(spellId)];
+      const buffName = this.spellBuffs[String(spellId)];
+      const name = buffName || this.spellDebuffs[String(spellId)];
       if (!name || !(durationMs > 0)) continue;
       const startKey = idKey(listAt(starts, i));
       const key = spellId + '|' + startKey + '|' + casterKey;
       const existing = this.activeBuffs.get(key);
-      const startedAt = existing && existing.endsAt > ts ? existing.startedAt : ts;
+      const startMs = dotNetTicksToMs(listAt(starts, i));
+      const serverStart = startMs > 0 && startMs <= ts + 60000 ? startMs : 0;
+      const startedAt = serverStart || (existing && existing.endsAt > ts ? existing.startedAt : ts);
       const endsAt = startedAt + durationMs;
       if (!(endsAt > ts)) continue;
       const stackCount = Math.max(1, Math.trunc(num(listAt(stacks, i), 1)) || 1);
-      next.set(key, { id: spellId, name, stacks: stackCount, durationMs, startedAt, endsAt });
+      next.set(key, { id: spellId, name, kind: buffName ? 'buff' : 'debuff', stacks: stackCount, durationMs, startedAt, endsAt });
     }
     this.activeBuffs = next;
   }
@@ -1811,6 +1831,7 @@ export class AlbionTracker {
       .map(buff => ({
         id: buff.id,
         name: buff.name,
+        kind: buff.kind,
         stacks: buff.stacks,
         durationMs: buff.durationMs,
         remainingMs: Math.max(0, buff.endsAt - now),

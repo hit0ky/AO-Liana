@@ -29,7 +29,7 @@ test('local application serves data and validates requests', async () => {
     assert.ok(recipes.some(r => r.uniquename === 'T4_BAG'));
     const spells = await (await fetch(address + '/data/spells.json')).json();
     assert.equal(spells.version, 1);
-    assert.equal(spells.buffs['4092'], 'SPRINT');
+    assert.equal(spells.buffs['4081'], 'SPRINT');
     assert.equal((await fetch(address + '/assets/T4_BAG.png')).status, 200);
     const mascotScript = await fetch(address + '/mascot.js');
     assert.equal(mascotScript.status, 200);
@@ -53,6 +53,13 @@ test('local application serves data and validates requests', async () => {
     assert.equal(killView.status, 200);
     assert.match(killView.headers.get('content-type'), /text\/javascript/);
     assert.match(await killView.text(), /export function killDetailHtml/);
+    const metaView = await fetch(address + '/meta-view.js');
+    assert.equal(metaView.status, 200);
+    assert.match(metaView.headers.get('content-type'), /text\/javascript/);
+    assert.match(await metaView.text(), /export function metaBody/);
+    assert.equal((await fetch(address + '/api/builds?region=eu&weapon=bad!')).status, 400);
+    assert.equal((await fetch(address + '/api/builds?region=unknown&weapon=T4_MAIN_SWORD')).status, 400);
+    assert.equal((await fetch(address + '/api/builds?region=eu&weapon=T4_MAIN_SWORD&filter=bad')).status, 400);
     assert.equal((await fetch(address + '/missing')).status, 404);
   } finally { child.kill(); }
 });

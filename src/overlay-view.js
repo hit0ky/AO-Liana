@@ -39,6 +39,11 @@ function block(icon, title, content) {
 
 export function formatBuffTime(ms) {
   const total = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+  if (total >= 86400) {
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    return days + 'd ' + hours + 'h';
+  }
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = String(total % 60).padStart(2, '0');
@@ -57,8 +62,9 @@ function buffTile(buff) {
   const initial = name.replace(/^[^A-Za-z0-9]+/, '').slice(0, 1).toUpperCase() || '?';
   const endsAt = Number(buff.endsAt);
   const ends = Number.isFinite(endsAt) && endsAt > 0 ? Math.round(endsAt) : 0;
+  const debuff = buff.kind === 'debuff';
   const image = name ? '<img src="/spell-image/' + encodeURIComponent(name) + '" alt="" decoding="async">' : '';
-  return '<div class="ov-buff' + (warn ? ' warn' : '') + (expired ? ' expired' : '') + '" data-buff-id="' + esc(buff.id) + '" data-buff-ends="' + ends + '" data-buff-dur="' + Math.round(duration) + '">' +
+  return '<div class="ov-buff' + (debuff ? ' debuff' : '') + (warn ? ' warn' : '') + (expired ? ' expired' : '') + '" data-buff-id="' + esc(buff.id) + '" data-buff-ends="' + ends + '" data-buff-dur="' + Math.round(duration) + '">' +
     '<span class="ov-buff-icon">' + image + '<i>' + esc(initial) + '</i>' + (stacks > 1 ? '<em>×' + stacks + '</em>' : '') + '</span>' +
     '<span class="ov-buff-time">' + esc(formatBuffTime(remaining)) + '</span>' +
     '<span class="ov-buff-bar"><i style="width:' + percent + '%"></i></span></div>';

@@ -58,8 +58,12 @@ function Await($op, [Type]$type) {
   $task.Result
 }
 $engine = $null
-try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) } catch { }
+try {
+  $ui = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+  if ($ui) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language($ui))) }
+} catch { }
 if (-not $engine) { try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() } catch { } }
+if (-not $engine) { try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) } catch { } }
 if (-not $engine) {
   try {
     $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages

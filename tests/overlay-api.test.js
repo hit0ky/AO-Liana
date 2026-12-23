@@ -66,8 +66,12 @@ test('overlay API validates requests, persists config and signals the host', asy
     }
     const spells = await (await fetch(address + '/data/spells.json')).json();
     assert.equal(spells.version, 1);
-    assert.equal(spells.buffs['1033'], 'SPAWN_BUFFIMMUNITY');
-    assert.equal(spells.reg.length, 9364 * 2);
+    assert.equal(spells.buffs['1032'], 'SPAWN_BUFFIMMUNITY');
+    assert.equal(spells.debuffs['2944'], 'RENDINGCOMBO_ROOT');
+    assert.equal(spells.buffs['1238'], undefined);
+    assert.equal(spells.buffs['1184'], undefined);
+    assert.equal(spells.long['2469'], 5184000000);
+    assert.equal(spells.reg.length, 9350 * 2);
     assert.equal((await fetch(address + '/spell-image/bad!')).status, 404);
     assert.match((await fetch(address + '/overlay')).headers.get('content-type'), /text\/html/);
     const overlayHtml = await (await fetch(address + '/overlay')).text();

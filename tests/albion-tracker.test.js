@@ -992,7 +992,7 @@ test('parses ActiveSpellEffectsUpdate triples into visible local buff timers', (
   tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 10));
   tracker.handleMessage(ev(11, {
     0: 100,
-    1: [1033, 549, 3],
+    1: [1032, 549, 3],
     2: [], 3: [],
     4: [1000, 1001, 1002],
     5: Buffer.from([1, 1, 1]),
@@ -1004,15 +1004,15 @@ test('parses ActiveSpellEffectsUpdate triples into visible local buff timers', (
 
   let snap = tracker.snapshot({ now: 100000 });
   assert.deepEqual(snap.buffs, [
-    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 115000, startedAt: 100000 },
-    { id: 1033, name: 'SPAWN_BUFFIMMUNITY', stacks: 1, durationMs: 60000, remainingMs: 60000, endsAt: 160000, startedAt: 100000 }
+    { id: 3, name: 'PASSIVE_AA_STACK', kind: 'buff', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 115000, startedAt: 100000 },
+    { id: 1032, name: 'SPAWN_BUFFIMMUNITY', kind: 'buff', stacks: 1, durationMs: 60000, remainingMs: 60000, endsAt: 160000, startedAt: 100000 }
   ]);
   assert.equal(tracker.snapshot({ now: 110000 }).buffs[0].remainingMs, 5000);
   assert.deepEqual(tracker.snapshot({ now: 160000 }).buffs, []);
 
   tracker.handleMessage(ev(11, {
     0: 100,
-    1: [1033, 3],
+    1: [1032, 3],
     2: [], 3: [],
     4: [1000, 1002],
     5: Buffer.from([2, 1]),
@@ -1022,8 +1022,8 @@ test('parses ActiveSpellEffectsUpdate triples into visible local buff timers', (
   }, 130000));
   snap = tracker.snapshot({ now: 130000 });
   assert.deepEqual(snap.buffs, [
-    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 145000, startedAt: 130000 },
-    { id: 1033, name: 'SPAWN_BUFFIMMUNITY', stacks: 2, durationMs: 60000, remainingMs: 30000, endsAt: 160000, startedAt: 100000 }
+    { id: 3, name: 'PASSIVE_AA_STACK', kind: 'buff', stacks: 1, durationMs: 15000, remainingMs: 15000, endsAt: 145000, startedAt: 130000 },
+    { id: 1032, name: 'SPAWN_BUFFIMMUNITY', kind: 'buff', stacks: 2, durationMs: 60000, remainingMs: 30000, endsAt: 160000, startedAt: 100000 }
   ]);
 
   tracker.handleMessage(ev(11, { 0: 100 }, 135000));
@@ -1034,7 +1034,7 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
   tracker.handleMessage(ev(11, {
     0: 100,
-    1: [4092, 3],
+    1: [4081, 3],
     2: [], 3: [],
     4: [10, 11],
     5: Buffer.from([4, 1]),
@@ -1048,24 +1048,24 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 51000));
   let snap = tracker.snapshot({ now: 52000 });
   assert.deepEqual(snap.buffs, [
-    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 15000, remainingMs: 13000, endsAt: 65000, startedAt: 50000 },
-    { id: 4092, name: 'SPRINT', stacks: 4, durationMs: 20000, remainingMs: 18000, endsAt: 70000, startedAt: 50000 }
+    { id: 3, name: 'PASSIVE_AA_STACK', kind: 'buff', stacks: 1, durationMs: 15000, remainingMs: 13000, endsAt: 65000, startedAt: 50000 },
+    { id: 4081, name: 'SPRINT', kind: 'buff', stacks: 4, durationMs: 20000, remainingMs: 18000, endsAt: 70000, startedAt: 50000 }
   ]);
 
   tracker.handleMessage(ev(11, {
-    0: 999, 1: [4092], 7: packTriplets([3]), 8: [60000], 5: Buffer.from([1])
+    0: 999, 1: [4081], 7: packTriplets([3]), 8: [60000], 5: Buffer.from([1])
   }, 53000));
   tracker.handleMessage(ev(11, {
     0: 100, 1: [99999], 7: packTriplets([3]), 8: [60000], 5: Buffer.from([1])
   }, 53000));
-  tracker.handleMessage(ev(11, { 0: 100, 1: [4092], 8: [60000] }, 53000));
+  tracker.handleMessage(ev(11, { 0: 100, 1: [4081], 8: [60000] }, 53000));
   snap = tracker.snapshot({ now: 53000 });
   assert.equal(snap.buffs.length, 2);
   assert.equal(snap.buffs[1].endsAt, 70000);
 
   tracker.handleMessage(ev(11, {
     0: 100,
-    1: [4092, 3],
+    1: [4081, 3],
     2: [], 3: [],
     4: [20, 21],
     5: Buffer.from([1, 1]),
@@ -1076,13 +1076,13 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   }, 60000));
   snap = tracker.snapshot({ now: 60000 });
   assert.deepEqual(snap.buffs, [
-    { id: 4092, name: 'SPRINT', stacks: 1, durationMs: 10000, remainingMs: 10000, endsAt: 70000, startedAt: 60000 },
-    { id: 3, name: 'PASSIVE_AA_STACK', stacks: 1, durationMs: 12000, remainingMs: 12000, endsAt: 72000, startedAt: 60000 }
+    { id: 4081, name: 'SPRINT', kind: 'buff', stacks: 1, durationMs: 10000, remainingMs: 10000, endsAt: 70000, startedAt: 60000 },
+    { id: 3, name: 'PASSIVE_AA_STACK', kind: 'buff', stacks: 1, durationMs: 12000, remainingMs: 12000, endsAt: 72000, startedAt: 60000 }
   ]);
 
   tracker.handleMessage(ev(11, {
     0: 100,
-    1: [4092, 4092],
+    1: [4081, 4081],
     2: [], 3: [],
     4: [1, 2],
     5: Buffer.from([1, 1]),
@@ -1090,7 +1090,7 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
     8: [5000, 20000],
     9: Buffer.from([0])
   }, 100000));
-  assert.deepEqual(tracker.snapshot({ now: 100000 }).buffs.map(buff => [buff.id, buff.remainingMs]), [[4092, 20000]]);
+  assert.deepEqual(tracker.snapshot({ now: 100000 }).buffs.map(buff => [buff.id, buff.remainingMs]), [[4081, 20000]]);
 
   tracker.reset('stats');
   assert.equal(tracker.snapshot({ now: 100000 }).buffs.length, 1);
@@ -1098,9 +1098,61 @@ test('buff updates handle casters, pending events, invalid entries and cluster c
   assert.deepEqual(tracker.snapshot({ now: 110000 }).buffs, []);
 
   tracker.handleMessage(ev(11, {
-    0: 101, 1: [4092], 7: packTriplets([3]), 8: [10000], 5: Buffer.from([1])
+    0: 101, 1: [4081], 7: packTriplets([3]), 8: [10000], 5: Buffer.from([1])
   }, 115000));
   assert.equal(tracker.snapshot({ now: 115000 }).buffs.length, 1);
   tracker.reset('all');
   assert.deepEqual(tracker.snapshot({ now: 115000 }).buffs, []);
+});
+
+test('decodes live slot layout, start ticks and overflowed long buff timers', () => {
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 37546, 1: guid(0x11), 2: 'Hero' }, 10));
+  const ts = 1798052571153;
+  tracker.handleMessage(ev(11, {
+    0: 37546,
+    1: [3947, 4036, 3970, 4273, 2469, 548, 81],
+    2: [], 3: [],
+    4: ['639336493697480438', '639336493702540128', '639336493699121727', '639336487059831325', '639298301803340077', '639324344676322703', '639336493710969663'].map(BigInt),
+    5: Buffer.from('06010101010101', 'hex'),
+    7: Buffer.from('dbb66dd8b60c', 'hex'),
+    8: [5000, 5000, 5000, 5000, 5000, 7000, 7000, 7000, 1800000, 1800000, -2147483648, -2147483648, 3000],
+    9: Buffer.from('23', 'hex'),
+    10: [37886, 37886, 0]
+  }, ts));
+  const buffs = tracker.snapshot({ now: ts }).buffs;
+  assert.deepEqual(buffs.map(buff => [buff.id, buff.name, buff.durationMs, buff.startedAt, buff.remainingMs]), [
+    [3947, 'MAGICCIRCLE_EFFECT', 5000, 1798052569748, 3595],
+    [4036, 'ENERGYFIELD_EFFECT', 5000, 1798052570254, 4101],
+    [3970, 'ROYAL_BANNER', 7000, 1798052569912, 5759],
+    [4273, 'FOOD_BUFF_CASTSPEED_CDR_P6', 1800000, 1798051905983, 1134830],
+    [2469, 'T8_GVGSEASONREWARD_FAMEBUFF_SHORT_SPELL', 5184000000, 1794233380334, 1364809181]
+  ]);
+  const longBuff = buffs.find(buff => buff.id === 2469);
+  assert.ok(longBuff.durationMs > 2147483647);
+  assert.ok(longBuff.remainingMs > 15 * 24 * 60 * 60 * 1000);
+});
+
+test('tracks temporary debuffs and ignores infinite mount states', () => {
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 10));
+  tracker.handleMessage(ev(11, {
+    0: 100,
+    1: [2944, 1544, 1238],
+    2: [], 3: [],
+    4: [1000, 1001, 1002],
+    5: Buffer.from([1, 1, 1]),
+    7: packTriplets([3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    8: [8000, 12000, 60000],
+    9: Buffer.from([0]),
+    10: []
+  }, 100000));
+
+  const buffs = tracker.snapshot({ now: 100000 }).buffs;
+  assert.deepEqual(buffs.map(buff => [buff.id, buff.name, buff.kind, buff.durationMs]), [
+    [2944, 'RENDINGCOMBO_ROOT', 'debuff', 8000],
+    [1544, 'MOUNTSPELL_BATTLESPIDER_POISON_EFFECT', 'debuff', 12000]
+  ]);
+  assert.equal(buffs.some(buff => buff.id === 1238), false);
+  assert.equal(buffs.some(buff => buff.name === 'T8_MOUNT_HORSE_MOUNTED'), false);
 });

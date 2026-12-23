@@ -11,9 +11,13 @@ const hexByte = value => {
   if (!Number.isInteger(value) || value < 0 || value > 255) throw new Error('Registered child count out of range: ' + value);
   return value.toString(16).padStart(2, '0');
 };
-const BAD_CATEGORY = /damage|debuff|crowdcontrol|forcedmovement|cheat|randomdungeonmap|portalbuff|zergdebuff|healingsickness|^crime|hellbuff|hostiledismount/i;
-const GOOD_CATEGORY = new Set(['buff', 'movementbuff', 'foodbuff', 'buff_damageshield', 'territorybuff', 'fishingbait_buffs', 'factionfortressweaponcachebuff', 'crimeprotectionbuff', 'invisibility', 'cape_cooldown', 'mountbuff', 'heal']);
+const BAD_CATEGORY = /damage|debuff|crowdcontrol|forcedmovement|cheat|randomdungeonmap|portalbuff|zergdebuff|healingsickness|^crime|hellbuff|hostiledismount|mountbuff/i;
+const GOOD_CATEGORY = new Set(['buff', 'movementbuff', 'foodbuff', 'buff_damageshield', 'territorybuff', 'fishingbait_buffs', 'factionfortressweaponcachebuff', 'crimeprotectionbuff', 'invisibility', 'cape_cooldown', 'heal']);
+const DEBUFF_CATEGORY = new Set(['debuff', 'crowdcontrol', 'healingsickness', 'crimedebuff', 'homesicknessdebuff', 'hostiledismountdebuff']);
 const BUFF_NAME = /^[A-Za-z0-9_]{2,80}$/;
+// Live 1.32.050 packets spend 3 effect slots on this spell even though the XML lists one dummy child.
+const LIVE_REGS = { HEALINGBEAM_EFFECT_STACKS: 3 };
+const MAX_INT32 = 2147483647;
 
 function parseAttrs(text) {
   const attrs = {};
@@ -56,21 +60,50 @@ function channelingBody(segment, index) {
   return sub.slice(open[0].length, end).replace(/<\/channelingspell>\s*$/, '');
 }
 
-function effectInfo(attrs, segment) {
-  const registered = directChildren(segment).filter(child => child.depth === 0 && Registered.has(child.tag));
-  const timed = registered.filter(child => Timed.has(child.tag)).length;
-  return { attrs, reg: registered.length, timed };
+function timedDurationMs(attrs) {
+  const seconds = Number(attrs.time);
+  if (Number.isFinite(seconds) && seconds > 0) return Math.round(seconds * 1000);
+  const count = Number(attrs.count);
+  const interval = Number(attrs.interval);
+  if (Number.isFinite(count) && count > 0 && Number.isFinite(interval) && interval > 0) return Math.round(count * interval * 1000);
+  return 0;
 }
 
-function isVisibleBuff(attrs, timed) {
+function effectInfo(attrs, segment) {
+  const registered = directChildren(segment).filter(child => child.depth === 0 && Registered.has(child.tag));
+  let timed = 0;
+  let longMs = 0;
+  for (const child of registered) {
+    if (!Timed.has(child.tag)) continue;
+    const ms = timedDurationMs(child.attrs);
+    if (ms > 0) {
+      timed++;
+      longMs = Math.max(longMs, ms);
+    }
+  }
+  return { attrs, reg: registered.length, timed, longMs };
+}
+
+function buffKind(attrs, timed) {
   const category = attrs.category || '';
   const uitype = attrs.uitype || '';
   const assessment = attrs.assessment || '';
-  if (timed <= 0 || attrs.hidespelleffecticon === 'true' || !attrs.uisprite) return false;
-  if (/damage|crowdcontrol|forcedmovement/i.test(uitype)) return false;
-  if (uitype === 'debuff' || assessment === 'negative') return false;
-  if (BAD_CATEGORY.test(category)) return false;
-  return assessment === 'positive' || GOOD_CATEGORY.has(category) || uitype === 'buff' || uitype === 'movement' || category === 'heal';
+  if (timed <= 0 || attrs.hidespelleffecticon === 'true' || !attrs.uisprite) return '';
+  if (/mountbuff|zergdebuff|portalbuff|randomdungeonmap|hellbuff|factionfortressweaponcachebuff|cheat/i.test(category)) return '';
+  if (assessment === 'negative') {
+    if (/damage|forcedmovement/i.test(category)) return '';
+    if (DEBUFF_CATEGORY.has(category) || uitype === 'debuff' || uitype === 'crowdcontrol' || uitype === 'buff' || uitype === 'movement') return 'debuff';
+    return '';
+  }
+  if (assessment === 'positive') {
+    if (/damage|crowdcontrol|forcedmovement/i.test(uitype)) return '';
+    if (BAD_CATEGORY.test(category)) return '';
+    return 'buff';
+  }
+  if (BAD_CATEGORY.test(category)) return DEBUFF_CATEGORY.has(category) ? 'debuff' : '';
+  if (uitype === 'debuff') return 'debuff';
+  if (GOOD_CATEGORY.has(category) || uitype === 'buff' || uitype === 'movement' || category === 'heal') return 'buff';
+  return '';
 }
 
 const xmlPath = process.argv[2];
@@ -94,6 +127,14 @@ while ((rootMatch = rootRe.exec(xml))) {
 
 const digits = [];
 const buffs = {};
+const debuffs = {};
+const long = {};
+const addVisible = (id, displayName, attrs, timed) => {
+  if (!displayName || !BUFF_NAME.test(displayName) || /^TEST_/.test(displayName)) return;
+  const kind = buffKind(attrs, timed);
+  if (kind === 'buff') buffs[String(id)] = displayName;
+  else if (kind === 'debuff') debuffs[String(id)] = displayName;
+};
 let next = 0;
 for (let i = 0; i < elements.length; i++) {
   const element = elements[i];
@@ -102,20 +143,24 @@ for (let i = 0; i < elements.length; i++) {
   const name = element.attrs.uniquename || '';
   const info = effectInfo(element.attrs, segment);
   const id = next++;
-  digits.push(hexByte(info.reg));
-  if (name && BUFF_NAME.test(name) && !/^TEST_/.test(name) && isVisibleBuff(element.attrs, info.timed)) buffs[String(id)] = name;
+  const reg = LIVE_REGS[name] ?? info.reg;
+  digits.push(hexByte(reg));
+  if (info.longMs > MAX_INT32) long[String(id)] = info.longMs;
+  addVisible(id, name, element.attrs, info.timed);
   if (element.kind === 'passivespell' || element.self) continue;
   for (const child of directChildren(segment)) {
     if (child.depth !== 0 || child.tag !== 'channelingspell') continue;
     const body = child.self ? '' : channelingBody(segment, child.index);
     const bodyInfo = effectInfo(element.attrs, body);
     const cid = next++;
-    digits.push(hexByte(bodyInfo.reg));
     const cname = name ? name + '_CHANNELING' : '';
-    if (cname && BUFF_NAME.test(cname) && isVisibleBuff(element.attrs, bodyInfo.timed)) buffs[String(cid)] = cname;
+    const bodyReg = LIVE_REGS[cname] ?? bodyInfo.reg;
+    digits.push(hexByte(bodyReg));
+    if (bodyInfo.longMs > MAX_INT32) long[String(cid)] = bodyInfo.longMs;
+    addVisible(cid, cname, element.attrs, bodyInfo.timed);
   }
 }
 
-const data = { version: 1, reg: digits.join(''), buffs };
+const data = { version: 1, reg: digits.join(''), buffs, debuffs, long };
 writeFileSync(outPath, JSON.stringify(data));
-console.log('Saved', outPath + ':', next, 'spell ids,', Object.keys(buffs).length, 'visible buffs,', data.reg.length, 'reg chars');
+console.log('Saved', outPath + ':', next, 'spell ids,', Object.keys(buffs).length, 'visible buffs,', Object.keys(debuffs).length, 'visible debuffs,', Object.keys(long).length, 'long timers,', data.reg.length, 'reg chars');

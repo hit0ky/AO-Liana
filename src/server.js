@@ -1,6 +1,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,8 @@ import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
 import { createUserCounter } from './user-counter.js';
+import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
+import { createRoutePlannerService } from './route-planner.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
@@ -78,6 +81,12 @@ const killDetail=createKillDetailService({
   killboardBase: process.env.AO_LIANA_KILLBOARD_BASE || 'https://killboard-1.com',
   waitMinutes: 5
 });
+const metaBuilds=createMetaBuildsService({regions});
+const avalonZoneNames=(()=>{try{return Object.keys(JSON.parse(readFileSync(path.join(root,'data','zones.json'),'utf8'))||{});}catch{return [];}})();
+const routePlanner=createRoutePlannerService({
+  filePath: process.env.AO_LIANA_ROUTES || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('routes.json')),
+  zones: avalonZoneNames.length ? avalonZoneNames : null
+});
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -94,6 +103,8 @@ const files = new Map([
   ['/kill-view.js', ['kill-view.js', 'text/javascript; charset=utf-8']],
   ['/mascot.js', ['mascot.js', 'text/javascript; charset=utf-8']],
   ['/settings-view.js', ['settings-view.js', 'text/javascript; charset=utf-8']],
+  ['/meta-view.js', ['meta-view.js', 'text/javascript; charset=utf-8']],
+  ['/route-view.js', ['route-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
@@ -165,8 +176,9 @@ const server = http.createServer(async (req, res) => {
     const isTrades = url.pathname === '/api/trades' || url.pathname.startsWith('/api/trades/');
     const isDesktop = url.pathname.startsWith('/api/desktop/');
     const isUpdate = url.pathname.startsWith('/api/update/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate) {
+    const isRoutes = url.pathname === '/api/routes' || url.pathname.startsWith('/api/routes/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -210,6 +222,56 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 404, { error: 'Маршрут не найден' });
       }
+      if (isRoutes) {
+        try {
+          if (req.method === 'GET' && url.pathname === '/api/routes') return send(res, 200, routePlanner.state());
+          if (req.method === 'POST' && url.pathname === '/api/routes/create') {
+            const route = routePlanner.createRoute(body.name);
+            return send(res, 200, { ...routePlanner.state(), focus: route.id });
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/rename') {
+            routePlanner.renameRoute(body.id, body.name);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/delete') {
+            routePlanner.deleteRoute(body.id);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/stops/add') {
+            routePlanner.addStop(body.routeId, body.zone);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/stops/remove') {
+            routePlanner.removeStop(body.routeId, body.stopId);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/stops/move') {
+            routePlanner.moveStop(body.routeId, body.stopId, body.direction);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/check') {
+            routePlanner.check({ zone: body.zone, routeId: body.routeId, stopId: body.stopId, source: body.source });
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/timer/start') {
+            routePlanner.startTimer(body.routeId, body.stopId, body.minutes);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/timer/reset') {
+            routePlanner.resetTimer(body.routeId, body.stopId);
+            return send(res, 200, routePlanner.state());
+          }
+          if (req.method === 'POST' && url.pathname === '/api/routes/history/clear') {
+            routePlanner.clearChecks();
+            return send(res, 200, routePlanner.state());
+          }
+          return send(res, 404, { error: 'route-not-found' });
+        } catch (error) {
+          const code = typeof error?.code === 'string' ? error.code : 'invalid-request';
+          const status = ['route-not-found', 'stop-not-found'].includes(code) ? 404 : code.endsWith('-limit') ? 409 : 400;
+          return send(res, status, { error: code });
+        }
+      }
       if (isOverlay) {
         if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
         if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs() });
@@ -223,7 +285,11 @@ const server = http.createServer(async (req, res) => {
           if ((next.enabled && !wasEnabled) || (next.loot.enabled && !wasLootEnabled)) ensureCapture();
           return send(res, 200, next);
         }
-        if (req.method === 'POST' && url.pathname === '/api/overlay/detected') return send(res, 200, overlay.setDetected(body.zone));
+        if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
+          const detected = overlay.setDetected(body.zone);
+          if (detected.zone) { try { routePlanner.check({ zone: detected.zone, source: 'detected' }); } catch { } }
+          return send(res, 200, detected);
+        }
         if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
         if (req.method === 'POST' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.setLootEdit(body.active));
         return send(res, 404, { error: 'Маршрут не найден' });
@@ -271,6 +337,17 @@ const server = http.createServer(async (req, res) => {
       const event = url.pathname.match(/^\/api\/event\/(\d{1,20})$/);
       if (event) {
         return send(res, 200, await killDetail.detail(url.searchParams.get('region') || 'eu', event[1]));
+      }
+      if (url.pathname === '/api/builds') {
+        const weapon = url.searchParams.get('weapon') || '';
+        const filter = url.searchParams.get('filter') || 'all';
+        if (!normalizeWeapon(weapon)) return send(res, 400, { error: 'Некорректное оружие' });
+        if (!META_FILTERS.includes(filter)) return send(res, 400, { error: 'Некорректный фильтр' });
+        try {
+          return send(res, 200, await metaBuilds.get({ region: url.searchParams.get('region') || 'eu', weapon, filter }));
+        } catch (error) {
+          return send(res, 502, { error: 'Не удалось загрузить сборки с киллборда' });
+        }
       }
       if (url.pathname === '/api/prices') {
         const ids = (url.searchParams.get('ids') || '').split(',');

@@ -452,7 +452,7 @@ internal sealed class PortalDetector : IDisposable
             info.Bottom = bottom;
             lines.Add(info);
         }
-        // Only the portal tooltip counts: a bold zone line under a localized "Avalon path" header.
+        // Only the portal tooltip counts: a bold zone line under a localized portal header.
         // Current-zone banners and the minimap HUD label have no such header and must be ignored.
         for (int i = 0; i < lines.Count; i++)
         {
@@ -475,12 +475,19 @@ internal sealed class PortalDetector : IDisposable
             if (header.Bottom > zone.Top + zoneHeight / 4) continue;
             if (zone.Top - header.Bottom > zoneHeight * 2) continue;
             if (header.Right < zone.Left || header.Left > zone.Right) continue;
-            if (HasAvalonWord(header)) return true;
+            if (HasPortalHeaderWord(header)) return true;
+            if (LooksLikePortalHeader(header, zone)) return true;
         }
         return false;
     }
 
-    private static bool HasAvalonWord(OcrLine line)
+    private static readonly string[] PortalHeaderWords = {
+        "avalon", "awalon", "авалон", "нестабильн", "нестабільн", "unstable", "instabil", "inestable",
+        "instável", "instavel", "instabile", "niestabiln", "karars", "портал", "portail", "portal", "portale",
+        "путь", "пути", "путей", "шлях", "pfad", "chemin", "camino", "caminho", "sentiero"
+    };
+
+    private static bool HasPortalHeaderWord(OcrLine line)
     {
         foreach (string text in line.Texts)
         {
@@ -490,13 +497,36 @@ internal sealed class PortalDetector : IDisposable
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
-                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) letters.Append(char.ToLowerInvariant(c));
+                char lower = char.ToLowerInvariant(c);
+                if ((lower >= 'a' && lower <= 'z') || (lower >= 'а' && lower <= 'я') || lower == 'ё' ||
+                    (lower >= '0' && lower <= '9')) letters.Append(lower);
                 else if (c == '-' || c == '_' || c == '\u2010' || c == '\u2011' || c == '\u2012' || c == '\u2013' || c == '\u2014' || c == '\u2015') separated = true;
             }
-            if (separated || letters.Length < 5 || letters.Length > 10) continue;
-            if (letters[0] == 'a') return true;
+            string word = letters.ToString();
+            if (word.Length < 3) continue;
+            for (int i = 0; i < PortalHeaderWords.Length; i++)
+            {
+                if (word.IndexOf(PortalHeaderWords[i], StringComparison.Ordinal) >= 0) return true;
+            }
+            if (!separated && word.Length >= 5 && word.Length <= 10 && word[0] == 'a') return true;
         }
         return false;
+    }
+
+    private static bool LooksLikePortalHeader(OcrLine header, OcrLine zone)
+    {
+        int zoneWidth = Math.Max(zone.Right - zone.Left, 1);
+        int zoneHeight = Math.Max(zone.MaxHeight, 1);
+        int headerWidth = header.Right - header.Left;
+        if (headerWidth <= 0 || headerWidth < zoneWidth / 4) return false;
+        if (header.MaxHeight > zoneHeight + Math.Max(4, zoneHeight / 2)) return false;
+        if (header.Left < zone.Left - zoneWidth / 2 || header.Left > zone.Left + zoneWidth / 2) return false;
+        int chars = 0;
+        foreach (string text in header.Texts)
+        {
+            if (!string.IsNullOrEmpty(text)) chars += text.Length;
+        }
+        return chars >= 2;
     }
 
     private void LoadZones()

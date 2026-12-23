@@ -11,6 +11,8 @@ import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml, mascotImg } from './mascot.js';
+import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS } from './meta-view.js';
+import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, ROUTE_TIMER_WARN_MS } from './route-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const icons = {
@@ -57,6 +59,9 @@ const icons = {
   move:'<path d="M12 3v18 M3 12h18 M12 3 9 6 M12 3l3 3 M12 21l-3-3 M12 21l3-3 M3 12l3-3 M3 12l3 3 M21 12l-3-3 M21 12l-3 3"/>',
   resize:'<path d="M4 20h16 M4 20V4 M8 16l8-8 M12 16h4v-4"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4"/>',
+  up:'<path d="m6 15 6-6 6 6"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
   refresh:'<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.6 4.5L20 16 M20 20v-4h-4"/>',
   collapse:'<path d="m6 15 6-6 6 6"/>',
   expand:'<path d="m6 9 6 6 6-6"/>',
@@ -93,6 +98,9 @@ function itemImage(id){
   return '<span class="item-frame"><img src="'+esc(src)+'" alt="" loading="lazy"><span class="item-fallback">'+I('diamond')+'</span></span>';
 }
 let zones={}, recipes=[], names={}, localized={}, focusCosts={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
+let metaWeapons=[], metaState={query:'',weapon:null,matches:[],active:0,open:false,filter:'all',loading:false,error:'',data:null,priceMap:{},pricesLoading:false,request:0,priceRequest:0,region:''};
+let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:0,busy:false,request:0,notified:new Set(),notifications:[],notificationsEnabled:false,livePolling:false};
+const ROUTE_ERRORS={'invalid-name':'Введите название маршрута','invalid-zone':'Зона не найдена в базе Авалона','duplicate-zone':'Этот портал уже есть в маршруте','routes-limit':'Достигнут лимит маршрутов','stops-limit':'В маршруте уже 20 порталов','route-not-found':'Маршрут не найден','stop-not-found':'Портал не найден'};
 let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
 let lastAutoPriceKey='',priceRequest=0,craftBestSalePending=false,bestSaleToken=0,craftHighlightKeys=new Set(),craftHighlightTimer=0;
@@ -118,6 +126,7 @@ let uninstallState={busy:false,error:'',timer:null};
 const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try{const ui=JSON.parse(localStorage.getItem('avalon-dps-ui')||'{}');if(['meter','top','self'].includes(ui.tab))capture.dpsTab=ui.tab;if(['damage','dps','healing','hps'].includes(ui.sort))capture.dpsSort=ui.sort;if(['all','party','others'].includes(ui.scope))capture.dpsScope=ui.scope;}catch{}
+try{routeState.notificationsEnabled=localStorage.getItem('avalon-route-notifications')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';}catch{}
 try { craftSaves=readCraftSaves(localStorage); } catch {}
 const regions = {eu:'Европа',west:'Америка',east:'Азия'};
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
@@ -132,9 +141,9 @@ function markViewEnter(){
   pendingViewEnter=true;viewEnterView=view;viewEnterUntil=performance.now()+320;
 }
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['overlay','overlay','Оверлей'],['settings','settings','Настройки']];
+  const nav=[['map','map','Карта дорог'],['routes','route','Маршруты'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['builds','swords','Билды и мета'],['overlay','overlay','Оверлей']];
   const navView=view==='compare'?'stats':view;
-  const current=nav.find(n=>n[0]===navView)[2];
+  const current=nav.find(n=>n[0]===navView)?.[2]||(view==='settings'?'Настройки':'');
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
     '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+
     '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
@@ -144,8 +153,8 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.7 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
+    '<div class="side-foot">AO Liana · v2.5.8 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
   updateNpcapNotice();
@@ -1403,6 +1412,254 @@ async function toggleTradeFavorite(id,favorite){
   }catch{if(seq===tradesState.seq)toast('Не удалось изменить избранное');}
   finally{tradesState.busy=false;}
 }
+function metaHelpers(){return {I,esc,itemImage,itemLabel,tierLabel,button,heading};}
+function renderMeta(){shell(metaBody(metaState,language,metaHelpers()));}
+function routeHelpers(){
+  const zoneDetails=name=>{const z=zones[name];if(!z)return null;return {tier:z.tier,type:translate(typeName(z.type),language),chests:z.chests||{}};};
+  const zoneNames=()=>Object.keys(zones).sort((a,b)=>a.localeCompare(b));
+  return {I,esc,heading,button,zoneDetails,zoneNames,zones};
+}
+function renderRoutes(){
+  if(!routeState.data&&!routeState.loading&&!routeState.error){routeState.loading=true;void loadRoutePlanner(true);}
+  shell(routePlannerBody(routeState,language,routeHelpers()));
+  localize(app,language);
+  renderRouteNotifications();
+}
+function applyRouteData(data,focus=''){
+  const routes=Array.isArray(data?.routes)?data.routes:[];
+  routeState.data={version:data?.version||1,routes,checks:Array.isArray(data?.checks)?data.checks:[]};
+  const focusId=focus||(typeof data?.focus==='string'?data.focus:'');
+  if(focusId&&routes.some(r=>r.id===focusId))routeState.selected=focusId;
+  else if(!routes.some(r=>r.id===routeState.selected))routeState.selected=routes[0]?.id||'';
+}
+async function loadRoutePlanner(silent=false){
+  const seq=++routeState.request;
+  if(!silent){routeState.loading=true;routeState.error='';}
+  try{
+    const data=await json('/api/routes');
+    if(seq!==routeState.request)return;
+    applyRouteData(data);routeState.loading=false;routeState.error='';
+  }catch(e){
+    if(seq!==routeState.request)return;
+    routeState.loading=false;routeState.error=e.message||'Не удалось загрузить маршруты';
+  }
+  if(view==='routes')renderRoutes();
+}
+function routeErrorText(code){return ROUTE_ERRORS[code]||'Не удалось сохранить маршрут';}
+async function routeMutate(url,body,{ok=''}={}){
+  if(routeState.busy)return false;
+  routeState.busy=true;
+  try{
+    const data=await apiPost(url,body);
+    applyRouteData(data);
+    if(view==='routes')renderRoutes();
+    if(ok)toast(ok);
+    return true;
+  }catch(e){toast(routeErrorText(e.message));return false;}
+  finally{routeState.busy=false;}
+}
+function resolveAvalonZone(value){
+  const text=String(value||'').trim();
+  if(!text)return '';
+  if(zones[text])return text;
+  const lower=text.toLowerCase();
+  return Object.keys(zones).find(name=>name.toLowerCase()===lower)||'';
+}
+function pruneRouteNotified(){
+  if(!routeState.data)return;
+  const cutoff=Date.now()-24*60*60*1000;
+  const keys=new Set();
+  for(const route of routeState.data.routes)for(const stop of route.stops){
+    const endsAt=Number(stop.timer?.endsAt)||0;
+    if(endsAt>cutoff){keys.add(route.id+':'+stop.id+':'+endsAt+':warn');keys.add(route.id+':'+stop.id+':'+endsAt+':done');}
+  }
+  for(const key of routeState.notified)if(!keys.has(key))routeState.notified.delete(key);
+}
+function renderRouteNotifications(){
+  const host=$('#route-notifications');if(!host)return;
+  host.innerHTML=routeNotificationsHtml(routeState.notifications,language,{esc,I});
+  localize(host,language);
+}
+function dismissRouteNote(id){routeState.notifications=routeState.notifications.filter(item=>item.id!==id);renderRouteNotifications();}
+function sendSystemRouteNotification(kind,zone,routeName){
+  if(!routeState.notificationsEnabled||typeof Notification==='undefined'||Notification.permission!=='granted')return;
+  try{
+    new Notification(translate(kind==='expired'?'Таймер портала истёк':'Скоро истекает таймер портала',language),{body:zone+' · '+routeName,tag:'ao-liana-route:'+zone});
+  }catch{}
+}
+function pushRouteNotification(kind,route,stop){
+  const id=kind+':'+route.id+':'+stop.id+':'+stop.timer.endsAt;
+  if(routeState.notifications.some(item=>item.id===id))return;
+  routeState.notifications=[{id,kind,zone:stop.zone,routeName:route.name},...routeState.notifications].slice(0,4);
+  renderRouteNotifications();
+  sendSystemRouteNotification(kind,stop.zone,route.name);
+}
+function tickRouteTimers(){
+  const data=routeState.data;
+  if(!data)return;
+  const now=Date.now();
+  const nodes=document.querySelectorAll('[data-route-timer]');
+  const timers=activeRouteTimers(data,now);
+  const byStop=new Map(timers.map(item=>[item.routeId+':'+item.stopId,item]));
+  for(const node of nodes){
+    const item=byStop.get(node.dataset.timerRoute+':'+node.dataset.timerStop);
+    const clock=item?item.text:'00:00';
+    if(node.textContent!==clock)node.textContent=clock;
+    node.classList.toggle('overdue',Boolean(item&&item.overdue));
+    node.classList.toggle('warning',Boolean(item&&item.warning));
+    const card=node.closest('.route-stop');
+    if(card){card.classList.toggle('timer-overdue',Boolean(item&&item.overdue));card.classList.toggle('timer-warning',Boolean(item&&item.warning));}
+  }
+  for(const route of data.routes)for(const stop of route.stops){
+    const timer=stop.timer;
+    if(!timer?.endsAt)continue;
+    const view=routeTimerView(timer,now);
+    if(!view.active)continue;
+    if(view.remaining<=0){
+      if(now-timer.endsAt>24*60*60*1000)continue;
+      const key=route.id+':'+stop.id+':'+timer.endsAt+':done';
+      if(!routeState.notified.has(key)){routeState.notified.add(key);pushRouteNotification('expired',route,stop);}
+    }else if(view.duration>ROUTE_TIMER_WARN_MS&&view.remaining<=ROUTE_TIMER_WARN_MS){
+      const key=route.id+':'+stop.id+':'+timer.endsAt+':warn';
+      if(!routeState.notified.has(key)){routeState.notified.add(key);pushRouteNotification('warning',route,stop);}
+    }
+  }
+  pruneRouteNotified();
+}
+async function pollRouteLive(){
+  if(document.hidden||view!=='routes'||routeState.livePolling)return;
+  routeState.livePolling=true;
+  try{
+    const live=await json('/api/overlay/live');
+    const zone=typeof live?.zone==='string'?live.zone:'';
+    const at=Number(live?.at)||0;
+    const zoneChanged=zone!==routeState.live;
+    routeState.live=zone;
+    if(at&&at!==routeState.lastLiveAt){
+      routeState.lastLiveAt=at;
+      if(zone){await loadRoutePlanner(true);return;}
+      if(zoneChanged&&view==='routes')renderRoutes();
+    }else if(zoneChanged&&view==='routes')renderRoutes();
+  }catch{}
+  finally{routeState.livePolling=false;}
+}
+async function toggleRouteNotifications(){
+  if(routeState.notificationsEnabled){
+    routeState.notificationsEnabled=false;
+    try{localStorage.setItem('avalon-route-notifications','0');}catch{}
+    if(view==='routes')renderRoutes();
+    toast('Системные уведомления выключены');
+    return;
+  }
+  if(typeof Notification==='undefined'){toast('Уведомления недоступны');return;}
+  let permission=Notification.permission;
+  if(permission==='default'){try{permission=await Notification.requestPermission();}catch{}}
+  if(permission!=='granted'){toast('Разрешите уведомления в браузере');return;}
+  routeState.notificationsEnabled=true;
+  try{localStorage.setItem('avalon-route-notifications','1');}catch{}
+  if(view==='routes')renderRoutes();
+  toast('Системные уведомления включены');
+}
+function addLiveRouteStop(){
+  const zone=routeState.live;
+  if(!zone)return;
+  const route=routeState.data?.routes.find(item=>item.id===routeState.selected);
+  if(route?.stops.some(stop=>stop.zone===zone)){toast('Этот портал уже есть в маршруте');return;}
+  void routeMutate('/api/routes/stops/add',{routeId:routeState.selected,zone},{ok:'Портал добавлен'});
+}
+async function submitRouteNew(name){
+  if(!name){toast('Введите название маршрута');return;}
+  if(await routeMutate('/api/routes/create',{name},{ok:'Маршрут создан'}))closeModal();
+}
+async function submitRouteRename(name){
+  if(!name){toast('Введите название маршрута');return;}
+  if(await routeMutate('/api/routes/rename',{id:routeState.selected,name},{ok:'Маршрут переименован'}))closeModal();
+}
+async function submitRouteDelete(){
+  if(await routeMutate('/api/routes/delete',{id:routeState.selected},{ok:'Маршрут удалён'}))closeModal();
+}
+async function submitRouteHistoryClear(){
+  if(!await routeMutate('/api/routes/history/clear',{},{ok:'История очищена'}))return;
+  routeState.notified.clear();routeState.notifications=[];renderRouteNotifications();closeModal();
+}
+function updateMetaOutput(){
+  if(view!=='builds')return;
+  const el=$('#meta-output');if(!el)return;
+  el.innerHTML=metaResultsHtml(metaState,language,metaHelpers());
+  localize(el,language);
+}
+function updateMetaDropdown(){
+  const el=$('#meta-results');if(!el)return;
+  el.innerHTML=metaAutocompleteHtml(metaState.matches,metaState.active,language,metaHelpers());
+  el.classList.toggle('hidden',!metaState.open);
+  $('#meta-weapon')?.setAttribute('aria-expanded',String(metaState.open));
+}
+function hideMetaResults(){
+  if(!metaState.open)return;
+  metaState.open=false;updateMetaDropdown();
+}
+function moveMetaSearch(delta){
+  if(!metaState.matches.length)return;
+  const len=metaState.matches.length;
+  metaState.active=(metaState.active+delta+len)%len;
+  metaState.open=true;updateMetaDropdown();
+  $('#meta-option-'+metaState.active)?.scrollIntoView({block:'nearest'});
+}
+async function loadMetaPrices(data,token,server){
+  const priceToken=++metaState.priceRequest;
+  const ids=[...new Set((data.builds||[]).flatMap(build=>META_SLOTS.map(slot=>build.items?.[slot]).filter(Boolean)))];
+  if(!ids.length){
+    metaState.pricesLoading=false;metaState.priceMap={};updateMetaOutput();return;
+  }
+  metaState.pricesLoading=true;metaState.priceMap={};updateMetaOutput();
+  const rows=[];
+  try{
+    for(let i=0;i<ids.length;i+=30){
+      const part=await json('/api/prices?region='+encodeURIComponent(server)+'&all=1&ids='+encodeURIComponent(ids.slice(i,i+30).join(',')));
+      if(priceToken!==metaState.priceRequest||token!==metaState.request||metaState.region!==server)return;
+      rows.push(...part);
+    }
+    if(priceToken!==metaState.priceRequest||token!==metaState.request||metaState.region!==server)return;
+    metaState.priceMap=averageMarketPrices(rows,cities);metaState.pricesLoading=false;
+  }catch{
+    if(priceToken!==metaState.priceRequest||token!==metaState.request||metaState.region!==server)return;
+    metaState.priceMap={};metaState.pricesLoading=false;
+  }
+  updateMetaOutput();
+}
+async function loadMetaBuilds(force=false){
+  if(!metaState.weapon)return;
+  const token=++metaState.request,server=region;
+  metaState.priceRequest++;
+  metaState.region=server;metaState.loading=true;metaState.error='';metaState.data=null;
+  metaState.priceMap={};metaState.pricesLoading=false;metaState.open=false;
+  updateMetaOutput();
+  try{
+    const url='/api/builds?region='+encodeURIComponent(server)+'&weapon='+encodeURIComponent(metaState.weapon.id)+'&filter='+encodeURIComponent(metaState.filter)+(force?'&t='+Date.now():'');
+    const data=await json(url);
+    if(token!==metaState.request||metaState.region!==server)return;
+    metaState.loading=false;metaState.data=data;
+    updateMetaOutput();
+    if(data.builds?.length)void loadMetaPrices(data,token,server);
+  }catch(e){
+    if(token!==metaState.request||metaState.region!==server)return;
+    metaState.loading=false;metaState.error=e.message||'Не удалось загрузить сборки';updateMetaOutput();
+  }
+}
+function selectMetaWeapon(family){
+  const entry=metaWeapons.find(item=>item.id===family);
+  if(!entry)return;
+  metaState.weapon=entry;metaState.query=weaponLabel(entry,language);
+  metaState.matches=[];metaState.active=0;metaState.open=false;metaState.filter=metaState.filter||'all';
+  void loadMetaBuilds(false);
+  if(view==='builds')renderMeta();
+}
+function setMetaFilter(filter){
+  if(!['all','solo','group','zvz','avalon'].includes(filter)||metaState.filter===filter)return;
+  metaState.filter=filter;
+  if(metaState.weapon){void loadMetaBuilds(false);if(view==='builds')renderMeta();}
+  else if(view==='builds')renderMeta();
+}
 function renderSettings(){
   shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false},{heading,button,esc,I}));
 }
@@ -1530,8 +1787,8 @@ function updateUserCounter(){
   const value=count===null?'—':count.toLocaleString(localeOf(language));
   el.innerHTML='<div class="eyebrow">'+esc(translate('Пользователи',language))+'</div>'+
     '<strong>'+esc(value)+'</strong>'+
-    '<small>'+esc(translate('по загрузкам GitHub · обновляется раз в 10 минут',language))+'</small>';
-  el.title=translate('Оценка по числу скачиваний Windows-сборок AO Liana на GitHub. Обновляется раз в 10 минут.',language);
+    '<small>'+esc(translate('оценка по скачиваниям одной версии · раз в 10 минут',language))+'</small>';
+  el.title=translate('Оценка числа пользователей по максимуму скачиваний Windows-сборки одной версии AO Liana на GitHub. Обновляется раз в 10 минут.',language);
   el.setAttribute('aria-label',translate('Пользователи',language)+': '+value);
 }
 async function refreshUserCounter(){
@@ -1637,7 +1894,7 @@ function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='overlay')renderOverlay();else if(view==='settings')renderSettings();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='routes')renderRoutes();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='builds')renderMeta();else if(view==='overlay')renderOverlay();else if(view==='settings')renderSettings();else renderCraft();}
 function go(action){
   if(action==='welcome-start'){
     if(!welcomeOpen)return;
@@ -1708,6 +1965,20 @@ function go(action){
     void requestSync();return;
   }
   if(action==='settings-retry'){void refreshDesktopSettings(true);return;}
+  if(action==='meta-refresh'||action==='meta-retry'){void loadMetaBuilds(true);return;}
+  if(action==='route-retry'){routeState.error='';routeState.loading=true;renderRoutes();void loadRoutePlanner(true);return;}
+  if(action==='route-new'){modal('Новый маршрут','<label class="field">Название маршрута<input name="name" maxlength="60" required placeholder="Например, Маршрут по чёрным зонам"></label>'+actions('Создать маршрут'),'route-new');return;}
+  if(action==='route-rename'){
+    const route=routeState.data?.routes.find(item=>item.id===routeState.selected);if(!route)return;
+    modal('Переименовать маршрут','<label class="field">Название маршрута<input name="name" maxlength="60" required value="'+esc(route.name)+'"></label>'+actions('Сохранить'),'route-rename');return;
+  }
+  if(action==='route-delete'){
+    const route=routeState.data?.routes.find(item=>item.id===routeState.selected);if(!route)return;
+    modal('Удалить маршрут','<p>'+esc(route.name)+'</p><p class="muted">'+esc(translate('Маршрут и его порталы будут удалены. История проверок сохранится.',language))+'</p>'+actions('Удалить'),'route-delete');return;
+  }
+  if(action==='route-history-clear'){modal('Очистить историю','<p>'+esc(translate('Удалить все проверки порталов за сегодня?',language))+'</p>'+actions('Очистить'),'route-history-clear');return;}
+  if(action==='route-notifications-toggle'){void toggleRouteNotifications();return;}
+  if(action==='route-add-live'){addLiveRouteStop();return;}
   if(action==='update-open'){
     if(view!=='settings'){view='settings';markViewEnter();closeModal();render();void refreshDesktopSettings(true);}
     void refreshUpdateState();
@@ -1772,6 +2043,15 @@ document.addEventListener('click',e=>{
   const period=e.target.closest('[data-valuation-period]');if(period){setValuationPeriod(period.dataset.valuationPeriod);return;}
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
+  if(!e.target.closest('.meta-input-wrap'))hideMetaResults();
+  const metaPick=e.target.closest('[data-pick-meta]');if(metaPick){selectMetaWeapon(metaPick.dataset.pickMeta);return;}
+  const metaFilter=e.target.closest('[data-meta-filter]');if(metaFilter){setMetaFilter(metaFilter.dataset.metaFilter);return;}
+  const noteClose=e.target.closest('[data-route-note-close]');if(noteClose){dismissRouteNote(noteClose.dataset.routeNoteClose);return;}
+  const routeSelect=e.target.closest('[data-route-select]');if(routeSelect){if(routeState.selected!==routeSelect.dataset.routeSelect){routeState.selected=routeSelect.dataset.routeSelect;if(view==='routes')renderRoutes();}return;}
+  const routeCheck=e.target.closest('[data-route-check]');if(routeCheck){void routeMutate('/api/routes/check',{routeId:routeState.selected,stopId:routeCheck.dataset.routeCheck,source:'manual'},{ok:'Портал отмечен проверенным'});return;}
+  const routeMove=e.target.closest('[data-route-move]');if(routeMove){void routeMutate('/api/routes/stops/move',{routeId:routeState.selected,stopId:routeMove.dataset.routeMove,direction:Number(routeMove.dataset.dir)});return;}
+  const routeRemove=e.target.closest('[data-route-remove]');if(routeRemove){void routeMutate('/api/routes/stops/remove',{routeId:routeState.selected,stopId:routeRemove.dataset.routeRemove},{ok:'Портал убран из маршрута'});return;}
+  const routeReset=e.target.closest('[data-route-timer-reset]');if(routeReset){void routeMutate('/api/routes/timer/reset',{routeId:routeState.selected,stopId:routeReset.dataset.routeTimerReset},{ok:'Таймер сброшен'});return;}
   const pick=e.target.closest('[data-pick-item]');if(pick){selectCraftItem(pick.dataset.pickItem);return;}
   const fav=e.target.closest('[data-trade-favorite]');if(fav){void toggleTradeFavorite(fav.dataset.tradeFavorite,fav.dataset.favorite!=='true');return;}
   const welcomeLang=e.target.closest('[data-welcome-language]');
@@ -1792,7 +2072,9 @@ document.addEventListener('click',e=>{
     closeModal();render();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
+    if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
     if(view==='trades')refreshTradesNow();
+    if(view==='routes'){void pollRouteLive();if(routeState.data)void loadRoutePlanner(true);}
     if(view==='overlay'){
       if(!overlayState.config)void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
       Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit')]).then(([mv,le])=>{
@@ -1813,6 +2095,12 @@ document.addEventListener('keydown',e=>{
     if(open&&e.key==='Enter'&&mapSearchMatches[mapSearchActive]){e.preventDefault();openMapZone(mapSearchMatches[mapSearchActive]);return;}
     if(e.key==='Escape'){hideMapSearch();return;}
   }
+  if(e.target.id==='meta-weapon'){
+    const open=metaState.open&&!$('#meta-results')?.classList.contains('hidden');
+    if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveMetaSearch(e.key==='ArrowDown'?1:-1);return;}
+    if(open&&e.key==='Enter'&&metaState.matches[metaState.active]){e.preventDefault();selectMetaWeapon(metaState.matches[metaState.active].id);return;}
+    if(e.key==='Escape'){hideMetaResults();return;}
+  }
   if(e.target.id==='craft-item'){
     const open=!$('#craft-results')?.classList.contains('hidden');
     if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveItemSearch(e.key==='ArrowDown'?1:-1);return;}
@@ -1830,6 +2118,15 @@ document.addEventListener('input',e=>{
   if(t.dataset.compareQuery!==undefined){comparison.queries[Number(t.dataset.compareQuery)]=t.value;return;}
   if(t.id==='capture-identity'){capture.identityDraft=t.value;capture.identityDirty=true;return;}
   if(t.id==='map-zone-query'){updateMapSearch(t.value);return;}
+  if(t.id==='meta-weapon'){
+    metaState.query=t.value;
+    if(metaState.weapon&&t.value!==weaponLabel(metaState.weapon,language)){
+      metaState.weapon=null;metaState.data=null;metaState.priceMap={};metaState.error='';metaState.loading=false;
+      metaState.request++;metaState.priceRequest++;updateMetaOutput();
+    }
+    metaState.matches=searchWeapons(t.value,metaWeapons,8);metaState.active=0;metaState.open=Boolean(t.value.trim());
+    updateMetaDropdown();return;
+  }
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
   if(t.dataset.craft==='qty'&&t.tagName==='INPUT'){
     craft.qty=Math.max(1,Math.ceil(Number(t.value)||1));updateMaterialQuantities();updateTotals();return;
@@ -1886,8 +2183,10 @@ document.addEventListener('change',e=>{
     region=t.value;statsState={};comparisonRequest++;
     craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();cancelBestSalePending();
     comparison={queries:comparison.queries,matches:null,ids:['',''],profiles:null,loading:false,error:''};
+    metaState.request++;metaState.priceRequest++;metaState.region='';metaState.data=null;metaState.priceMap={};metaState.loading=false;metaState.error='';
     if(view==='craft'){renderCraft();}
     else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='settings')renderSettings();
+    else if(view==='builds'){if(metaState.weapon)void loadMetaBuilds(false);renderMeta();}
   }
   if(t.id==='capture-adapter'){capture.adapterChoice=t.value;try{localStorage.setItem('avalon-capture-adapter',t.value);}catch{}return;}
   if(t.id==='craft-focus'){craft.focus=t.checked;renderCraft();}
@@ -1920,8 +2219,11 @@ document.addEventListener('change',e=>{
   if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateMaterialQuantities();updateTotals();}
 });
 document.addEventListener('focusin',e=>{if(e.target.id==='craft-item')e.target.select();});
-document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item]'))e.preventDefault();});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item],[data-pick-meta]'))e.preventDefault();});
 document.addEventListener('focusout',e=>{
+  if(e.target.id==='meta-weapon')setTimeout(()=>{
+    if(!document.activeElement?.closest('.meta-input-wrap'))hideMetaResults();
+  },0);
   if(e.target.id==='craft-item')setTimeout(()=>{
     if(!document.activeElement?.closest('.item-search')){
       hideItemSearch();const input=$('#craft-item');if(input)input.value=itemChoice(craft.id);
@@ -1966,6 +2268,30 @@ document.addEventListener('submit',e=>{
     return;
   }
   if(f.dataset.form==='stats'){searchPlayers(d.query.trim());return;}
+  if(f.dataset.form==='meta-search'){
+    const query=String(d.weapon??metaState.query??'').trim();
+    const pick=metaState.open&&metaState.matches[metaState.active]?metaState.matches[metaState.active]:searchWeapons(query,metaWeapons,1)[0];
+    if(!pick){toast('Оружие не найдено');return;}
+    selectMetaWeapon(pick.id);return;
+  }
+  if(f.dataset.form==='route-new'){void submitRouteNew(String(d.name||'').trim());return;}
+  if(f.dataset.form==='route-rename'){void submitRouteRename(String(d.name||'').trim());return;}
+  if(f.dataset.form==='route-delete'){void submitRouteDelete();return;}
+  if(f.dataset.form==='route-history-clear'){void submitRouteHistoryClear();return;}
+  if(f.dataset.form==='route-add-stop'){
+    const raw=String(d.zone||'').trim();
+    if(!raw){toast('Введите название портала');return;}
+    const zone=resolveAvalonZone(raw);
+    if(!zone){toast('Зона не найдена в базе Авалона');return;}
+    void routeMutate('/api/routes/stops/add',{routeId:routeState.selected,zone},{ok:'Портал добавлен'});
+    return;
+  }
+  if(f.dataset.form==='route-timer-start'){
+    const minutes=Number(d.minutes);
+    if(!Number.isFinite(minutes)||minutes<1||minutes>240){toast('Проверьте параметры таймера');return;}
+    void routeMutate('/api/routes/timer/start',{routeId:routeState.selected,stopId:f.dataset.stopId,minutes:Math.round(minutes)},{ok:'Таймер запущен'});
+    return;
+  }
 });
 document.addEventListener('error',e=>{
   if(e.target instanceof HTMLImageElement&&e.target.closest('.item-frame'))e.target.parentElement.classList.add('image-missing');
@@ -1979,6 +2305,7 @@ async function loadStaticData(){
   zones=nextZones;recipes=nextRecipes.filter(r=>!extra.has(r.uniquename)).concat(dragon.recipes);
   names=nextNames;localized=Object.assign(nextLocalized,dragon.names);focusCosts=dragon.focusCosts||{};
   searchIndex=makeSearchIndex(recipes,localized,names);
+  metaWeapons=weaponIndex(recipes,localized,names);
 }
 async function refreshOpenData(){
   if(craftOpened&&recipe())void loadPrices(true);
@@ -2038,6 +2365,7 @@ async function init(){
     maybeShowReminders();
     startCapturePolling();void pollCapture();
     startTradesPolling();void refreshTrades();
+    void loadRoutePlanner(true);
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
 function resumeLivePolling(){
@@ -2055,6 +2383,8 @@ window.addEventListener('pageshow',()=>resumeLivePolling());
 document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
 init();
 setInterval(()=>{if(!document.hidden)void pollSync();},30000);
+setInterval(()=>{if(!document.hidden)tickRouteTimers();},1000);
+setInterval(()=>{if(!document.hidden&&view==='routes')void pollRouteLive();},2000);
 setInterval(()=>{if(!document.hidden)void refreshUserCounter();},10*60*1000);
 setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{

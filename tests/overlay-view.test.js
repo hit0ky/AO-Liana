@@ -128,6 +128,7 @@ test('buff timer formats remaining time compactly', () => {
   assert.equal(formatBuffTime(90000), '1:30');
   assert.equal(formatBuffTime(3600000), '1:00:00');
   assert.equal(formatBuffTime(3661001), '1:01:02');
+  assert.equal(formatBuffTime(15 * 86400000 + 19 * 3600000 + 5000), '15d 19h');
 });
 
 test('overlay renders active buffs with icons, stacks, timer and warning state', () => {
@@ -136,7 +137,8 @@ test('overlay renders active buffs with icons, stacks, timer and warning state',
     buffs: [
       { id: 4092, name: 'SPRINT', stacks: 1, durationMs: 60000, remainingMs: 45000, endsAt: 500000 },
       { id: 4222, name: 'FOOD_HEALTH_REG_P1', stacks: 3, durationMs: 1800000, remainingMs: 8000, endsAt: 800000 },
-      { id: 7, name: 'EXPIRED', stacks: 1, durationMs: 5000, remainingMs: 0, endsAt: 1000 }
+      { id: 7, name: 'EXPIRED', stacks: 1, durationMs: 5000, remainingMs: 0, endsAt: 1000 },
+      { id: 2944, name: 'RENDINGCOMBO_ROOT', kind: 'debuff', stacks: 1, durationMs: 20000, remainingMs: 15000, endsAt: 500000 }
     ]
   };
   const html = overlayBody(state, { ...DEFAULT_OVERLAY, widgets: ['buffs'] }, null, 'ru');
@@ -153,6 +155,9 @@ test('overlay renders active buffs with icons, stacks, timer and warning state',
   assert.match(html, /class="ov-buff warn"[^>]*data-buff-id="4222"/);
   assert.match(html, /0:08/);
   assert.match(html, /class="ov-buff expired"[^>]*data-buff-id="7"/);
+  assert.match(html, /class="ov-buff debuff" data-buff-id="2944"/);
+  assert.match(html, /src="\/spell-image\/RENDINGCOMBO_ROOT"/);
+  assert.match(html, /0:15/);
   assert.equal(html.includes('Нет активных баффов'), false);
 });
 

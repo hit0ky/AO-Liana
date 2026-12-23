@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   createUserCounter,
-  countWindowsDownloads,
+  estimateWindowsUsers,
   USER_COUNTER_CACHE_MS
 } from '../src/user-counter.js';
 
@@ -25,7 +25,7 @@ function release(downloads, extra = []) {
   };
 }
 
-test('countWindowsDownloads sums only published Windows release downloads', () => {
+test('estimateWindowsUsers takes the most downloaded published Windows release', () => {
   const releases = [
     { draft: true, assets: [{ name: 'AO-Liana-9.9.9-Windows-x64.zip', download_count: 1000 }] },
     { prerelease: true, assets: [{ name: 'AO-Liana-9.9.8-Windows-x64.zip', download_count: 500 }] },
@@ -41,13 +41,14 @@ test('countWindowsDownloads sums only published Windows release downloads', () =
         null
       ]
     },
+    { assets: [{ name: 'AO-Liana-2.5.2-Windows-x64.zip', download_count: 14 }] },
     { assets: null },
     null
   ];
-  assert.equal(countWindowsDownloads(releases), 20);
-  assert.equal(countWindowsDownloads([]), 0);
-  assert.throws(() => countWindowsDownloads({}), /GitHub/);
-  assert.throws(() => countWindowsDownloads(null), /GitHub/);
+  assert.equal(estimateWindowsUsers(releases), 20);
+  assert.equal(estimateWindowsUsers([]), 0);
+  assert.throws(() => estimateWindowsUsers({}), /GitHub/);
+  assert.throws(() => estimateWindowsUsers(null), /GitHub/);
 });
 
 test('user counter caches counts for ten minutes, dedupes refreshes and keeps stale data', async () => {
@@ -73,7 +74,7 @@ test('user counter caches counts for ten minutes, dedupes refreshes and keeps st
 
     payload = [release(10), release(5)];
     const first = await counter.get();
-    assert.equal(first.count, 15);
+    assert.equal(first.count, 10);
     assert.equal(first.updatedAt, current);
     assert.equal(first.refreshMs, 600000);
     assert.equal(first.stale, false);
@@ -83,7 +84,7 @@ test('user counter caches counts for ten minutes, dedupes refreshes and keeps st
     payload = [release(20)];
     current += USER_COUNTER_CACHE_MS - 1;
     const cached = await counter.get();
-    assert.equal(cached.count, 15);
+    assert.equal(cached.count, 10);
     assert.equal(calls, 1);
 
     current += 1;

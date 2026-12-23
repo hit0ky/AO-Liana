@@ -1,4 +1,4 @@
-AO Liana 2.5.7 for Windows x64
+AO Liana 2.5.8 for Windows x64
 ================================
 
 ENGLISH
@@ -10,11 +10,18 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.7:
-- Updates that have already started can be cancelled in Settings -> Updates
-  (download, checksum verification or extraction); partial files are removed.
-- Added a sidebar community user counter based on public GitHub downloads of
-  Windows builds, refreshed every 10 minutes without telemetry.
+What's new in 2.5.8 (hotfix):
+- We are sorry: the portal finder broke in the previous update. This hotfix
+  fixes it: portal search works again and OCR portal-zone detection in the
+  overlay is more reliable.
+- Added the Avalon Routes Planner: saved portal routes, timers with expiry
+  notifications and the history of portals checked today.
+- Added quick build/meta search by weapon with solo/group/ZvZ/Avalon filters
+  and approximate set cost from current market prices.
+- The buffs overlay no longer shows infinite mount states; temporary buffs are
+  green and debuffs such as root, stun or poison are red.
+- Settings are always available from the top bar, and the community user
+  counter now estimates users from the most downloaded single release.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -53,6 +60,12 @@ files, autostart and all app data, including history, settings and cache in
 
 Roads of Avalon: search a portal to see its chests; the last checked portal
 stays on top, and earlier portals are kept in Search history.
+
+Avalon Routes Planner lets you save your own portal routes, start portal
+timers with notifications, and keep the history of portals checked today.
+The Builds & Meta section searches popular killboard builds by weapon, with
+solo / group / ZvZ / Avalon filters and an approximate set cost from AODP
+market prices.
 
 Internet access is needed for player statistics, market prices and item icons.
 
@@ -133,11 +146,13 @@ change width and height independently, and click "Готово" ("Done"). The
 chosen corner, size and position are remembered.
 
 In the Overlay section you can also enable the "Buffs" block (requires
-capture to be running): active buffs of your character appear as a compact
-grid of spell icons with stack counts, the remaining time under each icon
-and a thin duration bar. Timers count down without hovering, turn amber in
-the last 10 seconds, and expired buffs disappear. Spell icons are loaded
-from Albion Online Render, with a letter fallback if an icon is unavailable.
+capture to be running): temporary buffs and debuffs of your character appear
+as a compact grid of spell icons with stack counts, the remaining time under
+each icon and a thin duration bar. Buffs are green, debuffs such as root,
+stun or poison are red, timers turn amber in the last 10 seconds, and
+expired effects disappear; infinite mount states are ignored. Spell icons
+are loaded from Albion Online Render, with a letter fallback if an icon is
+unavailable.
 
 The live session stat counters (PvE fame, fame credits, Might, Favor) are
 always shown in the app's top bar.
@@ -149,7 +164,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.7 для Windows x64
+AO Liana 2.5.8 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -158,11 +173,18 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.7:
-- Начавшееся обновление можно отменить в разделе «Настройки → Обновления»
-  (загрузку, проверку контрольной суммы или распаковку); временные файлы удаляются.
-- Добавлен счётчик сообщества в боковой панели по публичному числу скачиваний
-  Windows-сборок на GitHub; обновляется раз в 10 минут без телеметрии.
+Что нового в 2.5.8 (хотфикс):
+- Извиняемся: порталлер сломался в прошлом обновлении. Этот хотфикс
+  исправляет его — поиск порталов снова работает, а OCR-определение зоны
+  портала в оверлее стало надёжнее.
+- Добавлен планировщик маршрутов по порталам Авалона: свои маршруты,
+  таймеры с уведомлениями и история проверок за сегодня.
+- Добавлен быстрый поиск билдов и меты по оружию с фильтрами
+  «соло / группа / ZvZ / Avalon» и оценкой стоимости сета.
+- Оверлей баффов больше не показывает бесконечные состояния маунта;
+  временные баффы зелёные, дебаффы вроде рута, стана и яда — красные.
+- «Настройки» теперь всегда доступны в верхней панели, а счётчик сообщества
+  оценивает аудиторию по максимуму скачиваний одной версии.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -204,6 +226,11 @@ Get-FileHash -Algorithm SHA256; сборка не подписана, см. SECU
 
 Дороги Авалона: найдите портал, чтобы увидеть сундуки; последний проверенный
 портал остаётся главным, а предыдущие складываются в «Историю поиска».
+
+Планировщик маршрутов Авалона позволяет сохранять свои маршруты по порталам,
+запускать таймеры с уведомлениями и хранить историю проверок за сегодня.
+Раздел «Билды и мета» ищет популярные билды из killboard по оружию с фильтрами
+«соло / группа / ZvZ / Avalon» и показывает примерную стоимость сета по ценам AODP.
 
 Для статистики игроков, рыночных цен и загрузки иконок нужен интернет.
 
@@ -282,11 +309,12 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 размер и положение запоминаются.
 
 В разделе «Оверлей» также можно включить блок «Баффы» (для него должен
-работать захват): активные баффы вашего персонажа показываются компактной
-сеткой иконок способностей со стаками, временем до окончания под каждой
-иконкой и тонкой полосой длительности. Таймеры идут сами, без наведения
-курсора, в последние 10 секунд подсвечиваются янтарным, а истёкшие баффы
-исчезают. Иконки способностей загружаются с Albion Online Render, а если
+работать захват): временные баффы и дебаффы вашего персонажа показываются
+компактной сеткой иконок способностей со стаками, временем до окончания под
+каждой иконкой и тонкой полосой длительности. Баффы зелёные, дебаффы вроде
+рута, стана или яда — красные, в последние 10 секунд таймер подсвечивается
+янтарным, а истёкшие эффекты исчезают; бесконечные состояния маунта не
+учитываются. Иконки способностей загружаются с Albion Online Render, а если
 иконка недоступна, показывается первая буква названия.
 
 Живые счётчики статистики за сессию (слава PvE, свободка, могущество,

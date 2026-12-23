@@ -96,11 +96,17 @@ jobs:
           $windowsHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$windowsZip").Hash.ToLowerInvariant()
           $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$sourceZip").Hash.ToLowerInvariant()
           $changes = @()
-          $prev = git describe --tags --abbrev=0 "$tag^" 2>$null
-          if ($LASTEXITCODE -eq 0 -and $prev) {
-            $changes = @(git log --no-merges --pretty=format:"- %s" "$prev..$tag")
-          } else {
-            $changes = @(git log --no-merges -n 10 --pretty=format:"- %s" $tag)
+          $customNotesPath = Join-Path (Get-Location) '.github/release-notes.md'
+          if (Test-Path -LiteralPath $customNotesPath) {
+            $changes = @(Get-Content -LiteralPath $customNotesPath | Where-Object { $_.Trim() })
+          }
+          if (-not $changes -or $changes.Count -eq 0) {
+            $prev = git describe --tags --abbrev=0 "$tag^" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $prev) {
+              $changes = @(git log --no-merges --pretty=format:"- %s" "$prev..$tag")
+            } else {
+              $changes = @(git log --no-merges -n 10 --pretty=format:"- %s" $tag)
+            }
           }
           if (-not $changes -or $changes.Count -eq 0) { $changes = @("- Automated build from tag $tag.") }
           $notes = @(

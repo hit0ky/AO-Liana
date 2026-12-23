@@ -62,12 +62,12 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 ## Community counter / Счётчик сообщества
 
-- The sidebar user counter is an estimate based on public GitHub release asset `download_count` values for `AO-Liana-*-Windows-x64.zip`, summed across published releases via `https://api.github.com/repos/hit0ky/AO-Liana/releases?per_page=100`. It refreshes every 10 minutes in both the backend cache and the UI.
+- The sidebar user counter is an estimate based on public GitHub release asset `download_count` values for `AO-Liana-*-Windows-x64.zip`, taking the highest per-release total across published releases via `https://api.github.com/repos/hit0ky/AO-Liana/releases?per_page=100` so cumulative downloads from updates are not added together. It refreshes every 10 minutes in both the backend cache and the UI.
 - It is not unique-user tracking: no identifiers, device data or telemetry are sent, and no new network hosts are contacted. GitHub only sees ordinary anonymous API requests.
 
 ## Data folder / Папка данных
 
-AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
+AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, saved routes and portal check history `routes.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
 
 `AvalonAtlas` (and `.avalon-atlas`) are **legacy folder names from earlier builds** of the same app (previously called Avalon Atlas). They are intentionally kept for backward compatibility so existing settings and history survive updates. Both paths are local-only and the uninstaller removes them. Other than the optional `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `AOLiana` for autostart and temporary OCR files in `%TEMP%`, AO Liana does not write to user profile or system locations.
 

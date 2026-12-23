@@ -21,20 +21,22 @@ function allowedUrl(value) {
   return '';
 }
 
-export function countWindowsDownloads(releases) {
+export function estimateWindowsUsers(releases) {
   if (!Array.isArray(releases)) throw new Error('Некорректный ответ GitHub');
-  let total = 0;
+  let peak = 0;
   for (const release of releases) {
     if (!release || typeof release !== 'object' || release.draft === true || release.prerelease === true) continue;
     const assets = Array.isArray(release.assets) ? release.assets : [];
+    let downloads = 0;
     for (const asset of assets) {
       if (!asset || typeof asset !== 'object') continue;
       if (!WINDOWS_ASSET_PATTERN.test(String(asset.name || ''))) continue;
       const count = Number(asset.download_count);
-      if (Number.isFinite(count) && count > 0) total += Math.floor(count);
+      if (Number.isFinite(count) && count > 0) downloads += Math.floor(count);
     }
+    if (downloads > peak) peak = downloads;
   }
-  return total;
+  return peak;
 }
 
 export function createUserCounter(options = {}) {
@@ -63,7 +65,7 @@ export function createUserCounter(options = {}) {
       let payload;
       try { payload = await response.json(); }
       catch { throw new Error('Некорректный JSON от GitHub'); }
-      const count = countWindowsDownloads(payload);
+      const count = estimateWindowsUsers(payload);
       const updatedAt = now();
       cached = { count, updatedAt, fetchedAt: updatedAt };
       failure = '';
