@@ -421,11 +421,7 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 @media(max-width:1100px){.stats-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.stats-cols-4{grid-template-columns:1fr}}
 
-/* Discord contact in sidebar */
-.user-counter{margin-bottom:8px;padding:9px 10px}
-.user-counter .eyebrow{font-size:9px;letter-spacing:1.3px}
-.user-counter strong{display:block;margin-top:4px;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--teal2)}
-.user-counter small{display:block;margin-top:2px;font-size:9.5px;line-height:1.35;color:var(--muted)}
+/* Discord server link in sidebar */
 .discord-card{margin-bottom:4px;padding:9px 10px}
 .discord-card .eyebrow{font-size:9px;letter-spacing:1.3px}
 .discord-id{display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;padding:7px 8px;text-align:left;border:1px solid #372a45;border-radius:8px;background:#22192e;text-decoration:none;transition:border-color .18s,background .18s}

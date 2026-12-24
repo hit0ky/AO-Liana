@@ -13,7 +13,7 @@ import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
-import { createUserCounter } from './user-counter.js';
+import { createDiscordLink } from './discord-link.js';
 import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
 import { createRoutePlannerService } from './route-planner.js';
 
@@ -64,8 +64,8 @@ const updates=createUpdateService({
   currentVersion: process.env.AO_LIANA_VERSION || undefined,
   onSignal: line => console.log('AO-UPDATE:' + line)
 });
-const userCounter = createUserCounter({
-  releasesUrl: process.env.AO_LIANA_RELEASES_FEED || undefined
+const discord = createDiscordLink({
+  feedUrl: process.env.AO_LIANA_DISCORD_FEED || undefined
 });
 function ensureCapture() {
   if (capture.state().status !== 'stopped') return;
@@ -350,7 +350,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'Маршрут не найден' });
     }
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/stats/users') return send(res, 200, await userCounter.get());
+      if (url.pathname === '/api/discord') return send(res, 200, await discord.get());
       const region = regions[url.searchParams.get('region') || 'eu'];
       if (!region) return send(res, 400, { error: 'Неизвестный регион' });
       if(url.pathname==='/api/sync')return send(res,200,sync.status());

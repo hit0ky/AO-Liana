@@ -1,2 +1,2 @@
-- Счётчик сообщества больше не показывает 0, когда статистика скачиваний GitHub временно недоступна: показывается прочерк, а затем реальное число.
-- The community counter no longer shows 0 when GitHub download stats are temporarily unavailable; it shows a dash and later the real count.
+- Счётчик пользователей убран; карточка Discord в боковой панели теперь ведёт на Discord-сервер AO Liana, а ссылка-приглашение обновляется при запуске и раз в 30 минут.
+- The user counter has been removed; the sidebar Discord card now links to the AO Liana Discord server, with the invite refreshed on startup and every 30 minutes.

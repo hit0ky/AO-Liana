@@ -13,7 +13,7 @@ Security fixes are provided for the latest released version and the `main` branc
 ## Security model / Модель безопасности
 
 - **No game memory reading, client injection or modification, game file changes or gameplay automation.** AO Liana only reads network traffic passively and uses public web APIs plus local UI state.
-- **No telemetry, analytics, advertising or webhooks.** Credentials, passwords, cookies, Discord tokens, browser profiles and other secrets are not collected or stored. The community user counter reads only public GitHub release download counts and does not identify users.
+- **No telemetry, analytics, advertising or webhooks.** Credentials, passwords, cookies, Discord tokens, browser profiles and other secrets are not collected or stored.
 - **Local-only server.** The Node.js backend listens on loopback (`127.0.0.1`) and serves the bundled WebView2 UI. It is not exposed to the network. State-changing POST requests require same-origin `application/json` requests and have a 64 KB body limit.
 - **Isolated storage.** The app has its own WebView2 profile and does not open or read your regular browser profile.
 - **No obfuscation or hidden scripts.** The application is plain JavaScript/HTML/CSS and C# compiled from the visible `desktop/` sources. There are no npm runtime dependencies; Node.js and WebView2 libraries are bundled with their licenses.
@@ -24,15 +24,15 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 | Domain | Purpose |
 | --- | --- |
-| `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates and read public release download counts for the community counter |
+| `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates |
 | `github.com` | Update download links, fallback update checks via the releases Atom feed and `SHA256SUMS.txt`, release links opened in the browser |
-| `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps` |
+| `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps` and the current Discord invite from `hit0ky/AO-Liana/main/discord.json` |
 | `gameinfo-ams.albiononline.com`, `gameinfo.albiononline.com`, `gameinfo-sgp.albiononline.com` | Albion Online public game API (Europe, Americas, Asia) |
 | `europe.albion-online-data.com`, `west.albion-online-data.com`, `east.albion-online-data.com` | Albion Online Data Project market prices |
 | `killboard-1.com` | Kill/death details and victim inventory |
 | `render.albiononline.com` | Item and spell icons |
 | `npcap.com` | Official Npcap homepage and installer downloads (`/dist/`) |
-| `discord.com` | Opened only when the user clicks the Discord profile link |
+| `discord.com` / `discord.gg` | Discord server invite from `discord.json`, opened only when the user clicks the sidebar Discord card |
 | `127.0.0.1` / `localhost` | Local backend loopback only |
 
 `wiki.albiononline.com` appears only as an attribution URL inside bundled data and is not requested. Microsoft Edge WebView2 Runtime may perform its own Microsoft update checks; that is the third-party runtime, not AO Liana code.
@@ -59,11 +59,6 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 - Automatic checks at startup and every 30 minutes can be disabled in **Settings → Updates → Check for updates automatically**. Manual **Check for updates** always remains available. Settings are stored in `desktop.json` under the legacy data folder.
 - Downloading, checksum verification and extraction can be cancelled from **Settings → Updates**; partial files and the staged version are removed. Installation after the restart signal has been sent is not cancellable.
 - Trust is anchored in HTTPS to GitHub and the repository's release permissions; there is no separate code-signing key for the update feed.
-
-## Community counter / Счётчик сообщества
-
-- The sidebar user counter is an estimate based on public GitHub release asset `download_count` values for `AO-Liana-*-Windows-x64.zip`, taking the highest per-release total across published releases via `https://api.github.com/repos/hit0ky/AO-Liana/releases?per_page=100` so cumulative downloads from updates are not added together. It refreshes every 10 minutes in both the backend cache and the UI.
-- It is not unique-user tracking: no identifiers, device data or telemetry are sent, and no new network hosts are contacted. GitHub only sees ordinary anonymous API requests.
 
 ## Data folder / Папка данных
 

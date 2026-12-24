@@ -120,7 +120,7 @@ let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
-let userCounter={count:null,updatedAt:0,loading:false,error:''};
+let discordState={url:'https://discord.gg/J4mpNpfyCP',loading:false};
 let npcapDismissed=false;
 let npcapReminderPending=false,npcapReminderShown=false,npcapLaunchChecked=false,appReady=false;
 let updateReminderPending=false,updateReminderShown=false,updateLaunchChecked=false;
@@ -157,17 +157,17 @@ function shell(body){
   const viewEnter=pendingViewEnter||(view===viewEnterView&&performance.now()<viewEnterUntil);
   app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
-    '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
-    '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
-    '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.18 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
+    '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
+    '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
+    '<div class="side-foot">AO Liana · v2.5.19 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
   updateNpcapNotice();
   updateSyncIndicator();
   updateUpdateIndicator();
-  updateUserCounter();
+  applyDiscordLink();
   updateTopStats();
 }
 function currentNpcap(){return capture.data?.npcap||capture.npcap||null;}
@@ -1828,28 +1828,21 @@ async function cancelUpdate(){
   ensureUpdatePolling();
   if(updateState.data?.status==='available')toast('Обновление отменено');
 }
-function updateUserCounter(){
-  const el=$('#user-counter');if(!el)return;
-  const count=Number.isFinite(userCounter.count)?Math.max(0,Math.floor(userCounter.count)):null;
-  const value=count===null?'—':count.toLocaleString(localeOf(language));
-  el.innerHTML='<div class="eyebrow">'+esc(translate('Пользователи',language))+'</div>'+
-    '<strong>'+esc(value)+'</strong>'+
-    '<small>'+esc(translate('оценка по скачиваниям всех версий · раз в 10 минут',language))+'</small>';
-  el.title=translate('Оценка числа пользователей по скачиваниям Windows-сборок всех версий AO Liana на GitHub без повторного учёта одной версии. Обновляется раз в 10 минут.',language);
-  el.setAttribute('aria-label',translate('Пользователи',language)+': '+value);
+function applyDiscordLink(){
+  const el=$('#discord-link');if(!el)return;
+  if(/^https:\/\/(discord\.gg|discord\.com|www\.discord\.com|discordapp\.com)\//i.test(discordState.url))el.href=discordState.url;
+  el.title=translate('Открыть Discord-сервер AO Liana',language);
+  el.setAttribute('aria-label',translate('Открыть Discord-сервер AO Liana',language));
 }
-async function refreshUserCounter(){
-  if(userCounter.loading)return;
-  userCounter.loading=true;
+async function refreshDiscordLink(){
+  if(discordState.loading)return;
+  discordState.loading=true;
   try{
-    const next=await json('/api/stats/users');
-    const raw=next?.count;
-    const count=raw===null||raw===undefined||raw===''?NaN:Number(raw);
-    if(Number.isFinite(count)){userCounter.count=count;userCounter.updatedAt=Number(next.updatedAt)||0;userCounter.error='';}
-    else userCounter.error='user-count-unavailable';
-  }catch{userCounter.error='user-count-unavailable';}
-  finally{userCounter.loading=false;}
-  updateUserCounter();
+    const next=await json('/api/discord');
+    if(typeof next?.url==='string'&&/^https:\/\/(discord\.gg|discord\.com|www\.discord\.com|discordapp\.com)\//i.test(next.url))discordState.url=next.url;
+  }catch{}
+  finally{discordState.loading=false;}
+  applyDiscordLink();
 }
 function showUninstallModal(state, animate=true){
   const title=translate(state==='error'?'Не удалось удалить AO Liana':'Удаление AO Liana',language);
@@ -2072,10 +2065,8 @@ function go(action){
     return;
   }
   if(action==='copy-discord'){
-    const fallback=()=>{try{const ta=document.createElement('textarea');ta.value='hit0ky.';ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}};
-    const done=ok=>toast(ok?'Ник скопирован: hit0ky.':'Не удалось скопировать ник');
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText('hit0ky.').then(()=>done(true),()=>done(fallback()));
-    else done(fallback());
+    const url=discordState.url||'https://discord.gg/J4mpNpfyCP';
+    copyToClipboard(url).then(ok=>toast(ok?'Ссылка на Discord скопирована':'Не удалось скопировать ссылку'));
     return;
   }
   if(action.startsWith('player-')){playerProfile(action.slice(7));return;}
@@ -2408,9 +2399,9 @@ async function init(){
   app.innerHTML='<div class="empty">'+esc(translate('Загрузка AO Liana…',language))+'</div>';
   void checkUpdatesOnLaunch();
   void checkNpcapOnLaunch();
-  void refreshUserCounter();
   try{
     await loadStaticData();
+    void refreshDiscordLink();
     markViewEnter();
     render();void pollSync();
     appReady=true;
@@ -2424,7 +2415,7 @@ async function init(){
 function resumeLivePolling(){
   refreshTradesNow();
   if(capture.timer)void pollCapture();
-  void refreshUserCounter();
+  void refreshDiscordLink();
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
@@ -2438,7 +2429,7 @@ init();
 setInterval(()=>{if(!document.hidden)void pollSync();},30000);
 setInterval(()=>{if(!document.hidden)tickRouteTimers();},1000);
 setInterval(()=>{if(!document.hidden&&view==='routes')void pollRouteLive();},2000);
-setInterval(()=>{if(!document.hidden)void refreshUserCounter();},10*60*1000);
+setInterval(()=>{if(!document.hidden)void refreshDiscordLink();},30*60*1000);
 setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
