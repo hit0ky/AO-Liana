@@ -1,4 +1,4 @@
-AO Liana 2.5.17 for Windows x64
+AO Liana 2.5.18 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.17:
-- The "What's new" list in the update window now shows only the selected
-  interface language.
+What's new in 2.5.18:
+- The community counter no longer shows 0 when GitHub download stats are
+  unavailable; it shows a dash and refreshes with the real count later.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -155,7 +155,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.17 для Windows x64
+AO Liana 2.5.18 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -164,9 +164,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.17:
-- Список «Что нового» в окне обновления теперь показывается только на
-  выбранном языке интерфейса.
+Что нового в 2.5.18:
+- Счётчик сообщества больше не показывает 0, когда статистика скачиваний
+  GitHub недоступна: вместо этого стоит прочерк, а позже подтягивается
+  реальное число.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

@@ -1,2 +1,2 @@
-- Список «Что нового» в окне обновления теперь показывается только на выбранном языке интерфейса.
-- The "What's new" list in the update window now shows only the selected interface language.
+- Счётчик сообщества больше не показывает 0, когда статистика скачиваний GitHub временно недоступна: показывается прочерк, а затем реальное число.
+- The community counter no longer shows 0 when GitHub download stats are temporarily unavailable; it shows a dash and later the real count.
