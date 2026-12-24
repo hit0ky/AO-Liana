@@ -83,8 +83,8 @@ For the **v2.6.7** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.6.7-Windows-x64.zip` | pending | pending |
-| `AO-Liana-2.6.7-Source.zip` | pending | pending |
+| `AO-Liana-2.6.7-Windows-x64.zip` | 39,272,875 bytes | `9775b92eb71565a3cb75d9748ef334ecc0da723dfe9c47db7638745404b2c545` |
+| `AO-Liana-2.6.7-Source.zip` | 3,149,391 bytes | `b665c4c6afaaa2c17f253fb4b67ef85f56251e8a6c4d973201951a33c48abe49` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.6.7-Windows-x64.zip
@@ -185,8 +185,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.6.7-Windows-x64.zip` | pending | pending |
-| `AO-Liana-2.6.7-Source.zip` | pending | pending |
+| `AO-Liana-2.6.7-Windows-x64.zip` | 39,272,875 bytes | `9775b92eb71565a3cb75d9748ef334ecc0da723dfe9c47db7638745404b2c545` |
+| `AO-Liana-2.6.7-Source.zip` | 3,149,391 bytes | `b665c4c6afaaa2c17f253fb4b67ef85f56251e8a6c4d973201951a33c48abe49` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.6.7-Windows-x64.zip
