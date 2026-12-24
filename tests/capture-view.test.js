@@ -635,6 +635,8 @@ test('capture views show live player stats counters with icons in loot and dps v
     const html = captureLive(view, data, 'ru', h);
     assert.match(html, /player-stats-panel/);
     assert.match(html, /data-action="capture-reset-stats"/);
+    assert.match(html, /data-action="capture-reset-tracking"/);
+    assert.match(html, /Сбросить отсчёт/);
     assert.match(html, /stats-cols-4/);
     assert.match(html, /<i>sword<\/i>.*?<b>15\s025<\/b><span>Слава PvE<\/span>/);
     assert.match(html, /<i>spark<\/i>.*?<b>995<\/b><span>Свободка<\/span>/);
@@ -678,7 +680,8 @@ test('topStats and player stats show tracking time', () => {
   assert.match(html, /data-top-stat="tracking"/);
   const chip = html.match(/<div class="top-stat" data-top-stat="tracking"[^]*?<\/div>/)[0];
   assert.match(chip, /title="Отслеживание"/);
-  assert.match(chip, /<b data-tracking-elapsed>01:02:03<\/b><\/div>$/);
+  assert.match(chip, /<b data-tracking-elapsed>01:02:03<\/b>/);
+  assert.match(chip, /<button class="top-stat-reset" type="button" data-action="capture-reset-tracking" title="Сбросить отсчёт" aria-label="Сбросить отсчёт"><i>refresh<\/i><\/button><\/div>$/);
   assert.equal(chip.includes('<span>'), false);
   const live = captureLive('loot', {
     trackingMs: 125000,

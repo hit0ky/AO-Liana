@@ -430,7 +430,11 @@ export function topStats(stats, lang, I, t = value => value, trackingMs = 0) {
   ];
   return rows.map(([id, icon, label, value]) => {
     const name = escName(t(label));
-    if (id === 'tracking') return '<div class="top-stat" data-top-stat="tracking" title="' + name + '">' + I(icon) + '<b data-tracking-elapsed>' + value + '</b></div>';
+    if (id === 'tracking') {
+      const resetLabel = escName(t('Сбросить отсчёт'));
+      return '<div class="top-stat" data-top-stat="tracking" title="' + name + '">' + I(icon) + '<b data-tracking-elapsed>' + value + '</b>' +
+        '<button class="top-stat-reset" type="button" data-action="capture-reset-tracking" title="' + resetLabel + '" aria-label="' + resetLabel + '">' + I('refresh') + '</button></div>';
+    }
     return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b>' + value + '</b><span>' + name + '</span></div></div>';
   }).join('');
 }
@@ -451,7 +455,7 @@ function playerStatsPanel(data, lang, h) {
   const might = (stats.might || 0) < 1000 ? numFmt(stats.might, lang, 1) : numFmt(stats.might, lang);
   const favor = (stats.favor || 0) < 1000 ? numFmt(stats.favor, lang, 1) : numFmt(stats.favor, lang);
   return '<section class="panel player-stats-panel"><div class="panel-head"><div class="panel-title">' + I('spark') + 'Статистика игрока</div>' +
-    '<div class="panel-tools">' + h.button('Сбросить', 'trash', 'capture-reset-stats', 'small') + '</div></div>' +
+    '<div class="panel-tools">' + h.button('Сбросить отсчёт', 'refresh', 'capture-reset-tracking', 'small') + h.button('Сбросить', 'trash', 'capture-reset-stats', 'small') + '</div></div>' +
     '<div class="panel-body"><div class="stat-grid stats-cols-4">' +
     statBox(I, 'sword', numFmt(stats.pveFame, lang), 'Слава PvE') +
     statBox(I, 'spark', numFmt(stats.fameCredits, lang), 'Свободка') +

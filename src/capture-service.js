@@ -417,9 +417,9 @@ export function createCaptureService({
   }
 
   function reset(scope = 'all') {
-    const clean = ['loot', 'dps', 'stats', 'all'].includes(scope) ? scope : 'all';
-    tracker.reset(clean);
-    if (clean === 'stats' || clean === 'all') {
+    const clean = ['loot', 'dps', 'stats', 'tracking', 'all'].includes(scope) ? scope : 'all';
+    if (clean !== 'tracking') tracker.reset(clean);
+    if (clean === 'stats' || clean === 'tracking' || clean === 'all') {
       trackedMs = 0;
       if (trackingSince) trackingSince = Date.now();
     }

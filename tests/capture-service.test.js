@@ -679,6 +679,15 @@ test('capture service freezes and persists stats and tracking time across restar
       const resumed = restored.state();
       assert.ok(resumed.trackingMs >= frozen + 50, 'tracking resumes after restart');
       assert.ok(resumed.trackingMs < frozen + 1500, 'downtime is not added to tracking time');
+      const resetTracking = restored.reset('tracking');
+      assert.ok(resetTracking.trackingMs < 100, 'tracking reset clears tracking time');
+      assert.equal(resetTracking.stats.pveFame, 1750);
+      assert.equal(resetTracking.stats.fameCredits, 500);
+      assert.equal(resetTracking.stats.might, 9);
+      assert.equal(resetTracking.stats.favor, 10);
+      assert.deepEqual(resetTracking.loot, resumed.loot);
+      await delay(80);
+      assert.ok(restored.state().trackingMs >= 50, 'tracking keeps counting after manual reset');
       const reset = restored.reset('stats');
       assert.equal(reset.stats.pveFame, 0);
       assert.equal(reset.stats.might, 0);

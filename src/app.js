@@ -1353,7 +1353,7 @@ async function captureReset(scope){
     capture.data=await apiPost('/api/capture/reset',{scope});
     updateTopStats();
     if(view==='loot'||view==='dps')renderCapture();
-    toast(scope==='loot'?'Лог очищен':scope==='stats'?'Статистика сброшена':'Бой сброшен');
+    toast(scope==='loot'?'Лог очищен':scope==='stats'?'Статистика сброшена':scope==='tracking'?'Отсчёт сброшен':'Бой сброшен');
   }catch{toast('Не удалось очистить данные');}
 }
 async function saveCaptureIdentity(name){
@@ -2085,6 +2085,7 @@ function go(action){
   if(action==='capture-stop'){void captureStop();return;}
   if(action==='capture-reset-loot'){void captureReset('loot');return;}
   if(action==='capture-reset-dps'){void captureReset('dps');return;}
+  if(action==='capture-reset-tracking'){void captureReset('tracking');return;}
   if(action==='capture-reset-stats'){void captureReset('stats');return;}
   if(action==='overlay-toggle'){
     const c=overlayState.config;if(!c)return;
