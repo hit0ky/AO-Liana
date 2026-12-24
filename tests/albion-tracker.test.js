@@ -1040,6 +1040,97 @@ test('lootFeed returns own loot rows oldest-first above a cursor', () => {
   assert.deepEqual(tracker.lootFeed(0), []);
 });
 
+test('records local loot from container item moves and take-all requests', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' } });
+  const interact = guid(0x44);
+  const container = guid(0x55);
+  const foreign = guid(0x66);
+  const req = (code, params, ts) => ({ kind: 'request', code, params, timestamp: ts });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero', 54: interact }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_LOOT, { 0: 500, 3: 'Corpse' }, 20));
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 900, 1: 1841, 2: 3 }, 30));
+  tracker.handleMessage(ev(EVENTS.NEW_EQUIPMENT_ITEM, { 0: 901, 1: 4123, 2: 1 }, 31));
+  tracker.handleMessage(ev(EVENTS.ATTACH_ITEM_CONTAINER, { 0: 500, 1: container, 3: [0, 0, 900, 901] }, 40));
+
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: container, 3: 0, 4: foreign }, 100));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: foreign, 3: 0, 4: interact }, 101));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: container, 3: 0, 4: interact }, 102));
+  assert.deepEqual(tracker.lootFeed(0), []);
+
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: container, 3: 0, 4: interact }, 110));
+  assert.deepEqual(
+    tracker.lootFeed(0).map(r => [r.looter, r.lootedFrom, r.objectId, r.itemId, r.quantity]),
+    [['Hero', 'Corpse', '500', 'T4_BAG', 3]]
+  );
+
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: container, 3: 0, 4: interact }, 120));
+  assert.equal(tracker.lootFeed(0).length, 1);
+
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_GIVEN_ITEMS, { 0: container, 2: interact, 4: [900, 901], 5: [3, 1] }, 130));
+  const snap = tracker.snapshot({ now: 140 });
+  assert.deepEqual(snap.loot.rows.map(r => [r.looter, r.itemId, r.quantity]), [['Hero', 'T5_SWORD', 1], ['Hero', 'T4_BAG', 3]]);
+  assert.equal(snap.loot.totalEvents, 2);
+  assert.equal(snap.loot.totals.length, 2);
+});
+
+test('local loot uses chest bodies, positional slots, detach and cluster resets', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' } });
+  const interact = guid(0x44);
+  const container = guid(0x55);
+  const req = (code, params, ts) => ({ kind: 'request', code, params, timestamp: ts });
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero', 54: interact }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_LOOT_CHEST, { 0: 700, 3: 'TREASURE_SOLO_UNCOMMON' }, 20));
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 91, 1: 1841, 2: 2 }, 30));
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 92, 1: 4123, 2: 1 }, 31));
+  tracker.handleMessage(ev(EVENTS.ATTACH_ITEM_CONTAINER, { 0: 700, 1: container, 3: Buffer.from([0, 91, 92]) }, 40));
+
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 1, 1: container, 3: 0, 4: interact }, 50));
+  let feed = tracker.lootFeed(0);
+  assert.deepEqual(feed.map(r => [r.looter, r.lootedFrom, r.itemId, r.quantity]), [['Hero', 'TREASURE_SOLO_UNCOMMON', 'T4_BAG', 2]]);
+
+  tracker.handleMessage(ev(EVENTS.DETACH_ITEM_CONTAINER, { 0: container }, 60));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: container, 3: 0, 4: interact }, 70));
+  assert.equal(tracker.lootFeed(0).length, 1);
+
+  tracker.handleMessage(ev(EVENTS.ATTACH_ITEM_CONTAINER, { 0: 700, 1: container, 3: Buffer.from([0, 0, 92]) }, 80));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 2, 1: container, 3: 0, 4: interact }, 90));
+  assert.deepEqual(tracker.lootFeed(0).map(r => r.itemId), ['T4_BAG', 'T5_SWORD']);
+
+  const nextContainer = guid(0x77);
+  const nextInteract = guid(0x88);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 101, 1: guid(0x12), 2: 'Hero', 54: nextInteract }, 100));
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 93, 1: 1841, 2: 1 }, 110));
+  tracker.handleMessage(ev(EVENTS.ATTACH_ITEM_CONTAINER, { 0: 701, 1: nextContainer, 3: [93] }, 120));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: nextContainer, 3: 0, 4: interact }, 130));
+  assert.equal(tracker.lootFeed(0).length, 2);
+  tracker.handleMessage(ev(EVENTS.NEW_LOOT, { 0: 701, 3: 'Chest' }, 140));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: nextContainer, 3: 0, 4: nextInteract }, 150));
+  feed = tracker.lootFeed(0);
+  assert.deepEqual(feed.map(r => r.lootedFrom), ['TREASURE_SOLO_UNCOMMON', 'TREASURE_SOLO_UNCOMMON', 'Chest']);
+  assert.deepEqual(tracker.lootFeed(0, { limit: 2 }).map(r => r.itemId), ['T4_BAG', 'T5_SWORD']);
+
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 94, 1: 1841, 2: 1 }, 160));
+  tracker.reset('loot');
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 94, 1: 1841, 2: 1 }, 170));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: nextContainer, 3: 0, 4: nextInteract }, 180));
+  assert.deepEqual(tracker.lootFeed(0), []);
+});
+
+test('local loot works without a join response and requires an interact guid', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
+  tracker.setIdentity({ name: 'Hero' });
+  const container = guid(0x55);
+  const interact = guid(0x44);
+  const req = (code, params, ts) => ({ kind: 'request', code, params, timestamp: ts });
+  tracker.handleMessage(ev(EVENTS.NEW_LOOT, { 0: 500, 3: 'Corpse' }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_SIMPLE_ITEM, { 0: 900, 1: 1841, 2: 1 }, 20));
+  tracker.handleMessage(ev(EVENTS.ATTACH_ITEM_CONTAINER, { 0: 500, 1: container, 3: [900] }, 30));
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: container, 3: 0 }, 40));
+  assert.deepEqual(tracker.lootFeed(0), []);
+  tracker.handleMessage(req(OPS.INVENTORY_MOVE_ITEM, { 0: 0, 1: container, 3: 0, 4: interact }, 50));
+  assert.deepEqual(tracker.lootFeed(0).map(r => [r.looter, r.itemId]), [['Hero', 'T4_BAG']]);
+});
+
 test('stats reset scope clears only player stats unless scope is all', () => {
   const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });

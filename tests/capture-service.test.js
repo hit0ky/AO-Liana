@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCaptureService, pickAdapter } from '../src/capture-service.js';
-import { packet, command, responseBody, eventBody, types, record, guidBuffer } from './wire-fixtures.js';
+import { packet, command, responseBody, requestBody, eventBody, types, record, guidBuffer } from './wire-fixtures.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -306,6 +306,95 @@ test('capture service serves own loot rows through a cursor feed', async () => {
     const all = service.lootFeed(0, { ownOnly: false });
     assert.equal(all.rows.length, 12);
     assert.equal(all.more, true);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service records local loot from inventory move requests', async () => {
+  let captureProc = null;
+  const lootEvents = [];
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({
+    helperPath: 'fake-helper.exe',
+    itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
+    onLoot: row => lootEvents.push(row),
+    spawnImpl
+  });
+  try {
+    await service.start('');
+    const playerGuid = guidBuffer('11'.repeat(16));
+    const interactGuid = guidBuffer('44'.repeat(16));
+    const containerGuid = guidBuffer('55'.repeat(16));
+    const foreignGuid = guidBuffer('66'.repeat(16));
+    const t0 = Date.now();
+    const join = command(6, responseBody(2, 0, [
+      [0, types.compressedLong, 100],
+      [1, types.byteArray, playerGuid],
+      [2, types.string, 'Hero'],
+      [54, types.byteArray, interactGuid]
+    ]));
+    const body = command(6, eventBody(98, [
+      [0, types.compressedLong, 500],
+      [3, types.string, 'Corpse']
+    ]));
+    const simple = command(6, eventBody(32, [
+      [0, types.compressedLong, 900],
+      [1, types.compressedLong, 1841],
+      [2, types.compressedLong, 3]
+    ]));
+    const equipment = command(6, eventBody(30, [
+      [0, types.compressedLong, 901],
+      [1, types.compressedLong, 4123],
+      [2, types.compressedLong, 1]
+    ]));
+    const attach = command(6, eventBody(99, [
+      [0, types.compressedLong, 500],
+      [1, types.byteArray, containerGuid],
+      [3, types.array, [[types.compressedLong, 0], [types.compressedLong, 900], [types.compressedLong, 901]]]
+    ]));
+    const wrongMove = command(6, requestBody(30, [
+      [0, types.compressedLong, 2],
+      [1, types.byteArray, containerGuid],
+      [3, types.compressedLong, 0],
+      [4, types.byteArray, foreignGuid]
+    ]));
+    const moveOne = command(6, requestBody(30, [
+      [0, types.compressedLong, 1],
+      [1, types.byteArray, containerGuid],
+      [3, types.compressedLong, 0],
+      [4, types.byteArray, interactGuid]
+    ]));
+    captureProc.stdout.write(record(t0, packet([join, body, simple, equipment, attach], { challenge: 21 })));
+    captureProc.stdout.write(record(t0 + 100, packet([wrongMove, moveOne], { challenge: 21 })));
+    await delay(20);
+
+    assert.equal(lootEvents.length, 1);
+    assert.equal(lootEvents[0].looter, 'Hero');
+    assert.equal(lootEvents[0].lootedFrom, 'Corpse');
+    assert.equal(lootEvents[0].itemId, 'T4_BAG');
+    assert.equal(lootEvents[0].quantity, 3);
+    assert.deepEqual(service.lootFeed(0).rows.map(r => [r.itemId, r.looter]), [['T4_BAG', 'Hero']]);
+
+    const takeAll = command(6, requestBody(39, [
+      [0, types.byteArray, containerGuid],
+      [2, types.byteArray, interactGuid],
+      [4, types.array, [[types.compressedLong, 900], [types.compressedLong, 901]]],
+      [5, types.array, [[types.compressedLong, 3], [types.compressedLong, 1]]]
+    ]));
+    captureProc.stdout.write(record(t0 + 200, packet([takeAll], { challenge: 21 })));
+    await delay(20);
+
+    assert.equal(lootEvents.length, 2);
+    assert.equal(lootEvents[1].itemId, 'T5_SWORD');
+    assert.equal(lootEvents[1].quantity, 1);
+    assert.equal(service.lootFeed(0).rows.length, 2);
   } finally {
     service.destroy();
   }

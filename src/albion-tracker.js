@@ -8,11 +8,15 @@ export const EVENTS = {
   ACTIVE_SPELL_EFFECTS_UPDATE: 11,
   CAST_START: 14,
   NEW_CHARACTER: 29,
+  NEW_EQUIPMENT_ITEM: 30,
+  NEW_SIMPLE_ITEM: 32,
   CHAT_SAY: 74,
   UPDATE_FAME: 82,
   UPDATE_RESPEC_POINTS: 84,
   CHARACTER_EQUIPMENT_CHANGED: 90,
   NEW_LOOT: 98,
+  ATTACH_ITEM_CONTAINER: 99,
+  DETACH_ITEM_CONTAINER: 100,
   NEW_MOB: 123,
   KILLED_PLAYER: 163,
   DIED: 164,
@@ -31,10 +35,11 @@ export const EVENTS = {
   PARTY_ON_CLUSTER_JOINED: 242,
   PARTY_MEMBER_EQUIPMENT: 244,
   OTHER_GRABBED_LOOT: 278,
+  NEW_LOOT_CHEST: 392,
   MIGHT_AND_FAVOR: 496
 };
 
-export const OPS = { JOIN: 2, INVITE_TO_PLAYER_TRADE: 161 };
+export const OPS = { JOIN: 2, INVENTORY_MOVE_ITEM: 30, INVENTORY_MOVE_GIVEN_ITEMS: 39, INVITE_TO_PLAYER_TRADE: 161 };
 
 const ENCOUNTER_GAP_MS = 8000;
 const MAX_LOOT_ROWS = 5000;
@@ -45,6 +50,8 @@ const MAX_CACHED_NAMES = 3000;
 const MAX_CACHED_GUIDS = 3000;
 const MAX_CACHED_WEAPONS = 3000;
 const MAX_LOOT_BODIES = 600;
+const MAX_DISCOVERED_LOOT = 1200;
+const MAX_RECORDED_LOCAL_LOOT = 1000;
 const MAX_DPS_ROWS = 60;
 const MAX_BUFFS = 24;
 const MAX_PENDING_BUFFS = 8;
@@ -82,6 +89,17 @@ export function idKey(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(Math.trunc(value)) : '';
   if (typeof value === 'string') return value.trim();
   return value == null ? '' : String(value);
+}
+
+function idList(value) {
+  if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return [];
+  return Array.from(value, idKey).filter(id => id && id !== '0');
+}
+
+// Container slots are positional: empty slots inside the array must keep their index.
+function slotList(value) {
+  if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return [];
+  return Array.from(value, item => idKey(item) || '0');
 }
 
 function num(value, fallback = 0) {
@@ -284,10 +302,13 @@ export class AlbionTracker {
     this.guidWeapons = new Map();
     this.guidGear = new Map();
     this.lootBodies = new Map();
+    this.discoveredItems = new Map();
+    this.lootContainer = null;
+    this.recordedLocalLoot = new Set();
     this.loot = [];
     this.lootTotals = { events: 0, items: new Map() };
     this.stats = emptyStats();
-    this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '' };
+    this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '', interactGuid: '' };
     this.partyGuids = new Set();
     this.partyNames = new Set();
     this.meter = null;
@@ -305,6 +326,9 @@ export class AlbionTracker {
     if (scope === 'loot' || scope === 'all') {
       this.loot = [];
       this.lootTotals = { events: 0, items: new Map() };
+      this.discoveredItems.clear();
+      this.lootContainer = null;
+      this.recordedLocalLoot.clear();
     }
     if (scope === 'dps' || scope === 'all') {
       this.meter = null;
@@ -326,6 +350,10 @@ export class AlbionTracker {
     }
     this.entities.clear();
     this.lootBodies.clear();
+    this.discoveredItems.clear();
+    this.lootContainer = null;
+    this.recordedLocalLoot.clear();
+    this.local.interactGuid = '';
     const now = this.now();
     for (const [key, buff] of this.activeBuffs) {
       if (!(buff.endsAt > now)) this.activeBuffs.delete(key);
@@ -720,11 +748,15 @@ export class AlbionTracker {
   }
 
   handleRequest(code, params, ts = this.now()) {
-    if (code !== OPS.INVITE_TO_PLAYER_TRADE) return;
-    const targetId = tradeKey(params[0]);
-    if (!targetId) return;
-    if (this.local.objectId && targetId === this.local.objectId) return;
-    this.pendingTradeInvite = { objectId: targetId, at: ts };
+    if (code === OPS.INVITE_TO_PLAYER_TRADE) {
+      const targetId = tradeKey(params[0]);
+      if (!targetId) return;
+      if (this.local.objectId && targetId === this.local.objectId) return;
+      this.pendingTradeInvite = { objectId: targetId, at: ts };
+      return;
+    }
+    if (code === OPS.INVENTORY_MOVE_ITEM) { this.handleLocalLootMoveItem(params, ts); return; }
+    if (code === OPS.INVENTORY_MOVE_GIVEN_ITEMS) { this.handleLocalLootMoveGivenItems(params, ts); return; }
   }
 
   handleResponse(code, returnCode, params, ts = this.now()) {
@@ -738,6 +770,13 @@ export class AlbionTracker {
     const name = typeof params[2] === 'string' ? params[2].trim() : '';
     const objectId = idKey(params[0]);
     if (objectId && this.local.objectId !== objectId) this.handleClusterChange();
+    if (params[54] !== undefined) {
+      const interactGuid = guidHex(params[54]);
+      if (interactGuid) this.local.interactGuid = interactGuid;
+    }
+    this.discoveredItems.clear();
+    this.lootContainer = null;
+    this.recordedLocalLoot.clear();
     if (name) this.local.autoName = name;
     this.local.name = this.local.autoName || this.local.manualName;
     if (objectId) this.local.objectId = objectId;
@@ -893,6 +932,32 @@ export class AlbionTracker {
         const objectId = idKey(params[0]);
         const body = typeof params[3] === 'string' ? params[3].trim() : '';
         if (objectId && body) this.setLootBody(objectId, body);
+        break;
+      }
+      case EVENTS.NEW_LOOT_CHEST: {
+        const objectId = idKey(params[0]);
+        const body = typeof params[3] === 'string' ? params[3].trim() : '';
+        if (objectId && body) this.setLootBody(objectId, body);
+        break;
+      }
+      case EVENTS.NEW_EQUIPMENT_ITEM:
+      case EVENTS.NEW_SIMPLE_ITEM: {
+        this.rememberDiscoveredItem(params[0], params[1], params[2]);
+        break;
+      }
+      case EVENTS.ATTACH_ITEM_CONTAINER: {
+        const objectId = idKey(params[0]);
+        const containerGuid = guidHex(params[1]);
+        if (objectId && objectId !== '0' && containerGuid) {
+          this.lootContainer = { objectId, containerGuid, slotItemIds: slotList(params[3]) };
+        }
+        break;
+      }
+      case EVENTS.DETACH_ITEM_CONTAINER: {
+        const containerGuid = guidHex(params[0]);
+        if (this.lootContainer && containerGuid && this.lootContainer.containerGuid === containerGuid) {
+          this.lootContainer = null;
+        }
         break;
       }
       case EVENTS.OTHER_GRABBED_LOOT: {
@@ -1323,26 +1388,75 @@ export class AlbionTracker {
     this.lootBodies.set(objectId, name);
   }
 
-  handleLoot(params, ts) {
-    const objectId = idKey(params[0]);
-    const bodyName = typeof params[1] === 'string' ? params[1].trim() : '';
-    const looter = typeof params[2] === 'string' ? params[2].trim() : '';
-    const isSilver = params[3] === true || params[3] === 1;
-    const itemIndex = num(params[4], 0);
-    const quantity = num(params[5], 0);
-    if (!quantity) return;
-    if (isSilver) {
-      // Silver and fame pickups stay out of the loot log; shared silver still reveals party members.
-      this.learnPartyFromSilverShare(objectId, looter, isSilver);
-      return;
+  rememberDiscoveredItem(objectId, itemIndex, quantity) {
+    const id = idKey(objectId);
+    const index = num(itemIndex, 0);
+    if (!id || id === '0' || index <= 0) return;
+    const qty = Math.max(1, Math.trunc(num(quantity, 1)));
+    if (this.discoveredItems.size >= MAX_DISCOVERED_LOOT && !this.discoveredItems.has(id)) {
+      this.discoveredItems.delete(this.discoveredItems.keys().next().value);
     }
-    if (objectId) {
-      if (bodyName) this.setLootBody(objectId, bodyName);
-      else if (this.lootBodies.has(objectId)) this.setLootBody(objectId, this.lootBodies.get(objectId));
+    this.discoveredItems.set(id, { itemIndex: index, quantity: qty });
+  }
+
+  localLootContainer(containerGuid, interactGuid) {
+    const container = this.lootContainer;
+    if (!container || !this.local.name) return null;
+    const cg = guidHex(containerGuid);
+    if (!cg || cg !== container.containerGuid) return null;
+    const ug = guidHex(interactGuid);
+    if (!ug) return null;
+    if (this.local.interactGuid && ug !== this.local.interactGuid) return null;
+    if (!this.lootBodies.has(container.objectId)) return null;
+    if (!this.local.interactGuid) this.local.interactGuid = ug;
+    return container;
+  }
+
+  handleLocalLootMoveItem(params, ts) {
+    const container = this.localLootContainer(params[1], params[4]);
+    if (!container) return;
+    const slot = Math.trunc(num(params[0], -1));
+    if (slot < 0 || slot >= container.slotItemIds.length) return;
+    this.recordLocalLootItem(container.slotItemIds[slot], container, ts);
+  }
+
+  handleLocalLootMoveGivenItems(params, ts) {
+    const container = this.localLootContainer(params[0], params[2]);
+    if (!container) return;
+    const ids = idList(params[4]);
+    const quantities = Array.isArray(params[5]) ? params[5] : [];
+    for (let i = 0; i < ids.length; i++) {
+      if (!container.slotItemIds.includes(ids[i])) continue;
+      this.recordLocalLootItem(ids[i], container, ts, num(quantities[i], 0));
     }
-    const lootedFrom = bodyName || (objectId ? this.lootBodies.get(objectId) : '') || '';
+  }
+
+  recordLocalLootItem(itemObjectId, container, ts, fallbackQuantity = 0) {
+    const itemKey = idKey(itemObjectId);
+    if (!itemKey || itemKey === '0' || this.recordedLocalLoot.has(itemKey)) return;
+    const item = this.discoveredItems.get(itemKey);
+    if (!item) return;
+    const looter = this.local.name;
+    if (!looter) return;
+    const quantity = item.quantity > 0 ? item.quantity : Math.max(1, Math.trunc(fallbackQuantity));
+    if (this.recordedLocalLoot.size >= MAX_RECORDED_LOCAL_LOOT) {
+      this.recordedLocalLoot.delete(this.recordedLocalLoot.values().next().value);
+    }
+    this.recordedLocalLoot.add(itemKey);
+    this.discoveredItems.delete(itemKey);
+    this.pushLootRow({
+      ts,
+      looter,
+      lootedFrom: this.lootBodies.get(container.objectId) || '',
+      objectId: container.objectId,
+      itemIndex: item.itemIndex,
+      quantity
+    });
+  }
+
+  pushLootRow({ ts, looter, lootedFrom, objectId, itemIndex, quantity }) {
+    if (!quantity) return null;
     const itemId = this.itemIndex[String(itemIndex)] || '';
-    this.learnLooterName(objectId, looter, bodyName);
     const row = {
       id: ++this.seq,
       ts,
@@ -1362,6 +1476,29 @@ export class AlbionTracker {
     total.count++;
     if (!total.itemId && itemId) total.itemId = itemId;
     this.lootTotals.items.set(key, total);
+    return row;
+  }
+
+  handleLoot(params, ts) {
+    const objectId = idKey(params[0]);
+    const bodyName = typeof params[1] === 'string' ? params[1].trim() : '';
+    const looter = typeof params[2] === 'string' ? params[2].trim() : '';
+    const isSilver = params[3] === true || params[3] === 1;
+    const itemIndex = num(params[4], 0);
+    const quantity = num(params[5], 0);
+    if (!quantity) return;
+    if (isSilver) {
+      // Silver and fame pickups stay out of the loot log; shared silver still reveals party members.
+      this.learnPartyFromSilverShare(objectId, looter, isSilver);
+      return;
+    }
+    if (objectId) {
+      if (bodyName) this.setLootBody(objectId, bodyName);
+      else if (this.lootBodies.has(objectId)) this.setLootBody(objectId, this.lootBodies.get(objectId));
+    }
+    const lootedFrom = bodyName || (objectId ? this.lootBodies.get(objectId) : '') || '';
+    this.learnLooterName(objectId, looter, bodyName);
+    this.pushLootRow({ ts, looter, lootedFrom, objectId, itemIndex, quantity });
   }
 
   lootSince(afterId = 0, { ownOnly = true, ownName = this.local.name, limit = 20 } = {}) {
