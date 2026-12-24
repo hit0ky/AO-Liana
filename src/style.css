@@ -469,6 +469,10 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .top-stat>div{min-width:0}
 .top-stat b{display:block;font-size:18px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .top-stat span{display:block;font-size:11px;line-height:1.2;color:var(--muted);white-space:nowrap}
+.top-stats .top-stat[data-top-stat="pveFame"]{width:188px}
+.top-stats .top-stat[data-top-stat="fameCredits"]{width:158px}
+.top-stats .top-stat[data-top-stat="might"]{width:150px}
+.top-stats .top-stat[data-top-stat="favor"]{width:172px}
 .top-stats .top-stat[data-top-stat="tracking"]{gap:6px;padding:5px 6px 5px 6px;align-self:center;border-radius:10px;flex:0 0 auto}
 .top-stats .top-stat[data-top-stat="tracking"]> .icon{width:24px;height:24px;padding:5px;border-radius:8px}
 .top-stats .top-stat[data-top-stat="tracking"] b{display:inline;font-size:13px;font-weight:700;letter-spacing:.02em}
