@@ -1,2 +1,2 @@
-- В разделе «Настройки» блок «Обновления» перенесён выше блока Npcap.
-- In Settings, the Updates block now appears above the Npcap block.
+- Исправлен Alt+Tab из окна AO Liana: переключение теперь срабатывает с первого нажатия — оверлеи скрываются, пока активно окно программы.
+- Fixed Alt+Tab from the AO Liana window: switching now works on the first press — overlays hide while the app window is active.
