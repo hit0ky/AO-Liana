@@ -83,8 +83,8 @@ For the **v2.5.28** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.28-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.5.28-Source.zip` | pending | `pending` |
+| `AO-Liana-2.5.28-Windows-x64.zip` | `abcb3a9d44fcc1e199c516f9cfaff61335f05125ce2111a07c0414840b826c7b` | `abcb3a9d44fcc1e199c516f9cfaff61335f05125ce2111a07c0414840b826c7b` |
+| `AO-Liana-2.5.28-Source.zip` | `10a5d096442344106b5106c0c6b1f4fd151ddb9849bc8a0596f27772d33d8472` | `10a5d096442344106b5106c0c6b1f4fd151ddb9849bc8a0596f27772d33d8472` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.28-Windows-x64.zip
@@ -185,8 +185,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.28-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.5.28-Source.zip` | pending | `pending` |
+| `AO-Liana-2.5.28-Windows-x64.zip` | `abcb3a9d44fcc1e199c516f9cfaff61335f05125ce2111a07c0414840b826c7b` | `abcb3a9d44fcc1e199c516f9cfaff61335f05125ce2111a07c0414840b826c7b` |
+| `AO-Liana-2.5.28-Source.zip` | `10a5d096442344106b5106c0c6b1f4fd151ddb9849bc8a0596f27772d33d8472` | `10a5d096442344106b5106c0c6b1f4fd151ddb9849bc8a0596f27772d33d8472` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.28-Windows-x64.zip
