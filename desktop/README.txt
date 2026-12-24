@@ -1,4 +1,4 @@
-AO Liana 2.5.30 for Windows x64
+AO Liana 2.6.0 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.5.30:
-- The top bar and Player stats show tracking time, which runs only while capture is active.
-- PvE fame, fame credits, might, favor and tracking time persist across restarts; the timer stays frozen while AO Liana is closed, and "Reset" clears both counters and time.
+What's new in 2.6.0:
+- The overlay widget "Buffs" is now called "Effects", since it shows both buffs and debuffs.
+- The empty state, the Settings widget list and the Npcap hints now refer to effects as well.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -159,7 +159,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.30 для Windows x64
+AO Liana 2.6.0 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -168,9 +168,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.5.30:
-- В верхней панели и в «Статистике игрока» показывается время отслеживания: оно идёт, только пока активен захват.
-- Слава PvE, свободка, могущество, благосклонность и время отслеживания сохраняются при перезапуске; пока AO Liana закрыта, время заморожено, а «Сбросить» очищает и счётчики, и время.
+Что нового в 2.6.0:
+- Пункт оверлея «Баффы» переименован в «Эффекты», потому что показывает и баффы, и дебафы.
+- Пустое состояние, список в настройках и подсказки Npcap теперь тоже говорят об эффектах.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

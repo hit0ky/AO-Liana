@@ -1,6 +1,4 @@
-- В верхней панели и в «Статистике игрока» показывается время отслеживания: оно идёт, пока активен захват.
-- Слава PvE, свободка, могущество, благосклонность и время отслеживания сохраняются при перезапуске AO Liana; пока программа закрыта, время заморожено.
-- Кнопка «Сбросить» в «Статистике игрока» очищает и счётчики, и время отслеживания.
-- The top bar and Player stats now show tracking time, which runs only while capture is active.
-- PvE fame, fame credits, might, favor and tracking time persist across AO Liana restarts; the timer stays frozen while the app is closed.
-- "Reset" in Player stats clears both the counters and the tracking time.
+- Пункт оверлея «Баффы» переименован в «Эффекты», потому что показывает и баффы, и дебафы.
+- Пустое состояние, список в настройках и подсказки Npcap теперь тоже говорят об эффектах.
+- The overlay widget "Buffs" is now called "Effects", since it shows both buffs and debuffs.
+- The empty state, the Settings widget list and the Npcap hints now refer to effects as well.
