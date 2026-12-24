@@ -155,6 +155,13 @@ export function createCaptureService({
     }
     return state();
   }
+  async function selectAdapter(name) {
+    const next = setPreferredAdapter(name);
+    if (next.status !== 'running' && next.status !== 'starting') return next;
+    const target = cleanAdapterName(name);
+    if (target && next.adapter && next.adapter.name === target) return next;
+    return start(target);
+  }
   if (statsPath) {
     statsPersistTimer = setInterval(() => {
       if (trackingSince) persistStats();
@@ -564,5 +571,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }

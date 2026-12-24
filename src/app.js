@@ -1372,26 +1372,22 @@ async function changeCaptureAdapter(value){
   else if(view==='loot'||view==='dps'){if(canRefreshView())renderCapture();}
   let launchNpcap=false;
   try{
-    if(active){
-      const res=await apiPost('/api/capture/start',{adapter:name});
-      capture.data=res;
-      if(res.npcap)capture.npcap=res.npcap;
-      if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
-      updateTopStats();
-      if(res.status==='error'){
-        if(NPCAP_INSTALL_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
-        else if(res.error==='adapter_not_found')toast('Выбранный сетевой адаптер не найден. Обновите список адаптеров.');
-        else if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast(npcapCaptureErrorMessage(res.error,'ru'));}
-        else toast('Не удалось сменить адаптер');
-      }else toast(name?'Захват переключён на выбранный адаптер':'Захват переключён на авто-выбор адаптера');
-    }else{
-      const res=await apiPost('/api/capture/adapter',{adapter:name});
-      if(typeof res.preferredAdapter==='string'&&res.preferredAdapter!==name){
-        capture.adapterChoice=res.preferredAdapter;
-        try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
-      }
-      if(res.npcap)capture.npcap=res.npcap;
-      if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
+    const res=await apiPost('/api/capture/adapter',{adapter:name});
+    capture.data=res;
+    if(typeof res.preferredAdapter==='string'&&res.preferredAdapter!==name){
+      capture.adapterChoice=res.preferredAdapter;
+      try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
+    }
+    if(res.npcap)capture.npcap=res.npcap;
+    if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
+    updateTopStats();
+    if(res.status==='error'){
+      if(NPCAP_INSTALL_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
+      else if(res.error==='adapter_not_found')toast('Выбранный сетевой адаптер не найден. Обновите список адаптеров.');
+      else if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast(npcapCaptureErrorMessage(res.error,'ru'));}
+      else if(active)toast('Не удалось сменить адаптер');
+    }else if(active||res.status==='running'||res.status==='starting'){
+      toast(name?'Захват переключён на выбранный адаптер':'Захват переключён на авто-выбор адаптера');
     }
   }catch{toast('Не удалось сменить адаптер');}
   capture.busy=false;

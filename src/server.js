@@ -367,7 +367,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, withNpcap(capture.state()));
       }
       if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : undefined)));
-      if (req.method === 'POST' && url.pathname === '/api/capture/adapter') return send(res, 200, withNpcap(capture.setPreferredAdapter(typeof body.adapter === 'string' ? body.adapter : '')));
+      if (req.method === 'POST' && url.pathname === '/api/capture/adapter') return send(res, 200, withNpcap(await capture.selectAdapter(typeof body.adapter === 'string' ? body.adapter : '')));
       if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, withNpcap(capture.stop()));
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, withNpcap(capture.reset(typeof body.scope === 'string' ? body.scope : 'all')));
       if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, withNpcap(capture.setIdentity(body)));

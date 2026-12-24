@@ -566,6 +566,59 @@ test('capture service switches adapters while running and remembers the manual c
   }
 });
 
+test('capture service selectAdapter restarts a running capture and only stores the choice while stopped', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-adapter-select-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  try {
+    const captures = [];
+    const { spawnImpl } = harness({
+      adapters: [wifi, lan],
+      onCapture: proc => {
+        captures.push(proc);
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: proc.args[1] }) + '\n');
+      }
+    });
+    const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+    try {
+      const idle = await service.selectAdapter('lan');
+      assert.equal(idle.status, 'stopped');
+      assert.equal(idle.preferredAdapter, 'lan');
+      assert.equal(captures.length, 0);
+      assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).adapter, 'lan');
+
+      const started = await service.start();
+      assert.equal(started.status, 'running');
+      assert.equal(started.adapter.name, 'lan');
+      assert.equal(captures.length, 1);
+
+      const switched = await service.selectAdapter('wifi');
+      assert.equal(switched.status, 'running');
+      assert.equal(switched.adapter.name, 'wifi');
+      assert.equal(switched.preferredAdapter, 'wifi');
+      assert.equal(captures.length, 2);
+      assert.equal(captures[0].killed, true);
+      assert.deepEqual(captures[1].args, ['--capture', 'wifi']);
+
+      const same = await service.selectAdapter('wifi');
+      assert.equal(same.status, 'running');
+      assert.equal(same.adapter.name, 'wifi');
+      assert.equal(captures.length, 2);
+
+      service.stop();
+      const cleared = await service.selectAdapter('  ');
+      assert.equal(cleared.status, 'stopped');
+      assert.equal(cleared.preferredAdapter, '');
+      assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).adapter, '');
+    } finally {
+      service.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('capture service falls back to automatic selection when the saved adapter is gone', async () => {
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
