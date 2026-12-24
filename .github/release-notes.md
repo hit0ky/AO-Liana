@@ -1,6 +1,4 @@
-- Кнопка «Удалить Npcap» в настройках удаляет Npcap в любой момент: захват останавливается, запускается официальный деинсталлятор с UAC.
-- После удаления Npcap можно снова установить одной кнопкой «Установить Npcap» или из файла.
-- Кнопка «Установить Npcap» скачивает официальный установщик, проверяет подпись и запускает его с уже настроенными параметрами захвата.
-- The "Uninstall Npcap" button in Settings removes Npcap at any time: capture stops and the official uninstaller runs with UAC.
-- After uninstalling, Npcap can be installed again with one button ("Install Npcap") or from a file.
-- The "Install Npcap" button downloads the official installer, verifies the signature and starts it with capture options already configured.
+- «Установить Npcap» теперь скачивает Npcap 1.88 вместо 1.90: 1.90 на части ПК падает с ошибкой службы драйвера 0x800700b7.
+- Кнопка «Удалить Npcap» по-прежнему удаляет Npcap в любой момент, после чего его можно установить заново.
+- "Install Npcap" now downloads Npcap 1.88 instead of 1.90: 1.90 fails on some PCs with driver service error 0x800700b7.
+- The "Uninstall Npcap" button still removes Npcap at any time so it can be installed again with one button or from file.

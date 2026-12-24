@@ -4,20 +4,13 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, runNpcapDownload, runNpcapUninstall, NPCAP_DEFAULT_VERSION, NPCAP_INSTALL_FLAGS } from '../src/npcap-install.js';
+import { createNpcapInstaller, resolveNpcapDownload, runNpcapDownload, runNpcapUninstall, NPCAP_DEFAULT_VERSION, NPCAP_INSTALL_FLAGS } from '../src/npcap-install.js';
 
-test('Npcap download resolution uses the newest official installer version', () => {
-  assert.equal(pickNpcapVersion(''), NPCAP_DEFAULT_VERSION);
-  assert.equal(pickNpcapVersion('no links here'), NPCAP_DEFAULT_VERSION);
-  assert.equal(pickNpcapVersion('npcap-1.90.exe and npcap-1.80.exe'), '1.90');
-  assert.equal(pickNpcapVersion('npcap-1.9.exe npcap-1.10.exe'), '1.10');
-  assert.deepEqual(resolveNpcapDownload('npcap-1.92.exe'), {
-    version: '1.92',
-    url: 'https://npcap.com/dist/npcap-1.92.exe'
-  });
-  assert.deepEqual(resolveNpcapDownload(''), {
-    version: NPCAP_DEFAULT_VERSION,
-    url: 'https://npcap.com/dist/npcap-' + NPCAP_DEFAULT_VERSION + '.exe'
+test('Npcap download resolution pins the known-good 1.88 installer', () => {
+  assert.equal(NPCAP_DEFAULT_VERSION, '1.88');
+  assert.deepEqual(resolveNpcapDownload(), {
+    version: '1.88',
+    url: 'https://npcap.com/dist/npcap-1.88.exe'
   });
 });
 
@@ -37,10 +30,6 @@ test('Npcap installer downloads, verifies, installs and detects Npcap automatica
   const installer = createNpcapInstaller({
     dataDir: 'test-data',
     scriptPath: 'fake-script.ps1',
-    fetchHomepage: async () => {
-      events.push('homepage');
-      return 'npcap-1.91.exe';
-    },
     download: async (url, dest) => {
       events.push('download:' + url);
       optionsDest = dest;
@@ -65,15 +54,15 @@ test('Npcap installer downloads, verifies, installs and detects Npcap automatica
   const state = await installer.install();
   assert.equal(state.status, 'installed');
   assert.equal(state.busy, false);
-  assert.equal(state.version, '1.91');
-  assert.equal(state.url, 'https://npcap.com/dist/npcap-1.91.exe');
+  assert.equal(state.version, '1.88');
+  assert.equal(state.url, 'https://npcap.com/dist/npcap-1.88.exe');
   assert.equal(state.error, '');
   assert.equal(checks, 3);
   assert.equal(notified, 1);
   assert.equal(launched.scriptPath, 'fake-script.ps1');
   assert.match(launched.setupPath, /npcap-setup\.exe$/);
   assert.equal(optionsDest, launched.setupPath);
-  assert.deepEqual(events, ['check', 'homepage', 'download:https://npcap.com/dist/npcap-1.91.exe', 'launch', 'check', 'check']);
+  assert.deepEqual(events, ['check', 'download:https://npcap.com/dist/npcap-1.88.exe', 'launch', 'check', 'check']);
 });
 
 test('Npcap installer skips downloading when Npcap is already detected', async () => {
@@ -82,7 +71,6 @@ test('Npcap installer skips downloading when Npcap is already detected', async (
   let notified = 0;
   const installer = createNpcapInstaller({
     dataDir: 'test-data',
-    fetchHomepage: async () => { throw new Error('should not fetch'); },
     download: async () => { downloaded++; },
     launchScript: async () => { launches++; return { ok: true, status: 'installed' }; },
     checkInstalled: async () => true,
@@ -98,7 +86,6 @@ test('Npcap installer skips downloading when Npcap is already detected', async (
 test('Npcap installer reports download, signature, cancellation and detection failures', async () => {
   const base = {
     dataDir: 'test-data',
-    fetchHomepage: async () => 'npcap-1.90.exe',
     checkDelayMs: 0,
     delay: async () => {}
   };
@@ -169,7 +156,6 @@ test('Npcap installer exposes progress while running and ignores duplicate start
   let notified = 0;
   const installer = createNpcapInstaller({
     dataDir: 'test-data',
-    fetchHomepage: async () => 'npcap-1.93.exe',
     download: async () => { downloads++; await gate; return 200000; },
     launchScript: async () => ({ ok: true, status: 'installed', exitCode: 0 }),
     checkInstalled: async () => false,
@@ -197,7 +183,6 @@ test('Npcap installer downloads through the Windows system proxy first and falls
   let systemChecks = 0;
   const viaSystem = createNpcapInstaller({
     dataDir: 'test-data',
-    fetchHomepage: async () => 'npcap-1.90.exe',
     downloadSystem: async (url, dest) => {
       calls.push('system:' + url + ':' + dest);
       return { ok: true, status: 'downloaded', size: 123456 };
@@ -211,7 +196,7 @@ test('Npcap installer downloads through the Windows system proxy first and falls
   assert.equal(systemState.status, 'installed');
   assert.equal(systemState.source, 'download');
   assert.equal(calls.length, 1);
-  assert.match(calls[0], /^system:https:\/\/npcap\.com\/dist\/npcap-1\.90\.exe:/);
+  assert.match(calls[0], /^system:https:\/\/npcap\.com\/dist\/npcap-1\.88\.exe:/);
 
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ao-liana-npcap-'));
   try {
@@ -219,7 +204,6 @@ test('Npcap installer downloads through the Windows system proxy first and falls
     let fallbackChecks = 0;
     const fallback = createNpcapInstaller({
       dataDir: dir,
-      fetchHomepage: async () => '',
       downloadSystem: async () => { order.push('system'); throw new Error('proxy blocked'); },
       fetchImpl: async () => { order.push('fetch'); return new Response(Buffer.alloc(100001), { status: 200 }); },
       launchScript: async () => ({ ok: true, status: 'installed', exitCode: 0 }),
@@ -249,18 +233,17 @@ test('Npcap download script passes download arguments to PowerShell', async () =
     });
     return child;
   };
-  const result = await runNpcapDownload('C:/script.ps1', 'https://npcap.com/dist/npcap-1.90.exe', 'C:/tmp/npcap-setup.exe', { spawnImpl });
+  const result = await runNpcapDownload('C:/script.ps1', 'https://npcap.com/dist/npcap-1.88.exe', 'C:/tmp/npcap-setup.exe', { spawnImpl });
   assert.equal(result.ok, true);
   assert.equal(result.size, 200000);
   assert.equal(spawned[0].cmd, 'powershell.exe');
-  assert.deepEqual(spawned[0].args.slice(-4), ['-DownloadUrl', 'https://npcap.com/dist/npcap-1.90.exe', '-DownloadPath', 'C:/tmp/npcap-setup.exe']);
+  assert.deepEqual(spawned[0].args.slice(-4), ['-DownloadUrl', 'https://npcap.com/dist/npcap-1.88.exe', '-DownloadPath', 'C:/tmp/npcap-setup.exe']);
 });
 
 test('Npcap installer installs a manually selected installer file without downloading', async () => {
   const events = [];
   const installer = createNpcapInstaller({
     dataDir: 'test-data',
-    fetchHomepage: async () => { events.push('homepage'); throw new Error('should not fetch'); },
     download: async () => { events.push('download'); throw new Error('should not download'); },
     launchScript: async args => {
       events.push('launch');
@@ -283,7 +266,6 @@ test('Npcap installer uninstalls through the script and allows installing again'
   let checks = 0;
   const installer = createNpcapInstaller({
     dataDir: 'test-data',
-    fetchHomepage: async () => 'npcap-1.90.exe',
     download: async () => 200000,
     launchUninstall: async args => {
       events.push('uninstall:' + args.scriptPath);

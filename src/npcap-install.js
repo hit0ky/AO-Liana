@@ -8,44 +8,13 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const moduleRoot = path.dirname(fileURLToPath(import.meta.url));
-export const NPCAP_HOMEPAGE = 'https://npcap.com/';
-export const NPCAP_DEFAULT_VERSION = '1.90';
+export const NPCAP_DEFAULT_VERSION = '1.88';
 export const NPCAP_DOWNLOAD_BASE = 'https://npcap.com/dist/';
 export const NPCAP_INSTALL_FLAGS = '/winpcap_mode=enforced /admin_only=disabled /loopback_support=disabled /dot11_support=disabled /force';
 
-function compareVersions(a, b) {
-  const left = String(a).split('.').map(Number);
-  const right = String(b).split('.').map(Number);
-  const length = Math.max(left.length, right.length);
-  for (let i = 0; i < length; i++) {
-    const diff = (left[i] || 0) - (right[i] || 0);
-    if (diff) return diff;
-  }
-  return 0;
-}
-
-export function pickNpcapVersion(html) {
-  let best = '';
-  for (const match of String(html || '').matchAll(/npcap-(\d+(?:\.\d+)+)\.exe/gi)) {
-    const version = match[1];
-    if (!best || compareVersions(version, best) > 0) best = version;
-  }
-  return best || NPCAP_DEFAULT_VERSION;
-}
-
-export function resolveNpcapDownload(html) {
-  const version = pickNpcapVersion(html);
+export function resolveNpcapDownload() {
+  const version = NPCAP_DEFAULT_VERSION;
   return { version, url: NPCAP_DOWNLOAD_BASE + 'npcap-' + version + '.exe' };
-}
-
-async function fetchText(url, fetchImpl) {
-  const response = await fetchImpl(url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(8000),
-    headers: { 'User-Agent': 'AO-Liana' }
-  });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
-  return response.text();
 }
 
 async function downloadFile(url, dest, fetchImpl) {
@@ -136,7 +105,6 @@ export function createNpcapInstaller({
   dataDir = '',
   scriptPath = path.join(moduleRoot, 'npcap-install.ps1'),
   fetchImpl = (...args) => fetch(...args),
-  fetchHomepage = () => fetchText(NPCAP_HOMEPAGE, fetchImpl),
   download: customDownload = null,
   downloadSystem = (url, dest) => runNpcapDownload(scriptPath, url, dest),
   launchScript = ({ scriptPath: targetScript, setupPath: targetSetup }) => runNpcapScript(targetScript, targetSetup),
@@ -205,9 +173,7 @@ export function createNpcapInstaller({
         if (typeof onInstalled === 'function') { try { onInstalled(); } catch {} }
         return snapshot();
       }
-      let html = '';
-      try { html = await fetchHomepage(); } catch {}
-      const target = resolveNpcapDownload(html);
+      const target = resolveNpcapDownload();
       set({ status: 'downloading', version: target.version, url: target.url });
       try {
         await download(target.url, setupPath);
