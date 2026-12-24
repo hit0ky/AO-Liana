@@ -1,2 +1,6 @@
-- В карточке Discord в боковой панели снова есть ссылка на профиль hit0ky. — теперь вместе со ссылкой на Discord-сервер AO Liana и кнопками копирования ника и приглашения.
-- The sidebar Discord card now includes the hit0ky. profile link again, alongside the AO Liana Discord server link, with buttons to copy the nickname and invite.
+- В захвате теперь видны все адаптеры Npcap (включая VPN/TUN, виртуальные и неактивные) с пометками статуса — нужный адаптер можно выбрать вручную.
+- Захват поддерживает VPN/TUN и raw-IP адаптеры, а также IPv6 и VLAN; при проблемах с загрузкой Npcap доступна установка из файла.
+- Установщик Npcap снимает ограничение доступа только для администраторов, чтобы захват работал без запуска от имени администратора.
+- The capture adapter list now shows every Npcap adapter (including VPN/TUN, virtual and inactive) with status labels, so you can pick the right one manually.
+- Capture now supports VPN/TUN and raw-IP adapters, plus IPv6 and VLAN; "Install from file" is available when the Npcap download is blocked.
+- The Npcap installer disables the administrators-only access restriction so capture works without running as administrator.

@@ -162,8 +162,9 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.21 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
+    '<div class="side-foot">AO Liana · v2.5.22 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
+    '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
   localize(app,language);
   updateNpcapNotice();
@@ -1970,7 +1971,7 @@ function go(action){
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
   if(action==='npcap-install'){void npcapInstall();return;}
-  if(action==='npcap-install-file'){$('#npcap-file')?.click();return;}
+  if(action==='npcap-install-file'){($('#npcap-file')||$('#npcap-file-global'))?.click();return;}
   if(action==='npcap-check'){void npcapCheckNow();return;}
   if(action==='npcap-remind-later'){closeModal();return;}
   if(action==='npcap-remind-install'){closeModal();void npcapInstall();return;}
@@ -2188,7 +2189,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='npcap-file'){const file=t.files?.[0];t.value='';if(file)void npcapInstallFromFile(file);return;}
+  if(t.id==='npcap-file'||t.id==='npcap-file-global'){const file=t.files?.[0];t.value='';if(file)void npcapInstallFromFile(file);return;}
   if(t.dataset.captureAssign!==undefined){const name=t.value;t.value='';if(name)void assignCaptureRow(t.dataset.captureAssign,name);return;}
   if(t.dataset.captureDpsSort!==undefined){
     if(['damage','dps','healing','hps'].includes(t.value)&&capture.dpsSort!==t.value){capture.dpsSort=t.value;persistCaptureDps();updateCaptureLive(true);}

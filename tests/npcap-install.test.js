@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, runNpcapDownload, NPCAP_DEFAULT_VERSION } from '../src/npcap-install.js';
+import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, runNpcapDownload, NPCAP_DEFAULT_VERSION, NPCAP_INSTALL_FLAGS } from '../src/npcap-install.js';
 
 test('Npcap download resolution uses the newest official installer version', () => {
   assert.equal(pickNpcapVersion(''), NPCAP_DEFAULT_VERSION);
@@ -19,6 +19,11 @@ test('Npcap download resolution uses the newest official installer version', () 
     version: NPCAP_DEFAULT_VERSION,
     url: 'https://npcap.com/dist/npcap-' + NPCAP_DEFAULT_VERSION + '.exe'
   });
+});
+
+test('Npcap install flags enable WinPcap compatibility and allow non-admin capture', () => {
+  assert.match(NPCAP_INSTALL_FLAGS, /\/winpcap_mode=enforced/);
+  assert.match(NPCAP_INSTALL_FLAGS, /\/admin_only=disabled/);
 });
 
 test('Npcap installer downloads, verifies, installs and detects Npcap automatically', async () => {
@@ -141,6 +146,17 @@ test('Npcap installer reports download, signature, cancellation and detection fa
   assert.equal(notDetectedState.status, 'error');
   assert.equal(notDetectedState.error, 'not_detected');
   assert.equal(checks, 3);
+
+  let rebootChecks = 0;
+  const rebootInstaller = createNpcapInstaller({
+    ...base,
+    download: async () => 200000,
+    launchScript: async () => ({ ok: true, status: 'installed', exitCode: 3010, rebootRequired: true }),
+    checkInstalled: async () => { rebootChecks++; return rebootChecks > 1; }
+  });
+  const rebootState = await rebootInstaller.install();
+  assert.equal(rebootState.status, 'installed');
+  assert.equal(rebootState.rebootRequired, true);
 });
 
 test('Npcap installer exposes progress while running and ignores duplicate starts', async () => {

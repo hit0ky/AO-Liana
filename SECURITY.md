@@ -39,8 +39,8 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 ## Npcap capture / Захват Npcap
 
-- The capture helper (`desktop/CaptureHost.cs`) uses Npcap `wpcap.dll` in passive read-only mode (`pcap_open_live` with promiscuous mode off, Ethernet only).
-- The BPF filter is fixed in code: `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`. It cannot be overridden by command-line arguments.
+- The capture helper (`desktop/CaptureHost.cs`) uses Npcap `wpcap.dll` in passive read-only mode (`pcap_open_live` with promiscuous mode off, Ethernet and raw-IP/TUN/loopback link types).
+- The BPF filter is fixed in code: `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`. It cannot be overridden by command-line arguments. For raw-IP/TUN link types the same Albion port check is additionally enforced in user space.
 - Only UDP payload records with a 12-byte local header are passed from the helper to the local Node.js process over stdout. Packets are parsed locally (Photon protocol) to build loot/trade/DPS/overlay state; **raw dumps are never uploaded or sent to any external server**.
 - The overlay OCR script captures only a small screen region while the overlay is active and the game is foreground, uses Windows OCR locally, stores temporary PNGs in `%TEMP%` and removes them on exit. It sends nothing over the network.
 
@@ -48,7 +48,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 - Installation is **optional and user-initiated** from the app UI or the launch reminder. You can always install Npcap manually from the official site [npcap.com](https://npcap.com/) ("Install Npcap in WinPcap API-compatible Mode").
 - Auto-install fetches the official homepage `https://npcap.com/` to discover the current installer name, then downloads `https://npcap.com/dist/npcap-<version>.exe` (fallback `1.90`) and requires a minimum file size.
-- Before running anything, `src/npcap-install.ps1` verifies the Windows Authenticode signature with `Get-AuthenticodeSignature`: status must be valid and the signer subject must match `Nmap Software LLC`. It then launches the installer with UAC (`Start-Process ... -Verb RunAs`) and `/winpcap_mode=enforced`.
+- Before running anything, `src/npcap-install.ps1` verifies the Windows Authenticode signature with `Get-AuthenticodeSignature`: status must be valid and the signer subject must match `Nmap Software LLC`. It then launches the installer with UAC (`Start-Process ... -Verb RunAs`) and `/winpcap_mode=enforced /admin_only=disabled`, so the app (which runs as a standard user) can capture without running as administrator.
 - The installer is not pinned by an independent SHA-256 in the app; trust relies on HTTPS `npcap.com` plus the Authenticode signature check.
 
 ## Auto-update / Автообновление

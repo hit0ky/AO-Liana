@@ -75,6 +75,9 @@ class CaptureHost
     static extern int pcap_setfilter(IntPtr p, ref bpf_program fp);
 
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
+    static extern void pcap_freecode(ref bpf_program fp);
+
+    [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern int pcap_setbuff(IntPtr p, int dim);
 
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -438,24 +441,68 @@ class CaptureHost
         catch { stopRequested = true; }
     }
 
-    static void EmitUdpPacket(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static bool IsAlbionPort(int port)
     {
-        if (caplen < off + 20) return;
-        if ((data[off] >> 4) != 4) return;
-        int ihl = (data[off] & 0x0f) * 4;
-        if (ihl < 20 || caplen < off + ihl) return;
-        if (data[off + 9] != 17) return;
-        int fragField = (data[off + 6] << 8) | data[off + 7];
-        if ((fragField & 0x3fff) != 0) return;
-        int u = off + ihl;
-        if (caplen < u + 8) return;
+        return port == 4535 || (port >= 5055 && port <= 5058);
+    }
+
+    static bool IsSupportedLinkType(int linkType)
+    {
+        return linkType == 1 || linkType == 0 || linkType == 108 ||
+            linkType == 12 || linkType == 14 || linkType == 101 || linkType == 228 || linkType == 229;
+    }
+
+    // Returns the offset of the IPv4/IPv6 header for Ethernet, raw IP and TUN/loopback pseudo-headers.
+    static bool TryGetNetworkPayload(byte[] data, int caplen, int linkType, out int off, out int version)
+    {
+        off = 0;
+        version = 0;
+        if (linkType == 1)
+        {
+            if (caplen < 14) return false;
+            int pos = 12;
+            int ether = (data[pos] << 8) | data[pos + 1];
+            pos += 2;
+            int tags = 0;
+            while ((ether == 0x8100 || ether == 0x88a8 || ether == 0x9100) && tags++ < 3)
+            {
+                if (caplen < pos + 4) return false;
+                ether = (data[pos + 2] << 8) | data[pos + 3];
+                pos += 4;
+            }
+            if (ether == 0x0800) { off = pos; version = 4; return true; }
+            if (ether == 0x86DD) { off = pos; version = 6; return true; }
+            return false;
+        }
+        if (linkType == 0 || linkType == 108)
+        {
+            if (caplen < 5) return false;
+            off = 4;
+        }
+        else if (linkType == 12 || linkType == 14 || linkType == 101 || linkType == 228 || linkType == 229)
+        {
+            if (caplen < 1) return false;
+            off = 0;
+        }
+        else return false;
+        int nibble = data[off] >> 4;
+        if (nibble == 4) { version = 4; return true; }
+        if (nibble == 6) { version = 6; return true; }
+        return false;
+    }
+
+    static void WriteUdpRecord(byte[] data, int limit, int u, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    {
+        if (limit < u + 8) return;
         int sp = (data[u] << 8) | data[u + 1];
         int dp = (data[u + 2] << 8) | data[u + 3];
+        if (!IsAlbionPort(sp) && !IsAlbionPort(dp)) return;
         int ulen = (data[u + 4] << 8) | data[u + 5];
         if (ulen < 8) return;
         int plen = ulen - 8;
+        if (plen <= 0) return;
         int poff = u + 8;
-        if (plen <= 0 || poff + plen > caplen) plen = caplen - poff;
+        if (poff + plen > limit) plen = limit - poff;
         if (plen <= 0 || plen > 65535) return;
 
         int recLen = 12 + plen;
@@ -479,6 +526,70 @@ class CaptureHost
         WriteAll(stdout, lenBuf, 4);
         WriteAll(stdout, udp, recLen);
         packets++;
+    }
+
+    static void EmitIpv4Udp(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    {
+        if (caplen < off + 20) return;
+        if ((data[off] >> 4) != 4) return;
+        int ihl = (data[off] & 0x0f) * 4;
+        if (ihl < 20 || caplen < off + ihl) return;
+        if (data[off + 9] != 17) return;
+        int fragField = (data[off + 6] << 8) | data[off + 7];
+        if ((fragField & 0x3fff) != 0) return;
+        int totalLen = (data[off + 2] << 8) | data[off + 3];
+        int limit = caplen;
+        if (totalLen >= ihl && off + totalLen < limit) limit = off + totalLen;
+        WriteUdpRecord(data, limit, off + ihl, ms, lenBuf, udp, stdout, ref packets);
+    }
+
+    static void EmitIpv6Udp(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    {
+        if (caplen < off + 40) return;
+        if ((data[off] >> 4) != 6) return;
+        int payloadLen = (data[off + 4] << 8) | data[off + 5];
+        int limit = caplen;
+        if (payloadLen > 0 && off + 40 + payloadLen < limit) limit = off + 40 + payloadLen;
+        int next = data[off + 6];
+        int pos = off + 40;
+        int hops = 0;
+        while (hops++ < 8)
+        {
+            if (next == 17) break;
+            if (next == 0 || next == 43 || next == 60)
+            {
+                if (limit < pos + 8) return;
+                int hdrLen = (data[pos + 1] + 1) * 8;
+                if (hdrLen < 8 || limit < pos + hdrLen) return;
+                next = data[pos];
+                pos += hdrLen;
+            }
+            else if (next == 51)
+            {
+                if (limit < pos + 8) return;
+                int hdrLen = (data[pos + 1] + 2) * 4;
+                if (hdrLen < 8 || limit < pos + hdrLen) return;
+                next = data[pos];
+                pos += hdrLen;
+            }
+            else if (next == 44)
+            {
+                if (limit < pos + 8) return;
+                next = data[pos];
+                int fragField = (data[pos + 2] << 8) | data[pos + 3];
+                if ((fragField & 0xfff9) != 0) return;
+                pos += 8;
+            }
+            else return;
+        }
+        if (next != 17) return;
+        WriteUdpRecord(data, limit, pos, ms, lenBuf, udp, stdout, ref packets);
+    }
+
+    static void EmitIpPacket(byte[] data, int caplen, int off, int version, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    {
+        if (version == 4) EmitIpv4Udp(data, caplen, off, ms, lenBuf, udp, stdout, ref packets);
+        else if (version == 6) EmitIpv6Udp(data, caplen, off, ms, lenBuf, udp, stdout, ref packets);
     }
 
     static int RunNpcapCapture(string target, string filter)
@@ -524,36 +635,59 @@ class CaptureHost
         IntPtr handle = pcap_open_live(chosen, 65536, 0, 100, errbuf);
         if (handle == IntPtr.Zero)
         {
-            ErrorLine("open_failed", errbuf.ToString());
+            string openError = errbuf.ToString();
+            if (openError.IndexOf("Access is denied", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                openError.IndexOf("0x80070005", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                openError.IndexOf("access denied", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                ErrorLine("open_denied", openError);
+            }
+            else
+            {
+                ErrorLine("open_failed", openError);
+            }
             return 5;
         }
         try { pcap_setbuff(handle, 16 * 1024 * 1024); } catch { }
         int linkType = pcap_datalink(handle);
-        if (linkType != 1)
+        if (!IsSupportedLinkType(linkType))
         {
             pcap_close(handle);
-            ErrorLine("unsupported_linktype", "Unsupported link type " + linkType);
+            ErrorLine("unsupported_linktype", "Unsupported link type " + linkType + " on " + chosenDescription);
             return 6;
         }
+        // Ethernet uses the kernel BPF filter for performance. TUN/raw/loopback links
+        // use the same filter when Npcap can compile it and always enforce the Albion
+        // ports in user space, because some VPN drivers reject Ethernet-oriented filters.
         bpf_program fp = new bpf_program();
-        if (pcap_compile(handle, ref fp, filter, 1, 0xffffffff) != 0)
+        bool filterCompiled = pcap_compile(handle, ref fp, filter, 1, 0xffffffff) == 0;
+        if (linkType == 1)
         {
-            pcap_close(handle);
-            ErrorLine("filter_failed", "Could not compile capture filter");
-            return 7;
+            if (!filterCompiled)
+            {
+                pcap_close(handle);
+                ErrorLine("filter_failed", "Could not compile capture filter");
+                return 7;
+            }
+            if (pcap_setfilter(handle, ref fp) != 0)
+            {
+                pcap_close(handle);
+                ErrorLine("filter_failed", "Could not apply capture filter");
+                return 8;
+            }
+            try { pcap_freecode(ref fp); } catch { }
         }
-        if (pcap_setfilter(handle, ref fp) != 0)
+        else if (filterCompiled)
         {
-            pcap_close(handle);
-            ErrorLine("filter_failed", "Could not apply capture filter");
-            return 8;
+            try { pcap_setfilter(handle, ref fp); } catch { }
+            try { pcap_freecode(ref fp); } catch { }
         }
 
         Thread watcher = new Thread(StdinWatcher);
         watcher.IsBackground = true;
         watcher.Start();
 
-        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(chosenDescription) + "\",\"backend\":\"npcap\"}");
+        StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(chosenDescription) + "\",\"linktype\":" + linkType + ",\"backend\":\"npcap\"}");
 
         Stream stdout = OutStream();
         byte[] lenBuf = new byte[4];
@@ -569,20 +703,13 @@ class CaptureHost
                 if (r < 0) break;
                 pcap_pkthdr hdr = (pcap_pkthdr)Marshal.PtrToStructure(ph, typeof(pcap_pkthdr));
                 int caplen = hdr.caplen;
-                if (caplen < 14) continue;
+                if (caplen <= 0) continue;
                 byte[] data = new byte[caplen];
                 Marshal.Copy(pd, data, 0, caplen);
-                int off = 14;
-                int ether = (data[12] << 8) | data[13];
-                if (ether == 0x8100 || ether == 0x88a8)
-                {
-                    if (caplen < 18) continue;
-                    off = 18;
-                    ether = (data[16] << 8) | data[17];
-                }
-                if (ether != 0x0800) continue;
+                int off, version;
+                if (!TryGetNetworkPayload(data, caplen, linkType, out off, out version)) continue;
                 long ms = (long)hdr.ts.tv_sec * 1000L + hdr.ts.tv_usec / 1000L;
-                EmitUdpPacket(data, caplen, off, ms, lenBuf, udp, stdout, ref packets);
+                EmitIpPacket(data, caplen, off, version, ms, lenBuf, udp, stdout, ref packets);
             }
         }
         catch (Exception ex)

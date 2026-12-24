@@ -11,7 +11,7 @@ const moduleRoot = path.dirname(fileURLToPath(import.meta.url));
 export const NPCAP_HOMEPAGE = 'https://npcap.com/';
 export const NPCAP_DEFAULT_VERSION = '1.90';
 export const NPCAP_DOWNLOAD_BASE = 'https://npcap.com/dist/';
-export const NPCAP_INSTALL_FLAGS = '/winpcap_mode=enforced';
+export const NPCAP_INSTALL_FLAGS = '/winpcap_mode=enforced /admin_only=disabled';
 
 function compareVersions(a, b) {
   const left = String(a).split('.').map(Number);
@@ -154,7 +154,7 @@ export function createNpcapInstaller({
       throw systemError || error;
     }
   });
-  let state = { status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, updatedAt: 0 };
+  let state = { status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, rebootRequired: false, updatedAt: 0 };
   let job = null;
   const busy = () => state.status === 'downloading' || state.status === 'installing';
   const snapshot = () => ({ ...state, busy: busy() });
@@ -178,10 +178,10 @@ export function createNpcapInstaller({
       if (found) break;
     }
     if (!found) {
-      set({ status: 'error', error: 'not_detected', message: 'Npcap was installed but is not detected yet', exitCode: result?.exitCode || 0 });
+      set({ status: 'error', error: 'not_detected', message: 'Npcap was installed but is not detected yet', exitCode: result?.exitCode || 0, rebootRequired: !!result?.rebootRequired });
       return snapshot();
     }
-    set({ status: 'installed', error: '', message: '', exitCode: 0 });
+    set({ status: 'installed', error: '', message: '', exitCode: 0, rebootRequired: !!result?.rebootRequired });
     if (typeof onInstalled === 'function') { try { onInstalled(); } catch {} }
     return snapshot();
   }
@@ -268,7 +268,7 @@ export function createNpcapInstaller({
 
   function reset() {
     if (job) return snapshot();
-    set({ status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0 });
+    set({ status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, rebootRequired: false });
     return snapshot();
   }
 

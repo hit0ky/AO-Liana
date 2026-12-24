@@ -17,7 +17,7 @@ const installErrorText = {
   download_failed: 'Не удалось скачать установщик Npcap. Проверьте подключение к интернету или скачайте его вручную с npcap.com.',
   verify_failed: 'Не удалось проверить цифровую подпись установщика Npcap. Скачайте установщик вручную с npcap.com.',
   install_failed: 'Установка Npcap не завершилась. Запустите установку ещё раз или скачайте установщик вручную с npcap.com.',
-  not_detected: 'Npcap установлен, но пока не обнаружен. Перезапустите AO Liana или установите Npcap заново.',
+  not_detected: 'Npcap установлен, но пока не обнаружен. Перезапустите AO Liana или компьютер; если не поможет, установите Npcap заново.',
   cancelled: 'Установка Npcap отменена. Вы можете повторить установку или скачать установщик вручную.',
   helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.'
 };
@@ -30,7 +30,9 @@ export function npcapAction(state) {
   if (NPCAP_BUSY_STATUSES.includes(status)) {
     return '<span class="npcap-progress">' + (status === 'downloading' ? 'Загрузка установщика Npcap…' : 'Идёт установка Npcap…') + '</span>';
   }
-  return '<button class="btn primary npcap-install-btn" type="button" data-action="npcap-install">Установить Npcap</button> ' + npcapInstallLink();
+  return '<button class="btn primary npcap-install-btn" type="button" data-action="npcap-install">Установить Npcap</button> ' +
+    '<button class="btn npcap-install-file-btn" type="button" data-action="npcap-install-file">Установить из файла</button> ' +
+    npcapInstallLink();
 }
 export function npcapBanner(code, state = {}) {
   const status = state?.status || '';
@@ -64,6 +66,7 @@ const errorText = {
   no_adapter: 'Не найдено активное сетевое подключение. Подключитесь к сети и обновите список адаптеров.',
   adapter_not_found: 'Выбранный сетевой адаптер не найден. Обновите список адаптеров.',
   open_failed: 'Не удалось открыть сетевой адаптер. Проверьте Npcap и выбранный адаптер.',
+  open_denied: 'Npcap ограничивает доступ к захвату только администраторами. Переустановите Npcap без ограничения доступа (галочка «Restrict Npcap driver’s access to Administrators only» должна быть снята) и перезапустите AO Liana.',
   filter_failed: 'Не удалось применить фильтр захвата.',
   unsupported_linktype: 'Этот сетевой адаптер не поддерживается для захвата.',
   list_timeout: 'Модуль захвата не ответил вовремя.',
@@ -112,7 +115,7 @@ export function captureStatus(data, lang, h) {
       (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapAction(data?.npcap) : '') + '</div>';
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
-    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой сетевой адаптер.</div>';
+    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в списке. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
   }
   if (status === 'running' && (data?.traffic?.events || 0) > 0 && data?.identity && !data.identity.auto) {
     html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру, либо укажите имя из группы в строке игрока. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
@@ -122,6 +125,50 @@ export function captureStatus(data, lang, h) {
 
 function escName(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const VPN_ADAPTER_RE = /vpn|wireguard|openvpn|wintun|\btap\b|tap-|tunnel|\btun\b|clash|mihomo|sing-?box|amnezia|outline|nekoray|nekobox|v2ray|xray|hiddify|tailscale|zerotier|cloudflare.?warp|nordlynx|proxy/i;
+const VIRTUAL_ADAPTER_RE = /virtual|hyper-v|vmware|virtualbox|radmin|docker/i;
+const LOOPBACK_ADAPTER_RE = /loopback/i;
+const UNUSED_ADAPTER_RE = /wan miniport|bluetooth|wi-fi direct/i;
+
+function adapterDesc(adapter) {
+  return String(adapter?.description || adapter?.name || '');
+}
+
+function adapterKind(adapter) {
+  const desc = adapterDesc(adapter);
+  if (adapter?.loopback || LOOPBACK_ADAPTER_RE.test(desc)) return 'loopback';
+  if (VPN_ADAPTER_RE.test(desc)) return 'vpn';
+  if (VIRTUAL_ADAPTER_RE.test(desc)) return 'virtual';
+  return 'physical';
+}
+
+function adapterActive(adapter) {
+  return !!adapter?.up && !!adapter?.running && !adapter?.loopback;
+}
+
+function adapterRank(adapter) {
+  const kind = adapterKind(adapter);
+  const desc = adapterDesc(adapter);
+  if (adapter?.loopback || kind === 'loopback') return -1000;
+  const active = adapterActive(adapter);
+  const kindScore = kind === 'physical' ? 40 : kind === 'vpn' ? 30 : 10;
+  let score = (active ? 1000 : 0) + (adapter?.defaultRoute ? 200 : 0) + kindScore;
+  if (UNUSED_ADAPTER_RE.test(desc)) score -= active ? 300 : 100;
+  return score;
+}
+
+function adapterOptionText(adapter) {
+  const parts = [];
+  if (adapter?.ipv4?.length) parts.push(escName(adapter.ipv4[0]));
+  if (adapter?.defaultRoute) parts.push('основной маршрут');
+  const kind = adapterKind(adapter);
+  if (kind === 'vpn') parts.push('VPN/TUN');
+  else if (kind === 'virtual') parts.push('виртуальный');
+  else if (kind === 'loopback') parts.push('loopback');
+  if (!adapterActive(adapter) && kind !== 'loopback') parts.push('не активен');
+  return escName(adapter?.description || adapter?.name || '') + (parts.length ? ' · ' + parts.join(' · ') : '');
 }
 
 export function captureShell(view, data, lang, h, ui = {}) {
@@ -138,21 +185,13 @@ export function captureShell(view, data, lang, h, ui = {}) {
   const adapters = Array.isArray(ui.adapters) ? ui.adapters : [];
   const activeName = running && data?.adapter?.name ? data.adapter.name : '';
   const selected = activeName || ui.adapterChoice || '';
-  const options = adapters.filter(a => a.up && a.running && !a.loopback);
-  const descOf = a => String(a.description || '');
-  const useless = a => /wan miniport|bluetooth|wi-fi direct/i.test(descOf(a));
-  const virtualAdapter = a => /virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|wireguard|openvpn|clash|outline|sing-box|amnezia|loopback/i.test(descOf(a));
-  const ranked = options.filter(a => !useless(a)).sort((a, b) => {
-    const score = x => (x.defaultRoute ? 100 : 0) + (virtualAdapter(x) ? 0 : 10);
-    return score(b) - score(a);
-  });
-  const visible = ranked.length ? ranked : (options.length ? options : adapters);
-  const hasVpnAdapter = options.some(a => virtualAdapter(a) && !/hyper-v|vmware|virtualbox|loopback/i.test(descOf(a)));
+  const options = adapters.slice().sort((a, b) => adapterRank(b) - adapterRank(a));
+  const visible = options;
+  const hasVpnAdapter = adapters.some(a => adapterKind(a) === 'vpn');
   const identityValue = ui.identityDraft !== undefined && ui.identityDraft !== '' ? ui.identityDraft : (data?.identity?.name || '');
   const selectOptions = ['<option value=""' + (selected ? '' : ' selected') + '>Авто (рекомендуется)</option>']
     .concat(visible.map(a => '<option value="' + escName(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' +
-      escName(a.description || a.name) + (a.ipv4?.length ? ' · ' + escName(a.ipv4[0]) : '') +
-      (a.defaultRoute ? ' · основной маршрут' : '') + '</option>'));
+      adapterOptionText(a) + '</option>'));
   if (selected && !visible.some(a => a.name === selected)) {
     selectOptions.push('<option value="' + escName(selected) + '" selected>' + escName(selected) + '</option>');
   }
@@ -166,6 +205,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
     '<div class="panel-body"><div id="capture-status-wrap">' + captureStatus(data, lang, h) + '</div>' +
     '<div class="capture-form">' +
     '<label class="field">Сетевой адаптер<select id="capture-adapter"' + disabled + '>' + selectOptions.join('') + '</select></label>' +
+    '<div class="muted capture-note capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN, виртуальные, неактивные и loopback. Если «Авто» выбирает не тот адаптер, выберите нужный вручную.</div>' +
     '<form class="capture-identity" data-form="capture-identity"><label class="field">Ваш персонаж' +
     '<input id="capture-identity" name="name" data-capture-identity maxlength="40" placeholder="Ник в игре" autocomplete="off" value="' + escName(identityValue) + '"></label>' +
     '<button type="submit" class="btn">' + I('user') + 'Сохранить</button></form>' +

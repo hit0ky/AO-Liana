@@ -79,11 +79,28 @@ try {
     Write-Result @{ ok = $true; status = 'verified'; exitCode = 0; message = '' }
     exit 0
   }
-  $process = Start-Process -FilePath $SetupPath -ArgumentList '/winpcap_mode=enforced' -Verb RunAs -PassThru -Wait
+  $process = Start-Process -FilePath $SetupPath -ArgumentList '/winpcap_mode=enforced /admin_only=disabled' -Verb RunAs -PassThru -Wait
   $code = $process.ExitCode
-  if ($code -eq 0) {
-    Write-Result @{ ok = $true; status = 'installed'; exitCode = 0; message = '' }
+  if ($code -eq 0 -or $code -eq 3010) {
+    $reboot = ($code -eq 3010)
+    Write-Result @{ ok = $true; status = 'installed'; exitCode = $code; rebootRequired = $reboot; message = '' }
     exit 0
+  }
+  if ($code -eq 1) {
+    Write-Result @{ ok = $false; status = 'cancelled'; exitCode = $code; message = 'Installer was cancelled by the user' }
+    exit 2
+  }
+  if ($code -eq 1618) {
+    Write-Result @{ ok = $false; status = 'install_failed'; exitCode = $code; message = 'Another installation is already running' }
+    exit 4
+  }
+  if ($code -eq 1633) {
+    Write-Result @{ ok = $false; status = 'install_failed'; exitCode = $code; message = 'Npcap does not support this Windows version' }
+    exit 4
+  }
+  if ($code -eq 350) {
+    Write-Result @{ ok = $false; status = 'install_failed'; exitCode = $code; message = 'Npcap installation requires a reboot; restart Windows and install again' }
+    exit 4
   }
   Write-Result @{ ok = $false; status = 'install_failed'; exitCode = $code; message = ('Installer exited with code ' + $code) }
   exit 4

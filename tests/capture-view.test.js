@@ -33,16 +33,24 @@ test('captureStatus renders state, traffic and localized errors', () => {
     status: 'running', adapter: { description: 'Wi-Fi' }, traffic: { datagrams: 1, events: 1 }, lastPacketAt: Date.now() - 30000
   }, 'ru', h);
   assert.match(stale, /capture-hint/);
+  assert.match(stale, /VPN\/TUN и физический адаптер/);
+  assert.match(stale, /zapret/);
 
   const failed = captureStatus({ status: 'error', error: 'npcap_missing', errorDetail: '<wpcap.dll>', npcap: { status: 'idle' } }, 'ru', h);
   assert.match(failed, /capture-dot err/);
   assert.match(failed, /Npcap не установлен/);
   assert.match(failed, /&lt;wpcap\.dll&gt;/);
   assert.match(failed, /data-action="npcap-install"/);
+  assert.match(failed, /data-action="npcap-install-file"/);
+  assert.match(failed, /Установить из файла/);
   assert.match(failed, /Установить Npcap/);
   assert.match(failed, new RegExp('href="' + NPCAP_INSTALL_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
   assert.match(failed, /target="_blank"/);
   assert.match(failed, /Скачать вручную/);
+  const denied = captureStatus({ status: 'error', error: 'open_denied' }, 'ru', h);
+  assert.match(denied, /Restrict Npcap driver/);
+  assert.match(denied, /только администраторами/);
+  assert.match(npcapCaptureErrorMessage('open_denied', 'en'), /administrators only/);
 });
 
 test('captureStatus shows the Npcap backend and Npcap errors only', () => {
@@ -76,6 +84,8 @@ test('npcapBanner renders automatic install actions, progress and errors', () =>
   assert.match(missing, /Npcap не установлен/);
   assert.match(missing, /Лут-логер, DPS-метр и оверлей/);
   assert.match(missing, /data-action="npcap-install"/);
+  assert.match(missing, /data-action="npcap-install-file"/);
+  assert.match(missing, /Установить из файла/);
   assert.match(missing, /Установить Npcap/);
   assert.match(missing, /href="https:\/\/npcap\.com\/"/);
   assert.match(missing, /target="_blank" rel="noopener noreferrer"/);
@@ -129,7 +139,9 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
   assert.match(stopped, /data-action="capture-export-loot"/);
   assert.match(stopped, /data-action="capture-reset-loot"/);
   assert.match(stopped, /RZ616 &quot;Wi-Fi&quot; · 192\.168\.1\.10/);
-  assert.doesNotMatch(stopped, /Down NIC/);
+  assert.match(stopped, /Down NIC/);
+  assert.match(stopped, /не активен/);
+  assert.match(stopped, /Показаны все адаптеры Npcap/);
   assert.match(stopped, /value="Dr&quot;x"/);
   assert.match(stopped, /Авто \(рекомендуется\)/);
   assert.match(stopped, /<div id="capture-live"/);
@@ -148,14 +160,21 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
   const vpnShell = captureShell('loot', { status: 'stopped' }, 'ru', h, {
     adapters: [
       { name: '\\Device\\NPF_WIFI', description: 'RZ616 Wi-Fi', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
-      { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true }
+      { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true },
+      { name: '\\Device\\NPF_HV', description: 'Hyper-V Virtual Ethernet Adapter', ipv4: ['172.16.0.1'], up: true, running: true, loopback: false },
+      { name: '\\Device\\NPF_LOOP', description: 'Loopback Pseudo-Interface', ipv4: [], up: true, running: true, loopback: true }
     ],
     adapterChoice: '', identityDraft: '', busy: false
   });
   assert.match(vpnShell, /WireGuard Tunnel/);
   assert.match(vpnShell, /основной маршрут/);
+  assert.match(vpnShell, /VPN\/TUN/);
+  assert.match(vpnShell, /Hyper-V Virtual Ethernet Adapter/);
+  assert.match(vpnShell, /виртуальный/);
+  assert.match(vpnShell, /Loopback Pseudo-Interface/);
   assert.match(vpnShell, /Обнаружен VPN\/прокси-адаптер/);
   assert.ok(vpnShell.indexOf('WireGuard Tunnel') < vpnShell.indexOf('RZ616 Wi-Fi'));
+  assert.ok(vpnShell.indexOf('RZ616 Wi-Fi') < vpnShell.indexOf('Loopback Pseudo-Interface'));
   const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing', npcap: { status: 'idle' } });
   assert.match(npcap, /data-action="npcap-install"/);
   assert.match(npcap, /href="https:\/\/npcap\.com\/"/);
