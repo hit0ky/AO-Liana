@@ -281,7 +281,7 @@ export function captureStatus(data, lang, h) {
       (NPCAP_DIAGNOSTIC_CODES.includes(data.error) ? npcapDiagnosticsHtml(data.error, 'ru', { collapsible: true, open: true }) : '');
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
-    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в настройках. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
+    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в настройках — его можно сменить во время захвата. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
   }
   if (status === 'running' && (data?.traffic?.events || 0) > 0 && data?.identity && !data.identity.auto) {
     html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру, либо укажите имя из группы в строке игрока. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
@@ -294,7 +294,7 @@ function escName(value) {
 }
 
 const VPN_ADAPTER_RE = /vpn|wireguard|openvpn|wintun|\btap\b|tap-|tunnel|\btun\b|clash|mihomo|sing-?box|amnezia|outline|nekoray|nekobox|v2ray|xray|hiddify|tailscale|zerotier|cloudflare.?warp|nordlynx|proxy/i;
-const VIRTUAL_ADAPTER_RE = /virtual|hyper-v|vmware|virtualbox|radmin|docker/i;
+const VIRTUAL_ADAPTER_RE = /virtual|hyper-v|vmware|virtualbox|radmin|docker|windivert|zapret/i;
 const LOOPBACK_ADAPTER_RE = /loopback/i;
 const UNUSED_ADAPTER_RE = /wan miniport|bluetooth|wi-fi direct/i;
 
@@ -359,8 +359,8 @@ export function captureAdapterBody(ui = {}, h = {}) {
     : (label, icon, action, classes = '') => '<button class="btn ' + classes + '" data-action="' + action + '">' + escName(label) + '</button>';
   const adapters = Array.isArray(ui.adapters) ? ui.adapters : [];
   const running = ui.running === true;
-  const selected = running && ui.activeAdapterName ? String(ui.activeAdapterName) : String(ui.adapterChoice || '');
-  const disabled = running || ui.busy ? ' disabled' : '';
+  const selected = running && !ui.busy && ui.activeAdapterName ? String(ui.activeAdapterName) : String(ui.adapterChoice || '');
+  const disabled = ui.busy ? ' disabled' : '';
   const error = ui.adaptersError
     ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' +
@@ -373,7 +373,7 @@ export function captureAdapterBody(ui = {}, h = {}) {
         '<select id="capture-adapter" aria-label="Сетевой адаптер"' + disabled + '>' + adapterOptionsMarkup(adapters, selected) + '</select></label>' +
       error +
       '<p class="muted settings-hint capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN, виртуальные, неактивные и loopback. Если «Авто» выбирает не тот адаптер, выберите нужный вручную.</p>' +
-      (running ? '<p class="muted settings-hint">Захват активен. Остановите его, чтобы сменить адаптер.</p>' : '') +
+      (running ? '<p class="muted settings-hint">Захват активен. Смените адаптер в списке — захват перезапустится автоматически.</p>' : '') +
       (hasVpnAdapter(adapters)
         ? '<p class="muted settings-hint">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в списке адаптеров: игровые пакеты могут идти мимо физического адаптера. Если пакеты не поступают, переключитесь на другой адаптер.</p>'
         : '') +

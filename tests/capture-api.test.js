@@ -110,6 +110,12 @@ test('capture API validates requests and exposes state', async () => {
     const resetStats = await (await post('/api/capture/reset', { scope: 'stats' })).json();
     assert.equal(resetStats.stats.pveFame, 0);
 
+    const preference = await (await post('/api/capture/adapter', { adapter: '  lan  ' })).json();
+    assert.equal(preference.preferredAdapter, 'lan');
+    assert.equal((await (await fetch(address + '/api/capture/state')).json()).preferredAdapter, 'lan');
+    const autoPreference = await (await post('/api/capture/adapter', { adapter: '  ' })).json();
+    assert.equal(autoPreference.preferredAdapter, '');
+
     const start = await (await post('/api/capture/start', {})).json();
     assert.equal(start.status, 'error');
     assert.equal(start.error, 'helper_missing');

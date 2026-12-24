@@ -33,6 +33,7 @@ test('captureStatus renders state, traffic and localized errors', () => {
     status: 'running', adapter: { description: 'Wi-Fi' }, traffic: { datagrams: 1, events: 1 }, lastPacketAt: Date.now() - 30000
   }, 'ru', h);
   assert.match(stale, /capture-hint/);
+  assert.match(stale, /можно сменить во время захвата/);
   assert.match(stale, /VPN\/TUN и физический адаптер/);
   assert.match(stale, /zapret/);
 
@@ -236,7 +237,7 @@ test('captureShell builds controls and keeps adapter selection out of the captur
   assert.doesNotMatch(npcap, /WinDivert|резервн/);
 });
 
-test('captureAdapterBody renders all adapters with labels and disables selection while running', () => {
+test('captureAdapterBody renders all adapters and allows switching while running', () => {
   const adapters = [
     { name: '\\Device\\NPF_WIFI', description: 'RZ616 "Wi-Fi"', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
     { name: '\\Device\\NPF_DOWN', description: 'Down NIC', ipv4: [], up: false, running: true, loopback: false },
@@ -265,9 +266,16 @@ test('captureAdapterBody renders all adapters with labels and disables selection
   const running = captureAdapterBody({
     adapters, adapterChoice: '\\Device\\NPF_DOWN', running: true, activeAdapterName: '\\Device\\NPF_WIFI', busy: false
   }, h);
-  assert.match(running, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+  assert.match(running, /<select id="capture-adapter" aria-label="Сетевой адаптер">/);
+  assert.doesNotMatch(running, /<select id="capture-adapter"[^>]*disabled/);
   assert.match(running, /value="\\Device\\NPF_WIFI" selected>/);
-  assert.match(running, /Захват активен\. Остановите его, чтобы сменить адаптер\./);
+  assert.match(running, /Захват активен\. Смените адаптер в списке — захват перезапустится автоматически\./);
+
+  const busy = captureAdapterBody({
+    adapters, adapterChoice: '\\Device\\NPF_DOWN', running: true, activeAdapterName: '\\Device\\NPF_WIFI', busy: true
+  }, h);
+  assert.match(busy, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+  assert.match(busy, /value="\\Device\\NPF_DOWN" selected>/);
 
   const missingChoice = captureAdapterBody({ adapters: [], adapterChoice: '\\Device\\Old NIC' }, h);
   assert.match(missingChoice, /<option value="\\Device\\Old NIC" selected>\\Device\\Old NIC<\/option>/);

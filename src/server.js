@@ -27,8 +27,9 @@ const legacyDataPath=(...parts)=>path.join(localDataDir, LEGACY_DATA_DIR, ...par
 const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-names.json'));
 const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('trade-history.json'));
 const captureStatsPath=process.env.AO_LIANA_CAPTURE_STATS || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-stats.json'));
+const capturePreferencePath=process.env.AO_LIANA_CAPTURE_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-adapter.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
-const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
+const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,preferencePath:capturePreferencePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
 const npcapInstaller=createNpcapInstaller({
   dataDir: process.env.AO_LIANA_NPCAP_DIR || legacyDataPath(),
   scriptPath: path.join(root, 'npcap-install.ps1'),
@@ -38,7 +39,7 @@ const npcapInstaller=createNpcapInstaller({
   onInstalled: () => {
     const current = capture.state();
     if (current.status === 'running' || current.status === 'starting') return;
-    void capture.start('').catch(() => {});
+    void capture.start().catch(() => {});
   }
 });
 const withNpcap = payload => ({ ...payload, npcap: npcapInstaller.state(), npcapInstallAvailable: canInstallNpcap() });
@@ -365,7 +366,8 @@ const server = http.createServer(async (req, res) => {
         npcapInstaller.startUninstall();
         return send(res, 200, withNpcap(capture.state()));
       }
-      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : '')));
+      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : undefined)));
+      if (req.method === 'POST' && url.pathname === '/api/capture/adapter') return send(res, 200, withNpcap(capture.setPreferredAdapter(typeof body.adapter === 'string' ? body.adapter : '')));
       if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, withNpcap(capture.stop()));
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, withNpcap(capture.reset(typeof body.scope === 'string' ? body.scope : 'all')));
       if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, withNpcap(capture.setIdentity(body)));

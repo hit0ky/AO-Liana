@@ -27,6 +27,10 @@ function loadSpellEffects() {
   }
 }
 
+function cleanAdapterName(value) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 260) : '';
+}
+
 export function pickAdapter(adapters) {
   let best = null;
   let bestScore = -Infinity;
@@ -41,7 +45,7 @@ export function pickAdapter(adapters) {
     if ((adapter.ipv4 || []).some(ip => ip && !ip.startsWith('169.254.'))) score += 15;
     if (/wan miniport/i.test(desc)) score -= 100;
     if (/bluetooth|wi-fi direct/i.test(desc)) score -= 80;
-    if (/virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|loopback/i.test(desc)) score -= 60;
+    if (/virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|docker|loopback|windivert|zapret|goodbye.?dpi|byedpi/i.test(desc)) score -= 60;
     if (score > bestScore) {
       bestScore = score;
       best = adapter;
@@ -59,6 +63,7 @@ export function createCaptureService({
   namesSaveDelay = 1000,
   statsPath = '',
   statsSaveDelay = 1000,
+  preferencePath = '',
   onLoot = null,
   onTrade = null,
   spawnImpl = spawn
@@ -128,6 +133,28 @@ export function createCaptureService({
     statsSaveTimer.unref?.();
   }
   tracker.onStatsChanged = scheduleStatsSave;
+  let preferredAdapter = '';
+  if (preferencePath) {
+    try {
+      const saved = JSON.parse(readFileSync(preferencePath, 'utf8'));
+      if (saved && typeof saved.adapter === 'string') preferredAdapter = cleanAdapterName(saved.adapter);
+    } catch {}
+  }
+  function persistPreference() {
+    if (!preferencePath) return;
+    try {
+      mkdirSync(path.dirname(preferencePath), { recursive: true });
+      writeFileSync(preferencePath, JSON.stringify({ version: 1, adapter: preferredAdapter }));
+    } catch {}
+  }
+  function setPreferredAdapter(name) {
+    const next = cleanAdapterName(name);
+    if (next !== preferredAdapter) {
+      preferredAdapter = next;
+      persistPreference();
+    }
+    return state();
+  }
   if (statsPath) {
     statsPersistTimer = setInterval(() => {
       if (trackingSince) persistStats();
@@ -153,6 +180,7 @@ export function createCaptureService({
   let adaptersCacheAt = 0;
   let readyWaiter = null;
   let startingUp = null;
+  let pendingStart = null;
   let startToken = 0;
 
   const helper = () => {
@@ -294,13 +322,29 @@ export function createCaptureService({
     }
   }
 
-  function start(adapterName = '') {
-    if (startingUp) return startingUp;
-    startingUp = startInternal(adapterName);
-    return startingUp.finally(() => { startingUp = null; });
+  function start(adapterName) {
+    const explicit = adapterName !== undefined;
+    const wanted = explicit ? cleanAdapterName(adapterName) : '';
+    if (startingUp) {
+      if (!explicit) return startingUp;
+      if (pendingStart && pendingStart.explicit && pendingStart.target === wanted) return startingUp;
+      const previous = startingUp;
+      const next = previous.catch(() => {}).then(() => startInternal(adapterName));
+      startingUp = next;
+      pendingStart = { explicit: true, target: wanted };
+      return next.finally(() => {
+        if (startingUp === next) { startingUp = null; pendingStart = null; }
+      });
+    }
+    const current = startInternal(adapterName);
+    startingUp = current;
+    pendingStart = { explicit, target: wanted };
+    return current.finally(() => {
+      if (startingUp === current) { startingUp = null; pendingStart = null; }
+    });
   }
 
-  async function startInternal(adapterName = '') {
+  async function startInternal(adapterName) {
     if (child) stop();
     error = '';
     errorDetail = '';
@@ -309,13 +353,35 @@ export function createCaptureService({
     stderrBuffer = '';
     stopRequested = false;
     const token = ++startToken;
-    let target = typeof adapterName === 'string' ? adapterName.trim().slice(0, 260) : '';
+    const explicit = adapterName !== undefined;
+    let target = explicit ? cleanAdapterName(adapterName) : '';
+    if (explicit) setPreferredAdapter(target);
+    else if (preferredAdapter) target = preferredAdapter;
     if (target) {
       adapter = { name: target, description: target };
       const list = await listAdapters();
       if (token !== startToken) return state();
-      const match = list.adapters.find(a => a.name === target);
-      if (match) adapter = { name: match.name, description: match.description };
+      const match = list.ok ? list.adapters.find(a => a.name === target) : null;
+      if (match) {
+        adapter = { name: match.name, description: match.description };
+      } else if (!explicit) {
+        if (!list.ok) {
+          status = 'error';
+          error = list.error || 'helper_failed';
+          errorDetail = list.message || '';
+          adapter = null;
+          return state();
+        }
+        const chosen = pickAdapter(list.adapters);
+        if (!chosen) {
+          status = 'error';
+          error = 'no_adapter';
+          adapter = null;
+          return state();
+        }
+        adapter = { name: chosen.name, description: chosen.description };
+        target = chosen.name;
+      }
     } else {
       const list = await listAdapters();
       if (token !== startToken) return state();
@@ -463,6 +529,7 @@ export function createCaptureService({
       status,
       backend,
       adapter,
+      preferredAdapter,
       error,
       errorDetail,
       startedAt,
@@ -497,5 +564,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }

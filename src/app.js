@@ -116,7 +116,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
+let capture={data:null,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false,capture:null,captureShape:''};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -1229,6 +1229,18 @@ async function pollCapture(){
     if(npcapChanged&&prevNpcap&&nextNpcap?.status==='cancelled'&&nextNpcap.error==='uninstall_cancelled'&&prevNpcap.error!=='uninstall_cancelled')toast(npcapInstallErrorMessage('uninstall_cancelled','ru'));
     if(npcapChanged&&prevNpcap&&nextNpcap?.status==='error'&&['uninstall_failed','uninstaller_missing','not_removed'].includes(nextNpcap.error)&&prevNpcap.error!==nextNpcap.error)toast(npcapInstallErrorMessage(nextNpcap.error,'ru'));
     if(npcapChanged){updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();}
+    if(!capture.preferenceReady&&typeof next.preferredAdapter==='string'){
+      capture.preferenceReady=true;
+      if(next.preferredAdapter){
+        if(capture.adapterChoice!==next.preferredAdapter){
+          capture.adapterChoice=next.preferredAdapter;
+          try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
+          if(view==='settings')updateCaptureAdapterPanel();
+        }
+      }else if(capture.adapterChoice){
+        void apiPost('/api/capture/adapter',{adapter:capture.adapterChoice}).catch(()=>{});
+      }
+    }
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||npcapChanged;
     if(view==='settings'){if(changed)updateCaptureAdapterPanel();return;}
@@ -1347,6 +1359,46 @@ async function captureStop(){
   try{capture.data=await apiPost('/api/capture/stop',{});updateTopStats();}catch{toast('Не удалось остановить захват');}
   capture.busy=false;
   if(view==='loot'||view==='dps')renderCapture();
+}
+async function changeCaptureAdapter(value){
+  if(capture.busy)return;
+  const name=typeof value==='string'?value:'';
+  capture.adapterChoice=name;
+  try{localStorage.setItem('avalon-capture-adapter',name);}catch{}
+  const active=capture.data?.status==='running'||capture.data?.status==='starting';
+  capture.busy=true;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='settings')updateCaptureAdapterPanel();
+  else if(view==='loot'||view==='dps'){if(canRefreshView())renderCapture();}
+  let launchNpcap=false;
+  try{
+    if(active){
+      const res=await apiPost('/api/capture/start',{adapter:name});
+      capture.data=res;
+      if(res.npcap)capture.npcap=res.npcap;
+      if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
+      updateTopStats();
+      if(res.status==='error'){
+        if(NPCAP_INSTALL_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
+        else if(res.error==='adapter_not_found')toast('Выбранный сетевой адаптер не найден. Обновите список адаптеров.');
+        else if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast(npcapCaptureErrorMessage(res.error,'ru'));}
+        else toast('Не удалось сменить адаптер');
+      }else toast(name?'Захват переключён на выбранный адаптер':'Захват переключён на авто-выбор адаптера');
+    }else{
+      const res=await apiPost('/api/capture/adapter',{adapter:name});
+      if(typeof res.preferredAdapter==='string'&&res.preferredAdapter!==name){
+        capture.adapterChoice=res.preferredAdapter;
+        try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
+      }
+      if(res.npcap)capture.npcap=res.npcap;
+      if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
+    }
+  }catch{toast('Не удалось сменить адаптер');}
+  capture.busy=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='settings')updateCaptureAdapterPanel();
+  else if(view==='loot'||view==='dps'){if(canRefreshView())renderCapture();}
+  if(launchNpcap)void npcapInstall();
 }
 async function captureReset(scope){
   try{
@@ -2377,7 +2429,7 @@ document.addEventListener('change',e=>{
     else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='settings')renderSettings();
     else if(view==='builds'){if(metaState.weapon)void loadMetaBuilds(false);renderMeta();}
   }
-  if(t.id==='capture-adapter'){capture.adapterChoice=t.value;try{localStorage.setItem('avalon-capture-adapter',t.value);}catch{}return;}
+  if(t.id==='capture-adapter'){void changeCaptureAdapter(t.value);return;}
   if(t.id==='craft-focus'){craft.focus=t.checked;renderCraft();}
   if(t.id==='craft-premium'){craft.premium=t.checked;renderCraft();}
   if(t.tagName==='SELECT'&&t.dataset.craft){

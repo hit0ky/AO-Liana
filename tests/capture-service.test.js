@@ -65,6 +65,8 @@ test('pickAdapter prefers an active wireless adapter and skips unusable ones', (
   ];
   assert.equal(pickAdapter(list).name, 'wifi');
   assert.equal(pickAdapter([lan]).name, 'lan');
+  const windivert = { name: 'wd', description: 'WinDivert', up: true, running: true, loopback: false, wireless: false, ipv4: ['10.9.0.1'] };
+  assert.equal(pickAdapter([windivert, lan]).name, 'lan');
   assert.equal(pickAdapter([{ name: 'lo', description: 'Loopback', up: true, running: true, loopback: true }]), null);
   assert.equal(pickAdapter([]), null);
   assert.equal(pickAdapter(null), null);
@@ -494,6 +496,98 @@ test('capture service uses an explicitly requested adapter', async () => {
     assert.deepEqual(captureProc.args, ['--capture', 'lan']);
   } finally {
     service.destroy();
+  }
+});
+
+test('capture service switches adapters while running and remembers the manual choice', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-adapter-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  try {
+    const captures = [];
+    const { spawnImpl } = harness({
+      adapters: [wifi, lan],
+      onCapture: proc => {
+        captures.push(proc);
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: proc.args[1] }) + '\n');
+      }
+    });
+    const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+    try {
+      const first = await service.start();
+      assert.equal(first.status, 'running');
+      assert.equal(first.adapter.name, 'wifi');
+      assert.equal(first.preferredAdapter, '');
+
+      const switched = await service.start('lan');
+      assert.equal(switched.status, 'running');
+      assert.equal(switched.adapter.name, 'lan');
+      assert.equal(switched.adapter.description, 'Realtek PCIe GbE');
+      assert.equal(switched.preferredAdapter, 'lan');
+      assert.equal(captures.length, 2);
+      assert.equal(captures[0].killed, true);
+      assert.deepEqual(captures[1].args, ['--capture', 'lan']);
+      assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).adapter, 'lan');
+
+      const normalized = service.setPreferredAdapter(' lan ');
+      assert.equal(normalized.preferredAdapter, 'lan');
+      assert.equal(normalized.status, 'running');
+      assert.equal(normalized.adapter.name, 'lan');
+    } finally {
+      service.destroy();
+    }
+
+    const second = harness({
+      adapters: [wifi, lan],
+      onCapture: proc => proc.stderr.write(JSON.stringify({ event: 'ready', adapter: proc.args[1] }) + '\n')
+    });
+    const restored = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl: second.spawnImpl });
+    try {
+      const state = await restored.start();
+      assert.equal(state.status, 'running');
+      assert.equal(state.adapter.name, 'lan');
+      assert.equal(state.preferredAdapter, 'lan');
+
+      const cleared = restored.setPreferredAdapter('  ');
+      assert.equal(cleared.preferredAdapter, '');
+      assert.equal(cleared.adapter.name, 'lan');
+      assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).adapter, '');
+
+      const auto = await restored.start('');
+      assert.equal(auto.status, 'running');
+      assert.equal(auto.adapter.name, 'wifi');
+      assert.equal(auto.preferredAdapter, '');
+    } finally {
+      restored.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('capture service falls back to automatic selection when the saved adapter is gone', async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-adapter-stale-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  try {
+    writeFileSync(preferencePath, JSON.stringify({ version: 1, adapter: 'gone' }));
+    const { spawnImpl } = harness({
+      adapters: [wifi, lan],
+      onCapture: proc => proc.stderr.write(JSON.stringify({ event: 'ready', adapter: proc.args[1] }) + '\n')
+    });
+    const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+    try {
+      const state = await service.start();
+      assert.equal(state.status, 'running');
+      assert.equal(state.adapter.name, 'wifi');
+      assert.equal(state.preferredAdapter, 'gone');
+    } finally {
+      service.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
