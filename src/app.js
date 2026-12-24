@@ -6,7 +6,7 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_INSTALL_URL } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_INSTALL_URL } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.22 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.23 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -203,6 +203,15 @@ function npcapUiState(){
 function updateNpcapPanel(){
   const panel=$('#npcap-panel');if(!panel)return;
   panel.innerHTML=npcapPanelBody(npcapUiState(),{language,region,theme},{heading,button,esc,I});
+  localize(panel,language);
+}
+function captureAdapterUi(){
+  const status=capture.data?.status;
+  return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,busy:capture.busy,running:status==='running'||status==='starting',activeAdapterName:capture.data?.adapter?.name||'',npcap:currentNpcap()};
+}
+function updateCaptureAdapterPanel(){
+  const panel=$('#capture-adapter-panel');if(!panel)return;
+  panel.innerHTML=captureAdapterBody(captureAdapterUi(),{button,I});
   localize(panel,language);
 }
 function overlayNpcapWarning(widgets=[]){
@@ -1132,7 +1141,7 @@ async function refreshCaptureAdapters(force=false,rerender=true){
   try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
   catch{capture.adapters=[];capture.adaptersError='helper_failed';}
   capture.adaptersLoading=false;
-  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();updateCaptureAdapterPanel();
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
 }
 async function pollCapture(){
@@ -1153,8 +1162,9 @@ async function pollCapture(){
     }
     if(npcapChanged){updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();}
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
-    if(!(view==='loot'||view==='dps'))return;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||npcapChanged;
+    if(view==='settings'){if(changed)updateCaptureAdapterPanel();return;}
+    if(!(view==='loot'||view==='dps'))return;
     if((changed||capture.needsFullRender)&&canRefreshView()){capture.needsFullRender=false;renderCapture();}
     else{if(changed||capture.needsFullRender)capture.needsFullRender=true;updateCaptureLive();}
   }catch{capture.data={...(capture.data||{}),status:'error',error:'server_unreachable',errorDetail:''};if((view==='loot'||view==='dps')&&canRefreshView())renderCapture();}
@@ -1711,7 +1721,7 @@ function setMetaFilter(filter){
   else if(view==='builds')renderMeta();
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false},{heading,button,esc,I}));
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -2123,7 +2133,7 @@ document.addEventListener('click',e=>{
     if(targetView==='craft'&&view!=='craft')lastAutoPriceKey='';
     if(targetView!==view){view=targetView;markViewEnter();}
     closeModal();render();
-    if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();}
+    if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)void refreshCaptureAdapters(true,false);}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
     if(view==='trades')refreshTradesNow();

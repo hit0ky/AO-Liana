@@ -115,7 +115,7 @@ export function captureStatus(data, lang, h) {
       (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapAction(data?.npcap) : '') + '</div>';
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
-    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в списке. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
+    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в настройках. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
   }
   if (status === 'running' && (data?.traffic?.events || 0) > 0 && data?.identity && !data.identity.auto) {
     html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру, либо укажите имя из группы в строке игрока. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
@@ -159,6 +159,10 @@ function adapterRank(adapter) {
   return score;
 }
 
+export function hasVpnAdapter(adapters = []) {
+  return (Array.isArray(adapters) ? adapters : []).some(a => adapterKind(a) === 'vpn');
+}
+
 function adapterOptionText(adapter) {
   const parts = [];
   if (adapter?.ipv4?.length) parts.push(escName(adapter.ipv4[0]));
@@ -169,6 +173,44 @@ function adapterOptionText(adapter) {
   else if (kind === 'loopback') parts.push('loopback');
   if (!adapterActive(adapter) && kind !== 'loopback') parts.push('не активен');
   return escName(adapter?.description || adapter?.name || '') + (parts.length ? ' · ' + parts.join(' · ') : '');
+}
+
+function adapterOptionsMarkup(adapters, selected) {
+  const options = (Array.isArray(adapters) ? adapters : []).slice().sort((a, b) => adapterRank(b) - adapterRank(a));
+  const selectOptions = ['<option value=""' + (selected ? '' : ' selected') + '>Авто (рекомендуется)</option>']
+    .concat(options.map(a => '<option value="' + escName(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' +
+      adapterOptionText(a) + '</option>'));
+  if (selected && !options.some(a => a.name === selected)) {
+    selectOptions.push('<option value="' + escName(selected) + '" selected>' + escName(selected) + '</option>');
+  }
+  return selectOptions.join('');
+}
+
+export function captureAdapterBody(ui = {}, h = {}) {
+  const I = typeof h.I === 'function' ? h.I : () => '';
+  const button = typeof h.button === 'function'
+    ? h.button
+    : (label, icon, action, classes = '') => '<button class="btn ' + classes + '" data-action="' + action + '">' + escName(label) + '</button>';
+  const adapters = Array.isArray(ui.adapters) ? ui.adapters : [];
+  const running = ui.running === true;
+  const selected = running && ui.activeAdapterName ? String(ui.activeAdapterName) : String(ui.adapterChoice || '');
+  const disabled = running || ui.busy ? ' disabled' : '';
+  const error = ui.adaptersError
+    ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
+      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>'
+    : '';
+  return '<div class="panel-head"><div class="panel-title">' + I('route') + 'Захват трафика</div>' +
+    '<div class="panel-tools">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div></div>' +
+    '<div class="pad stack">' +
+      '<label class="field settings-field"><span>Сетевой адаптер</span>' +
+        '<select id="capture-adapter" aria-label="Сетевой адаптер"' + disabled + '>' + adapterOptionsMarkup(adapters, selected) + '</select></label>' +
+      error +
+      '<p class="muted settings-hint capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN, виртуальные, неактивные и loopback. Если «Авто» выбирает не тот адаптер, выберите нужный вручную.</p>' +
+      (running ? '<p class="muted settings-hint">Захват активен. Остановите его, чтобы сменить адаптер.</p>' : '') +
+      (hasVpnAdapter(adapters)
+        ? '<p class="muted settings-hint">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в списке адаптеров: игровые пакеты могут идти мимо физического адаптера. Если пакеты не поступают, переключитесь на другой адаптер.</p>'
+        : '') +
+    '</div>';
 }
 
 export function captureShell(view, data, lang, h, ui = {}) {
@@ -183,29 +225,14 @@ export function captureShell(view, data, lang, h, ui = {}) {
     : button('Сбросить бой', 'trash', 'capture-reset-dps');
   const running = data?.status === 'running' || data?.status === 'starting';
   const adapters = Array.isArray(ui.adapters) ? ui.adapters : [];
-  const activeName = running && data?.adapter?.name ? data.adapter.name : '';
-  const selected = activeName || ui.adapterChoice || '';
-  const options = adapters.slice().sort((a, b) => adapterRank(b) - adapterRank(a));
-  const visible = options;
-  const hasVpnAdapter = adapters.some(a => adapterKind(a) === 'vpn');
   const identityValue = ui.identityDraft !== undefined && ui.identityDraft !== '' ? ui.identityDraft : (data?.identity?.name || '');
-  const selectOptions = ['<option value=""' + (selected ? '' : ' selected') + '>Авто (рекомендуется)</option>']
-    .concat(visible.map(a => '<option value="' + escName(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' +
-      adapterOptionText(a) + '</option>'));
-  if (selected && !visible.some(a => a.name === selected)) {
-    selectOptions.push('<option value="' + escName(selected) + '" selected>' + escName(selected) + '</option>');
-  }
-  const disabled = running || ui.busy ? ' disabled' : '';
   const startStop = running
     ? '<button class="btn danger" data-action="capture-stop"' + (ui.busy ? ' disabled' : '') + '>' + I('close') + 'Остановить</button>'
     : '<button class="btn primary" data-action="capture-start"' + (ui.busy ? ' disabled' : '') + '>' + I('play') + 'Запустить захват</button>';
   return heading('Захват', title, subtitle, actions) +
-    '<section class="panel capture-controls"><div class="panel-head"><div class="panel-title">' + I('target') + 'Пассивный захват трафика</div>' +
-    '<div class="panel-tools">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div></div>' +
+    '<section class="panel capture-controls"><div class="panel-head"><div class="panel-title">' + I('target') + 'Пассивный захват трафика</div></div>' +
     '<div class="panel-body"><div id="capture-status-wrap">' + captureStatus(data, lang, h) + '</div>' +
     '<div class="capture-form">' +
-    '<label class="field">Сетевой адаптер<select id="capture-adapter"' + disabled + '>' + selectOptions.join('') + '</select></label>' +
-    '<div class="muted capture-note capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN, виртуальные, неактивные и loopback. Если «Авто» выбирает не тот адаптер, выберите нужный вручную.</div>' +
     '<form class="capture-identity" data-form="capture-identity"><label class="field">Ваш персонаж' +
     '<input id="capture-identity" name="name" data-capture-identity maxlength="40" placeholder="Ник в игре" autocomplete="off" value="' + escName(identityValue) + '"></label>' +
     '<button type="submit" class="btn">' + I('user') + 'Сохранить</button></form>' +
@@ -213,7 +240,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' : '') +
     '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения.</div>' +
-    (hasVpnAdapter ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в списке адаптеров: игровые пакеты могут идти мимо физического адаптера. Если пакеты не поступают (подсказка появится выше), переключитесь на другой адаптер.</div>' : '') +
+    (hasVpnAdapter(adapters) ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в настройках → «Захват трафика»: игровые пакеты могут идти мимо физического адаптера.</div>' : '') +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }

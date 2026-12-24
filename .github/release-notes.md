@@ -1,6 +1,6 @@
-- В захвате теперь видны все адаптеры Npcap (включая VPN/TUN, виртуальные и неактивные) с пометками статуса — нужный адаптер можно выбрать вручную.
-- Захват поддерживает VPN/TUN и raw-IP адаптеры, а также IPv6 и VLAN; при проблемах с загрузкой Npcap доступна установка из файла.
-- Установщик Npcap снимает ограничение доступа только для администраторов, чтобы захват работал без запуска от имени администратора.
-- The capture adapter list now shows every Npcap adapter (including VPN/TUN, virtual and inactive) with status labels, so you can pick the right one manually.
-- Capture now supports VPN/TUN and raw-IP adapters, plus IPv6 and VLAN; "Install from file" is available when the Npcap download is blocked.
-- The Npcap installer disables the administrators-only access restriction so capture works without running as administrator.
+- Выбор сетевого адаптера перенесён из экрана захвата в «Настройки → Захват трафика»: там же обновление списка, статусы и подсказки.
+- На экране лут-логера и DPS остались только запуск и остановка захвата, личность и статус — без лишних настроек.
+- Все адаптеры Npcap (VPN/TUN, виртуальные и неактивные) по-прежнему доступны для ручного выбора, выбор сохраняется.
+- The capture adapter selector moved from the capture screen to Settings → Traffic capture, along with adapter refresh, status labels and hints.
+- The Loot Logger and DPS screen now only shows capture start/stop, identity and status controls.
+- All Npcap adapters (VPN/TUN, virtual and inactive) are still available for manual selection, and your choice is saved.

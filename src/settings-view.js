@@ -1,6 +1,6 @@
 import { translate, normalizeLanguage, localeOf, notesForLanguage } from './i18n.js';
 import { mascotImg } from './mascot.js';
-import { NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from './capture-view.js';
+import { NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage, captureAdapterBody } from './capture-view.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -383,6 +383,7 @@ export function settingsBody(settings, prefs = {}, h = {}) {
         '</section>' +
       '</div>' +
     '</div>' +
+    '<section class="panel settings-panel capture-adapter-settings" id="capture-adapter-panel">' + captureAdapterBody(prefs.capture || {}, h) + '</section>' +
     '<section class="panel settings-panel npcap-panel" id="npcap-panel">' + npcapPanelBody(prefs.npcap, prefs, h) + '</section>' +
     '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>' +
     (prefs.desktop === true ? '<section class="panel settings-panel uninstall-panel" id="uninstall-panel">' + uninstallPanelBody(prefs, h) + '</section>' : '');

@@ -41,6 +41,8 @@ test('settings view renders loading, error and full controls in both languages',
   assert.match(html, /data-setting-autostart checked/);
   assert.match(html, /type="radio" name="window-theme" value="light" data-setting-theme checked/);
   assert.match(html, /type="radio" name="window-theme" value="dark" data-setting-theme>/);
+  assert.match(html, /id="capture-adapter-panel"/);
+  assert.match(html, /id="capture-adapter"/);
   assert.doesNotMatch(html, /value="ocean"/);
   assert.doesNotMatch(html, /settings-note|настольной версии/);
   assert.match(html, /Автозапуск с Albion Online/);
@@ -411,10 +413,21 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(es, /Overlay de objetos recogidos/);
 
   const settings = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {
-    language: 'ru', npcap: { state: 'missing', code: 'npcap_missing' }
+    language: 'ru',
+    npcap: { state: 'missing', code: 'npcap_missing' },
+    capture: {
+      adapters: [{ name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, defaultRoute: true }],
+      adapterChoice: '\\Device\\NPF_VPN',
+      adaptersError: ''
+    }
   }, h);
   assert.match(settings, /id="npcap-panel"/);
   assert.match(settings, /data-action="npcap-install"/);
+  assert.match(settings, /id="capture-adapter-panel"/);
+  assert.match(settings, /id="capture-adapter"/);
+  assert.match(settings, /WireGuard Tunnel/);
+  assert.match(settings, /VPN\/TUN/);
+  assert.match(settings, /основной маршрут/);
   assert.match(settings, /id="update-panel"/);
 });
 

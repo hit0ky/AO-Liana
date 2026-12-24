@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
+import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -125,7 +125,7 @@ test('npcap error messages are localized for settings', () => {
   assert.match(npcapCaptureErrorMessage('unknown', 'de'), /Erfassungsmodul/);
 });
 
-test('captureShell builds controls, adapter options and start/stop buttons', () => {
+test('captureShell builds controls and keeps adapter selection out of the capture screen', () => {
   const adapters = [
     { name: '\\Device\\NPF_A', description: 'RZ616 "Wi-Fi"', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
     { name: '\\Device\\NPF_B', description: 'Down NIC', ipv4: [], up: false, running: true, loopback: false }
@@ -138,12 +138,9 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
   assert.match(stopped, /data-action="capture-start"/);
   assert.match(stopped, /data-action="capture-export-loot"/);
   assert.match(stopped, /data-action="capture-reset-loot"/);
-  assert.match(stopped, /RZ616 &quot;Wi-Fi&quot; · 192\.168\.1\.10/);
-  assert.match(stopped, /Down NIC/);
-  assert.match(stopped, /не активен/);
-  assert.match(stopped, /Показаны все адаптеры Npcap/);
+  assert.doesNotMatch(stopped, /id="capture-adapter"/);
+  assert.doesNotMatch(stopped, /data-action="capture-adapters-refresh"/);
   assert.match(stopped, /value="Dr&quot;x"/);
-  assert.match(stopped, /Авто \(рекомендуется\)/);
   assert.match(stopped, /<div id="capture-live"/);
 
   const running = captureShell('dps', {
@@ -151,35 +148,64 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
   }, 'ru', h, { adapters, adapterChoice: '\\Device\\NPF_B', identityDraft: '', busy: false });
   assert.match(running, /DPS-метр/);
   assert.match(running, /data-action="capture-stop"/);
-  assert.match(running, /<select id="capture-adapter" disabled>/);
+  assert.doesNotMatch(running, /id="capture-adapter"/);
   assert.match(running, /data-action="capture-reset-dps"/);
   assert.match(running, /Current NIC/);
 
   const error = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'no_adapter' });
   assert.match(error, /Не найдено активное сетевое подключение/);
   const vpnShell = captureShell('loot', { status: 'stopped' }, 'ru', h, {
-    adapters: [
-      { name: '\\Device\\NPF_WIFI', description: 'RZ616 Wi-Fi', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
-      { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true },
-      { name: '\\Device\\NPF_HV', description: 'Hyper-V Virtual Ethernet Adapter', ipv4: ['172.16.0.1'], up: true, running: true, loopback: false },
-      { name: '\\Device\\NPF_LOOP', description: 'Loopback Pseudo-Interface', ipv4: [], up: true, running: true, loopback: true }
-    ],
+    adapters: [{ name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true }],
     adapterChoice: '', identityDraft: '', busy: false
   });
-  assert.match(vpnShell, /WireGuard Tunnel/);
-  assert.match(vpnShell, /основной маршрут/);
-  assert.match(vpnShell, /VPN\/TUN/);
-  assert.match(vpnShell, /Hyper-V Virtual Ethernet Adapter/);
-  assert.match(vpnShell, /виртуальный/);
-  assert.match(vpnShell, /Loopback Pseudo-Interface/);
   assert.match(vpnShell, /Обнаружен VPN\/прокси-адаптер/);
-  assert.ok(vpnShell.indexOf('WireGuard Tunnel') < vpnShell.indexOf('RZ616 Wi-Fi'));
-  assert.ok(vpnShell.indexOf('RZ616 Wi-Fi') < vpnShell.indexOf('Loopback Pseudo-Interface'));
+  assert.match(vpnShell, /в настройках → «Захват трафика»/);
   const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing', npcap: { status: 'idle' } });
   assert.match(npcap, /data-action="npcap-install"/);
   assert.match(npcap, /href="https:\/\/npcap\.com\/"/);
   assert.match(npcap, /Скачать вручную/);
   assert.doesNotMatch(npcap, /WinDivert|резервн/);
+});
+
+test('captureAdapterBody renders all adapters with labels and disables selection while running', () => {
+  const adapters = [
+    { name: '\\Device\\NPF_WIFI', description: 'RZ616 "Wi-Fi"', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
+    { name: '\\Device\\NPF_DOWN', description: 'Down NIC', ipv4: [], up: false, running: true, loopback: false },
+    { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true },
+    { name: '\\Device\\NPF_HV', description: 'Hyper-V Virtual Ethernet Adapter', ipv4: ['172.16.0.1'], up: true, running: true, loopback: false },
+    { name: '\\Device\\NPF_LOOP', description: 'Loopback Pseudo-Interface', ipv4: [], up: true, running: true, loopback: true }
+  ];
+  const panel = captureAdapterBody({ adapters, adapterChoice: '\\Device\\NPF_WIFI' }, h);
+  assert.match(panel, /id="capture-adapter"/);
+  assert.match(panel, /data-action="capture-adapters-refresh"/);
+  assert.match(panel, /Авто \(рекомендуется\)/);
+  assert.match(panel, /RZ616 &quot;Wi-Fi&quot; · 192\.168\.1\.10/);
+  assert.match(panel, /Down NIC/);
+  assert.match(panel, /не активен/);
+  assert.match(panel, /WireGuard Tunnel/);
+  assert.match(panel, /основной маршрут/);
+  assert.match(panel, /VPN\/TUN/);
+  assert.match(panel, /Hyper-V Virtual Ethernet Adapter/);
+  assert.match(panel, /виртуальный/);
+  assert.match(panel, /Loopback Pseudo-Interface/);
+  assert.match(panel, /Показаны все адаптеры Npcap/);
+  assert.match(panel, /Обнаружен VPN\/прокси-адаптер/);
+  assert.ok(panel.indexOf('WireGuard Tunnel') < panel.indexOf('RZ616 &quot;Wi-Fi&quot;'));
+  assert.ok(panel.indexOf('RZ616 &quot;Wi-Fi&quot;') < panel.indexOf('Loopback Pseudo-Interface'));
+
+  const running = captureAdapterBody({
+    adapters, adapterChoice: '\\Device\\NPF_DOWN', running: true, activeAdapterName: '\\Device\\NPF_WIFI', busy: false
+  }, h);
+  assert.match(running, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+  assert.match(running, /value="\\Device\\NPF_WIFI" selected>/);
+  assert.match(running, /Захват активен\. Остановите его, чтобы сменить адаптер\./);
+
+  const missingChoice = captureAdapterBody({ adapters: [], adapterChoice: '\\Device\\Old NIC' }, h);
+  assert.match(missingChoice, /<option value="\\Device\\Old NIC" selected>\\Device\\Old NIC<\/option>/);
+
+  const failed = captureAdapterBody({ adapters: [], adaptersError: 'npcap_missing', npcap: { status: 'idle' } }, h);
+  assert.match(failed, /data-action="npcap-install"/);
+  assert.match(failed, /data-action="npcap-install-file"/);
 });
 
 test('lootCsv exports chronological item rows with quoting', () => {
