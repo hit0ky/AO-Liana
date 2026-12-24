@@ -139,12 +139,20 @@ export function captureShell(view, data, lang, h, ui = {}) {
   const activeName = running && data?.adapter?.name ? data.adapter.name : '';
   const selected = activeName || ui.adapterChoice || '';
   const options = adapters.filter(a => a.up && a.running && !a.loopback);
-  const preferred = options.filter(a => !/wan miniport|bluetooth|wi-fi direct|virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|loopback/i.test(String(a.description || '')));
-  const visible = preferred.length ? preferred : (options.length ? options : adapters);
+  const descOf = a => String(a.description || '');
+  const useless = a => /wan miniport|bluetooth|wi-fi direct/i.test(descOf(a));
+  const virtualAdapter = a => /virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|wireguard|openvpn|clash|outline|sing-box|amnezia|loopback/i.test(descOf(a));
+  const ranked = options.filter(a => !useless(a)).sort((a, b) => {
+    const score = x => (x.defaultRoute ? 100 : 0) + (virtualAdapter(x) ? 0 : 10);
+    return score(b) - score(a);
+  });
+  const visible = ranked.length ? ranked : (options.length ? options : adapters);
+  const hasVpnAdapter = options.some(a => virtualAdapter(a) && !/hyper-v|vmware|virtualbox|loopback/i.test(descOf(a)));
   const identityValue = ui.identityDraft !== undefined && ui.identityDraft !== '' ? ui.identityDraft : (data?.identity?.name || '');
   const selectOptions = ['<option value=""' + (selected ? '' : ' selected') + '>Авто (рекомендуется)</option>']
     .concat(visible.map(a => '<option value="' + escName(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' +
-      escName(a.description || a.name) + (a.ipv4?.length ? ' · ' + escName(a.ipv4[0]) : '') + '</option>'));
+      escName(a.description || a.name) + (a.ipv4?.length ? ' · ' + escName(a.ipv4[0]) : '') +
+      (a.defaultRoute ? ' · основной маршрут' : '') + '</option>'));
   if (selected && !visible.some(a => a.name === selected)) {
     selectOptions.push('<option value="' + escName(selected) + '" selected>' + escName(selected) + '</option>');
   }
@@ -165,6 +173,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' : '') +
     '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения.</div>' +
+    (hasVpnAdapter ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в списке адаптеров: игровые пакеты могут идти мимо физического адаптера. Если пакеты не поступают (подсказка появится выше), переключитесь на другой адаптер.</div>' : '') +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }

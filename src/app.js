@@ -159,7 +159,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.14 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.15 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -1186,6 +1186,31 @@ async function npcapInstall(){
   updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   if(view==='loot'||view==='dps')renderCapture();
 }
+async function npcapInstallFromFile(file){
+  if(capture.installBusy||!file)return;
+  if(!/\.exe$/i.test(String(file.name||''))){toast('Выберите установщик Npcap (npcap-*.exe)');return;}
+  if(file.size>32*1024*1024){toast('Файл установщика слишком большой');return;}
+  const previousError=capture.adaptersError;
+  capture.installBusy=true;npcapDismissed=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
+  try{
+    const r=await fetch('/api/capture/install-npcap-file',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error(d.error||'upload_failed');
+    if(d.npcap)capture.npcap=d.npcap;
+    if(typeof d.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=d.npcapInstallAvailable;
+  }catch(e){
+    const code=String(e?.message||'');
+    if(code==='helper_missing'){capture.npcapInstallAvailable=false;capture.adaptersError='helper_missing';toast('Не найден модуль захвата. Переустановите приложение.');}
+    else if(code==='busy'){toast('Установка Npcap уже выполняется');}
+    else if(code==='installer_too_large'||code==='installer_too_small'){capture.adaptersError=previousError;toast('Некорректный файл установщика Npcap');}
+    else{capture.adaptersError=previousError;toast('Не удалось запустить установку Npcap из файла');}
+  }
+  capture.installBusy=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
+}
 async function captureStop(){
   if(capture.busy)return;
   capture.busy=true;
@@ -1923,6 +1948,7 @@ function go(action){
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
   if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
   if(action==='npcap-install'){void npcapInstall();return;}
+  if(action==='npcap-install-file'){$('#npcap-file')?.click();return;}
   if(action==='npcap-check'){void npcapCheckNow();return;}
   if(action==='npcap-remind-later'){closeModal();return;}
   if(action==='npcap-remind-install'){closeModal();void npcapInstall();return;}
@@ -2138,6 +2164,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='npcap-file'){const file=t.files?.[0];t.value='';if(file)void npcapInstallFromFile(file);return;}
   if(t.dataset.captureAssign!==undefined){const name=t.value;t.value='';if(name)void assignCaptureRow(t.dataset.captureAssign,name);return;}
   if(t.dataset.captureDpsSort!==undefined){
     if(['damage','dps','healing','hps'].includes(t.value)&&capture.dpsSort!==t.value){capture.dpsSort=t.value;persistCaptureDps();updateCaptureLive(true);}

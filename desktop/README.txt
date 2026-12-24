@@ -1,4 +1,4 @@
-AO Liana 2.5.14 for Windows x64
+AO Liana 2.5.15 for Windows x64
 ================================
 
 ENGLISH
@@ -10,13 +10,12 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.14:
-- Fixed Player Statistics: event history loads and merges with game data
-  even when the cached API response was stale.
-- Builds & Meta, item search and the crafting calculator now include every
-  weapon and item, including Lightcaller, Hellspawn Staff and crystal gear.
-- The suggestion dropdown in meta and item search is taller and no longer
-  clipped.
+What's new in 2.5.15:
+- Npcap capture now works behind VPN, proxy and blocks: Npcap installed into
+  System32\Npcap is detected and the installer downloads through the system
+  proxy; a manually downloaded npcap-*.exe can be installed from Settings.
+- VPN/TUN adapters are shown in the adapter list and auto-selection prefers
+  the default-route adapter.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -159,7 +158,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.14 для Windows x64
+AO Liana 2.5.15 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -168,14 +167,13 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.14:
-- Исправлена статистика игроков: история событий снова загружается и
-  объединяется с данными игры, даже если старый кэш API устарел.
-- В мете, поиске предметов и калькуляторе крафта теперь есть всё оружие
-  и снаряжение, включая «Светоч», «Посох порождений Ада» и кристаллические
-  предметы.
-- Выпадающий список подсказок в мете и поиске предметов стал выше и
-  больше не обрезается.
+Что нового в 2.5.15:
+- Захват через Npcap снова работает за VPN, прокси и блокировками: Npcap
+  из папки System32\Npcap теперь находится, установщик скачивается через
+  системный прокси, а в настройках можно установить вручную скачанный
+  npcap-*.exe кнопкой «Установить из файла».
+- VPN/TUN-адаптеры показываются в списке, и авто-выбор отдаёт приоритет
+  адаптеру основного маршрута.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

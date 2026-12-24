@@ -228,6 +228,11 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     I('refresh') + '<span>' + esc(t('Проверить снова')) + '</span></button>';
   const manualLink = '<a class="btn" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">' + esc(t('Скачать вручную')) + '</a>';
   const installButton = '<button class="btn primary" type="button" data-action="npcap-install">' + I('download') + '<span>' + esc(t('Установить Npcap')) + '</span></button>';
+  const fileButton = '<button class="btn" type="button" data-action="npcap-install-file">' + I('upload') + '<span>' + esc(t('Установить из файла')) + '</span></button>';
+  const fileInput = canInstall ? '<input type="file" id="npcap-file" accept=".exe,application/x-msdownload,application/octet-stream" hidden>' : '';
+  const fileHint = canInstall
+    ? '<p class="muted settings-hint">' + esc(t('Если автоматическая загрузка не работает из-за VPN, прокси или блокировки npcap.com, скачайте установщик npcap-*.exe вручную через браузер и нажмите «Установить из файла». Цифровая подпись установщика проверяется перед запуском.')) + '</p>'
+    : '';
   let emotion = 'think';
   let headline = '';
   let detail = '';
@@ -278,13 +283,13 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     } else {
       detail = t('Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.');
     }
-    actions = (canInstall ? installButton : '') + manualLink + checkButton(false);
+    actions = (canInstall ? installButton + fileButton : '') + manualLink + checkButton(false);
   } else if (rawState === 'error') {
     emotion = 'sad';
     headline = t('Не удалось проверить Npcap');
     detail = npcapCaptureErrorMessage(code || 'helper_failed', language);
     detailError = true;
-    actions = manualLink + checkButton(false);
+    actions = (canInstall ? fileButton : '') + manualLink + checkButton(false);
   } else {
     headline = t('Проверяю Npcap…');
     detail = t('Проверяю, работает ли Npcap на этом компьютере…');
@@ -301,6 +306,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
       unavailableHtml +
       progressHtml +
       '<div class="npcap-actions">' + actions + '</div>' +
+      fileInput + fileHint +
       '<p class="muted settings-hint">' + esc(t('Npcap нужен только для пассивного захвата трафика. AO Liana не читает память игры и не изменяет клиент.')) + '</p>' +
     '</div>';
 }

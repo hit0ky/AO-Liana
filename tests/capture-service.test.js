@@ -70,6 +70,13 @@ test('pickAdapter prefers an active wireless adapter and skips unusable ones', (
   assert.equal(pickAdapter(null), null);
 });
 
+test('pickAdapter prefers the default-route adapter, including a VPN tunnel', () => {
+  const vpn = { name: 'vpn', description: 'WireGuard Tunnel', up: true, running: true, loopback: false, wireless: false, ipv4: ['10.8.0.2'], defaultRoute: true };
+  assert.equal(pickAdapter([wifi, lan, vpn]).name, 'vpn');
+  const direct = { ...lan, defaultRoute: true };
+  assert.equal(pickAdapter([wifi, direct, vpn]).name, 'lan');
+});
+
 test('capture service starts helper, decodes records and exposes loot/dps state', async () => {
   let captureProc = null;
   const { spawned, spawnImpl } = harness({

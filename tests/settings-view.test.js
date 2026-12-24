@@ -329,6 +329,9 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(missing, /Npcap не найден/);
   assert.match(missing, /data-icon="download"/);
   assert.match(missing, /data-action="npcap-install"/);
+  assert.match(missing, /data-action="npcap-install-file"/);
+  assert.match(missing, /id="npcap-file"/);
+  assert.match(missing, /Установить из файла/);
   assert.match(missing, /href="https:\/\/npcap\.com\/"/);
   assert.match(missing, /target="_blank" rel="noopener noreferrer"/);
   assert.match(missing, /Скачать вручную/);
@@ -339,6 +342,8 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
 
   const manualOnly = npcapPanelBody({ state: 'missing', code: 'npcap_missing', canInstall: false }, { language: 'ru' }, h);
   assert.doesNotMatch(manualOnly, /data-action="npcap-install"/);
+  assert.doesNotMatch(manualOnly, /data-action="npcap-install-file"/);
+  assert.doesNotMatch(manualOnly, /id="npcap-file"/);
   assert.match(manualOnly, /Скачать вручную/);
   assert.match(manualOnly, /data-action="npcap-check"/);
 

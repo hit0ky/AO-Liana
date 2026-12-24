@@ -35,6 +35,7 @@ export function pickAdapter(adapters) {
     const desc = String(adapter.description || '');
     let score = 0;
     if (adapter.wireless) score += 20;
+    if (adapter.defaultRoute) score += 150;
     if (/wi-?fi|wireless|wlan|rz616|mediatek|intel.*wi/i.test(desc)) score += 30;
     if (/ethernet|gbe|realtek|pcie/i.test(desc)) score += 10;
     if ((adapter.ipv4 || []).some(ip => ip && !ip.startsWith('169.254.'))) score += 15;

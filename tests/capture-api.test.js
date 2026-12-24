@@ -60,6 +60,13 @@ test('capture API validates requests and exposes state', async () => {
     const cannotInstallBody = await cannotInstall.json();
     assert.equal(cannotInstallBody.error, 'helper_missing');
     assert.equal(cannotInstallBody.npcap.status, 'idle');
+    const cannotUpload = await fetch(address + '/api/capture/install-npcap-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: Buffer.alloc(64)
+    });
+    assert.equal(cannotUpload.status, 409);
+    assert.equal((await cannotUpload.json()).error, 'helper_missing');
 
     const script = await fetch(address + '/capture-view.js');
     assert.equal(script.status, 200);

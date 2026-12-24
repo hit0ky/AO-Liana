@@ -41,7 +41,7 @@ export function resolveNpcapDownload(html) {
 async function fetchText(url, fetchImpl) {
   const response = await fetchImpl(url, {
     redirect: 'follow',
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(8000),
     headers: { 'User-Agent': 'AO-Liana' }
   });
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -51,7 +51,7 @@ async function fetchText(url, fetchImpl) {
 async function downloadFile(url, dest, fetchImpl) {
   const response = await fetchImpl(url, {
     redirect: 'follow',
-    signal: AbortSignal.timeout(180000),
+    signal: AbortSignal.timeout(30000),
     headers: { 'User-Agent': 'AO-Liana', Accept: 'application/octet-stream' }
   });
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -70,11 +70,11 @@ async function downloadFile(url, dest, fetchImpl) {
   return info.size;
 }
 
-export function runNpcapScript(scriptPath, setupPath, { spawnImpl = spawn, timeoutMs = 20 * 60 * 1000 } = {}) {
+function runNpcapPowerShell(scriptPath, scriptArgs, { spawnImpl = spawn, timeoutMs = 20 * 60 * 1000, timeoutError = 'Npcap installer timed out' } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawnImpl('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-SetupPath', setupPath], {
+      child = spawnImpl('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, ...scriptArgs], {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe']
       });
@@ -93,7 +93,7 @@ export function runNpcapScript(scriptPath, setupPath, { spawnImpl = spawn, timeo
     };
     const timer = setTimeout(() => {
       try { child.kill(); } catch {}
-      finish(reject, Object.assign(new Error('Npcap installer timed out'), { code: 'install_failed' }));
+      finish(reject, Object.assign(new Error(timeoutError), { code: 'install_failed' }));
     }, timeoutMs);
     timer.unref?.();
     child.stdout?.on('data', chunk => { out += String(chunk); });
@@ -112,12 +112,25 @@ export function runNpcapScript(scriptPath, setupPath, { spawnImpl = spawn, timeo
   });
 }
 
+export function runNpcapScript(scriptPath, setupPath, options = {}) {
+  return runNpcapPowerShell(scriptPath, ['-SetupPath', setupPath], options);
+}
+
+export function runNpcapDownload(scriptPath, url, dest, { spawnImpl = spawn, timeoutMs = 3 * 60 * 1000 } = {}) {
+  return runNpcapPowerShell(scriptPath, ['-DownloadUrl', url, '-DownloadPath', dest], {
+    spawnImpl,
+    timeoutMs,
+    timeoutError: 'Npcap download timed out'
+  });
+}
+
 export function createNpcapInstaller({
   dataDir = '',
   scriptPath = path.join(moduleRoot, 'npcap-install.ps1'),
   fetchImpl = (...args) => fetch(...args),
   fetchHomepage = () => fetchText(NPCAP_HOMEPAGE, fetchImpl),
-  download = (url, dest) => downloadFile(url, dest, fetchImpl),
+  download: customDownload = null,
+  downloadSystem = (url, dest) => runNpcapDownload(scriptPath, url, dest),
   launchScript = ({ scriptPath: targetScript, setupPath: targetSetup }) => runNpcapScript(targetScript, targetSetup),
   checkInstalled = async () => false,
   onInstalled = null,
@@ -126,14 +139,55 @@ export function createNpcapInstaller({
   delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 } = {}) {
   const setupPath = path.join(dataDir || path.join(os.tmpdir(), 'ao-liana'), 'npcap-setup.exe');
-  let state = { status: 'idle', error: '', message: '', version: '', url: '', exitCode: 0, updatedAt: 0 };
+  const download = customDownload || (async (url, dest) => {
+    let systemError = null;
+    try {
+      const result = await downloadSystem(url, dest);
+      if (result?.ok) return Number(result.size) || 0;
+      systemError = new Error(result?.message || 'Installer download failed');
+    } catch (error) {
+      systemError = error;
+    }
+    try {
+      return await downloadFile(url, dest, fetchImpl);
+    } catch (error) {
+      throw systemError || error;
+    }
+  });
+  let state = { status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, updatedAt: 0 };
   let job = null;
   const busy = () => state.status === 'downloading' || state.status === 'installing';
   const snapshot = () => ({ ...state, busy: busy() });
   const set = patch => { state = { ...state, ...patch, updatedAt: Date.now() }; };
 
+  async function finishLaunch(result) {
+    if (result?.status === 'cancelled' || result?.status === 'uac_cancelled') {
+      set({ status: 'cancelled', error: 'cancelled', message: result?.message || '', exitCode: result?.exitCode || 0 });
+      return snapshot();
+    }
+    if (!result?.ok) {
+      const code = result?.status === 'verify_failed' ? 'verify_failed' : 'install_failed';
+      set({ status: 'error', error: code, message: result?.message || '', exitCode: result?.exitCode || 0 });
+      return snapshot();
+    }
+    let found = false;
+    const attempts = Math.max(1, Number(checkAttempts) || 1);
+    for (let index = 0; index < attempts; index++) {
+      if (index > 0 && checkDelayMs > 0) await delay(checkDelayMs);
+      try { found = !!(await checkInstalled()); } catch { found = false; }
+      if (found) break;
+    }
+    if (!found) {
+      set({ status: 'error', error: 'not_detected', message: 'Npcap was installed but is not detected yet', exitCode: result?.exitCode || 0 });
+      return snapshot();
+    }
+    set({ status: 'installed', error: '', message: '', exitCode: 0 });
+    if (typeof onInstalled === 'function') { try { onInstalled(); } catch {} }
+    return snapshot();
+  }
+
   async function runInstall() {
-    set({ status: 'downloading', error: '', message: '', version: '', url: '', exitCode: 0 });
+    set({ status: 'downloading', error: '', message: '', version: '', url: '', source: 'download', exitCode: 0 });
     try {
       let detected = false;
       try { detected = !!(await checkInstalled()); } catch {}
@@ -158,38 +212,32 @@ export function createNpcapInstaller({
       } catch (error) {
         throw Object.assign(new Error(error?.message || 'Npcap installer failed'), { code: error?.code === 'cancelled' ? 'cancelled' : 'install_failed' });
       }
-      if (result?.status === 'cancelled' || result?.status === 'uac_cancelled') {
-        set({ status: 'cancelled', error: 'cancelled', message: result?.message || '', exitCode: result?.exitCode || 0 });
-        return snapshot();
-      }
-      if (!result?.ok) {
-        const code = result?.status === 'verify_failed' ? 'verify_failed' : 'install_failed';
-        set({ status: 'error', error: code, message: result?.message || '', exitCode: result?.exitCode || 0 });
-        return snapshot();
-      }
-      let found = false;
-      const attempts = Math.max(1, Number(checkAttempts) || 1);
-      for (let index = 0; index < attempts; index++) {
-        if (index > 0 && checkDelayMs > 0) await delay(checkDelayMs);
-        try { found = !!(await checkInstalled()); } catch { found = false; }
-        if (found) break;
-      }
-      if (!found) {
-        set({ status: 'error', error: 'not_detected', message: 'Npcap was installed but is not detected yet', exitCode: result?.exitCode || 0 });
-        return snapshot();
-      }
-      set({ status: 'installed', error: '', message: '', exitCode: 0 });
-      if (typeof onInstalled === 'function') { try { onInstalled(); } catch {} }
-      return snapshot();
+      return await finishLaunch(result);
     } catch (error) {
       set({ status: 'error', error: error?.code || 'install_failed', message: error?.message || '', exitCode: 0 });
       return snapshot();
     }
   }
 
-  function start() {
+  async function runPrepared() {
+    set({ status: 'installing', error: '', message: '', version: '', url: '', source: 'file', exitCode: 0 });
+    try {
+      let result;
+      try {
+        result = await launchScript({ scriptPath, setupPath, version: '', url: '' });
+      } catch (error) {
+        throw Object.assign(new Error(error?.message || 'Npcap installer failed'), { code: error?.code === 'cancelled' ? 'cancelled' : 'install_failed' });
+      }
+      return await finishLaunch(result);
+    } catch (error) {
+      set({ status: 'error', error: error?.code || 'install_failed', message: error?.message || '', exitCode: 0 });
+      return snapshot();
+    }
+  }
+
+  function begin(runner) {
     if (job) return snapshot();
-    job = runInstall()
+    job = runner()
       .catch(error => {
         set({ status: 'error', error: error?.code || 'install_failed', message: error?.message || '' });
         return snapshot();
@@ -198,15 +246,29 @@ export function createNpcapInstaller({
     return snapshot();
   }
 
+  function start() {
+    return begin(runInstall);
+  }
+
   async function install() {
     start();
     await job;
     return snapshot();
   }
 
+  function startPrepared() {
+    return begin(runPrepared);
+  }
+
+  async function installPrepared() {
+    startPrepared();
+    await job;
+    return snapshot();
+  }
+
   function reset() {
     if (job) return snapshot();
-    set({ status: 'idle', error: '', message: '', version: '', url: '', exitCode: 0 });
+    set({ status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0 });
     return snapshot();
   }
 
@@ -216,5 +278,5 @@ export function createNpcapInstaller({
 
   function destroy() {}
 
-  return { start, install, wait, reset, destroy, state: snapshot, get setupPath() { return setupPath; }, get scriptPath() { return scriptPath; } };
+  return { start, install, startPrepared, installPrepared, wait, reset, destroy, state: snapshot, get setupPath() { return setupPath; }, get scriptPath() { return scriptPath; } };
 }

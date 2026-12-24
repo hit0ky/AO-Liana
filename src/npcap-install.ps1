@@ -1,5 +1,7 @@
 param(
-  [Parameter(Mandatory = $true)][string]$SetupPath,
+  [string]$SetupPath = '',
+  [string]$DownloadUrl = '',
+  [string]$DownloadPath = '',
   [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -17,8 +19,52 @@ function Get-NativeErrorCode {
   }
   return 0
 }
+if ($DownloadUrl -and $DownloadPath) {
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $request = [Net.HttpWebRequest]::Create($DownloadUrl)
+    $request.Method = 'GET'
+    $request.UserAgent = 'AO-Liana'
+    $request.Timeout = 20000
+    $request.ReadWriteTimeout = 45000
+    $request.AllowAutoRedirect = $true
+    try {
+      $proxy = [Net.WebRequest]::GetSystemWebProxy()
+      if ($null -ne $proxy) {
+        $proxy.Credentials = [Net.CredentialCache]::DefaultCredentials
+        $request.Proxy = $proxy
+      }
+    } catch { }
+    $response = $request.GetResponse()
+    $part = $DownloadPath + '.part'
+    try {
+      $dir = Split-Path -Parent $DownloadPath
+      if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+      if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+      $inStream = $response.GetResponseStream()
+      $outStream = [IO.File]::Open($part, [IO.FileMode]::Create, [IO.FileAccess]::Write)
+      try { $inStream.CopyTo($outStream) } finally { $outStream.Close(); $inStream.Close() }
+    } finally { $response.Close() }
+    $size = (Get-Item -LiteralPath $part).Length
+    if ($size -lt 100000) {
+      Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+      Write-Result @{ ok = $false; status = 'download_failed'; exitCode = 1; message = 'Installer download is too small' }
+      exit 5
+    }
+    if (Test-Path -LiteralPath $DownloadPath) { Remove-Item -LiteralPath $DownloadPath -Force }
+    Move-Item -LiteralPath $part -Destination $DownloadPath
+    Write-Result @{ ok = $true; status = 'downloaded'; exitCode = 0; size = $size; message = '' }
+    exit 0
+  } catch {
+    $exception = $_.Exception
+    $message = [string]$exception.Message
+    if ($null -ne $exception.InnerException) { $message = $message + ' ' + [string]$exception.InnerException.Message }
+    Write-Result @{ ok = $false; status = 'download_failed'; exitCode = 1; message = $message }
+    exit 5
+  }
+}
 try {
-  if (-not (Test-Path -LiteralPath $SetupPath -PathType Leaf)) {
+  if (-not $SetupPath -or -not (Test-Path -LiteralPath $SetupPath -PathType Leaf)) {
     Write-Result @{ ok = $false; status = 'verify_failed'; exitCode = 0; message = 'Installer file is missing' }
     exit 3
   }

@@ -1,6 +1,6 @@
-- Исправлена статистика игроков: история событий снова загружается и объединяется с данными игры, даже если старый кэш API устарел.
-- В мете, поиске предметов и калькуляторе крафта теперь есть всё оружие и снаряжение, включая «Светоч», «Посох порождений Ада» и кристаллические предметы.
-- Выпадающий список подсказок в мете и поиске предметов стал выше и больше не обрезается.
-- Fixed Player Statistics: event history loads and merges with game data even when the cached API response was stale.
-- Builds & Meta, item search and the crafting calculator now include every weapon and item, including Lightcaller, Hellspawn Staff and crystal gear.
-- The suggestion dropdown in meta and item search is taller and no longer clipped.
+- Исправлена работа Npcap за VPN, прокси и блокировками: захват снова находит Npcap из папки System32\Npcap, а установщик скачивается через системный прокси Windows.
+- Если npcap.com недоступен, установщик можно скачать вручную и установить кнопкой «Установить из файла» в настройках.
+- В списке адаптеров появились VPN/TUN-адаптеры, а авто-выбор отдаёт приоритет адаптеру основного маршрута.
+- Fixed Npcap behind VPN, proxy and blocks: capture now finds Npcap installed into System32\Npcap, and the installer downloads through the Windows system proxy.
+- If npcap.com is blocked, download the installer manually and install it with the new "Install from file" button in Settings.
+- VPN/TUN adapters now appear in the adapter list, and auto-selection prefers the default-route adapter.

@@ -145,6 +145,17 @@ test('captureShell builds controls, adapter options and start/stop buttons', () 
 
   const error = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'no_adapter' });
   assert.match(error, /Не найдено активное сетевое подключение/);
+  const vpnShell = captureShell('loot', { status: 'stopped' }, 'ru', h, {
+    adapters: [
+      { name: '\\Device\\NPF_WIFI', description: 'RZ616 Wi-Fi', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
+      { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true }
+    ],
+    adapterChoice: '', identityDraft: '', busy: false
+  });
+  assert.match(vpnShell, /WireGuard Tunnel/);
+  assert.match(vpnShell, /основной маршрут/);
+  assert.match(vpnShell, /Обнаружен VPN\/прокси-адаптер/);
+  assert.ok(vpnShell.indexOf('WireGuard Tunnel') < vpnShell.indexOf('RZ616 Wi-Fi'));
   const npcap = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], adaptersError: 'npcap_missing', npcap: { status: 'idle' } });
   assert.match(npcap, /data-action="npcap-install"/);
   assert.match(npcap, /href="https:\/\/npcap\.com\/"/);

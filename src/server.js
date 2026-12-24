@@ -2,7 +2,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDataSync } from './data-sync.js';
@@ -169,6 +169,21 @@ function readJsonBody(req) {
     req.on('error', reject);
   });
 }
+function readBinaryBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    req.on('data', chunk => {
+      if (done) return;
+      size += chunk.length;
+      if (size > limit) { done = true; reject(new Error('too_large')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', error => { if (!done) { done = true; reject(error); } });
+  });
+}
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -183,6 +198,30 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
+        if (url.pathname === '/api/capture/install-npcap-file') {
+          if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state(), npcapInstallAvailable: false });
+          if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/octet-stream')) {
+            return send(res, 415, { error: 'Нужен application/octet-stream' });
+          }
+          if (npcapInstaller.state().busy) return send(res, 409, { error: 'busy', npcap: npcapInstaller.state(), npcapInstallAvailable: true });
+          let upload;
+          try { upload = await readBinaryBody(req, 32 * 1024 * 1024); }
+          catch { return send(res, 400, { error: 'installer_too_large' }); }
+          if (upload.length < 100000) return send(res, 400, { error: 'installer_too_small' });
+          const target = npcapInstaller.setupPath;
+          const temp = target + '.upload';
+          try {
+            await mkdir(path.dirname(target), { recursive: true });
+            await writeFile(temp, upload);
+            await rm(target, { force: true });
+            await rename(temp, target);
+          } catch {
+            await rm(temp, { force: true }).catch(() => {});
+            return send(res, 500, { error: 'upload_failed' });
+          }
+          npcapInstaller.startPrepared();
+          return send(res, 200, withNpcap(capture.state()));
+        }
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
           return send(res, 415, { error: 'Нужен application/json' });
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -49,6 +50,15 @@ class CaptureHost
         public IntPtr dstaddr;
     }
 
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool SetDllDirectory(string lpPathName);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr LoadLibrary(string lpFileName);
+
+    [DllImport("iphlpapi.dll")]
+    static extern uint GetIpForwardTable(IntPtr pIpForwardTable, ref uint pdwSize, bool bOrder);
+
     [DllImport("wpcap.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern int pcap_findalldevs(out IntPtr alldevs, StringBuilder errbuf);
 
@@ -81,6 +91,127 @@ class CaptureHost
     static readonly object stdoutLock = new object();
     static readonly object stderrLock = new object();
     static volatile bool stopRequested = false;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MIB_IPFORWARDROW
+    {
+        public uint dwForwardDest;
+        public uint dwForwardMask;
+        public uint dwForwardPolicy;
+        public uint dwForwardNextHop;
+        public uint dwForwardIfIndex;
+        public uint dwForwardType;
+        public uint dwForwardProto;
+        public uint dwForwardAge;
+        public uint dwForwardNextHopAS;
+        public uint dwForwardMetric1;
+        public uint dwForwardMetric2;
+        public uint dwForwardMetric3;
+        public uint dwForwardMetric4;
+        public uint dwForwardMetric5;
+    }
+
+    static bool npcapLoadTried = false;
+    static string npcapLoadError = "";
+    static bool defaultRouteResolved = false;
+    static string defaultRouteId = "";
+
+    // Npcap installs wpcap.dll into System32\Npcap unless WinPcap-compatible mode is enabled;
+    // preload it from there so DllImport("wpcap.dll") resolves for both install modes.
+    static void PrepareNpcap()
+    {
+        if (npcapLoadTried) return;
+        npcapLoadTried = true;
+        string win = Environment.GetEnvironmentVariable("SystemRoot");
+        if (string.IsNullOrEmpty(win)) win = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\", "Windows");
+        List<string> dirs = new List<string>();
+        string envDir = Environment.GetEnvironmentVariable("AO_LIANA_NPCAP_DIR");
+        if (!string.IsNullOrEmpty(envDir)) dirs.Add(envDir);
+        dirs.Add(Path.Combine(Path.Combine(win, "System32"), "Npcap"));
+        string pf = Environment.GetEnvironmentVariable("ProgramFiles");
+        if (!string.IsNullOrEmpty(pf)) dirs.Add(Path.Combine(pf, "Npcap"));
+        dirs.Add(Path.Combine(win, "System32"));
+        bool badArch = false;
+        foreach (string dir in dirs)
+        {
+            try
+            {
+                string dll = Path.Combine(dir, "wpcap.dll");
+                if (!File.Exists(dll)) continue;
+                string packet = Path.Combine(dir, "Packet.dll");
+                if (File.Exists(packet))
+                {
+                    IntPtr ph = LoadLibrary(packet);
+                    if (ph == IntPtr.Zero && Marshal.GetLastWin32Error() == 193) badArch = true;
+                }
+                IntPtr h = LoadLibrary(dll);
+                if (h != IntPtr.Zero)
+                {
+                    try { SetDllDirectory(dir); } catch { }
+                    return;
+                }
+                if (Marshal.GetLastWin32Error() == 193) badArch = true;
+            }
+            catch { }
+        }
+        if (badArch) npcapLoadError = "npcap_bad_arch";
+    }
+
+    static bool GetBestDefaultRouteIndex(out uint bestIndex, out uint bestMetric)
+    {
+        bestIndex = 0;
+        bestMetric = uint.MaxValue;
+        uint size = 0;
+        GetIpForwardTable(IntPtr.Zero, ref size, false);
+        if (size == 0) return false;
+        IntPtr buffer = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (GetIpForwardTable(buffer, ref size, false) != 0) return false;
+            uint count = (uint)Marshal.ReadInt32(buffer);
+            int rowSize = Marshal.SizeOf(typeof(MIB_IPFORWARDROW));
+            for (int i = 0; i < count && i < 4096; i++)
+            {
+                IntPtr rowPtr = new IntPtr(buffer.ToInt64() + 4 + (long)i * rowSize);
+                MIB_IPFORWARDROW row = (MIB_IPFORWARDROW)Marshal.PtrToStructure(rowPtr, typeof(MIB_IPFORWARDROW));
+                if (row.dwForwardDest != 0 || row.dwForwardMask != 0) continue;
+                if (row.dwForwardType == 2) continue;
+                uint metric = row.dwForwardMetric1;
+                if (row.dwForwardIfIndex == 0 || metric >= bestMetric) continue;
+                bestMetric = metric;
+                bestIndex = row.dwForwardIfIndex;
+            }
+            return bestIndex != 0;
+        }
+        catch { return false; }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    static string DefaultRouteAdapterId()
+    {
+        if (defaultRouteResolved) return defaultRouteId;
+        defaultRouteResolved = true;
+        try
+        {
+            uint index, metric;
+            if (!GetBestDefaultRouteIndex(out index, out metric)) return defaultRouteId;
+            foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                try
+                {
+                    IPv4InterfaceProperties props = nic.GetIPProperties().GetIPv4Properties();
+                    if (props != null && (uint)props.Index == index)
+                    {
+                        defaultRouteId = nic.Id ?? "";
+                        break;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return defaultRouteId;
+    }
 
     static string JsonEscape(string value)
     {
@@ -201,7 +332,10 @@ class CaptureHost
         sb.Append("\"loopback\":").Append(loopback ? "true" : "false").Append(",");
         sb.Append("\"up\":").Append(up ? "true" : "false").Append(",");
         sb.Append("\"running\":").Append(running ? "true" : "false").Append(",");
-        sb.Append("\"wireless\":").Append(wireless ? "true" : "false");
+        string routeId = DefaultRouteAdapterId();
+        bool defaultRoute = routeId.Length > 0 && PtrToString(d.name).IndexOf(routeId, StringComparison.OrdinalIgnoreCase) >= 0;
+        sb.Append("\"wireless\":").Append(wireless ? "true" : "false").Append(",");
+        sb.Append("\"defaultRoute\":").Append(defaultRoute ? "true" : "false");
         sb.Append("}");
         return sb.ToString();
     }
@@ -213,6 +347,12 @@ class CaptureHost
         {
             message = "Npcap is not installed";
             return "npcap_missing";
+        }
+        PrepareNpcap();
+        if (npcapLoadError.Length > 0)
+        {
+            message = "Npcap library architecture mismatch";
+            return npcapLoadError;
         }
         try
         {
@@ -462,6 +602,7 @@ class CaptureHost
         {
             stdoutStream = Console.OpenStandardOutput();
             stderrStream = Console.OpenStandardError();
+            PrepareNpcap();
             if (args.Length >= 1 && args[0] == "--list")
             {
                 return ListAdapters();
