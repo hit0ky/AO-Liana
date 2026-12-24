@@ -1,2 +1,2 @@
-- Исправлена кнопка сброса в верхней панели: теперь она сбрасывает и статистику (слава PvE, свободка, могущество, благосклонность), и время отслеживания.
-- Fixed the reset button in the top bar: it now resets both the stats counters (PvE fame, fame credits, might, favor) and the tracking time.
+- Карточки статистики в верхней панели получили фиксированную ширину: при появлении фейма и других значений ряд больше не сдвигается и не прыгает.
+- Top-bar stat cards now have fixed widths: when fame and other values appear, the row no longer shifts or jumps.
