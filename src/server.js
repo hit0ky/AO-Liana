@@ -366,7 +366,11 @@ const server = http.createServer(async (req, res) => {
         npcapInstaller.startUninstall();
         return send(res, 200, withNpcap(capture.state()));
       }
-      if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : undefined)));
+      if (req.method === 'POST' && url.pathname === '/api/capture/start') {
+        if (typeof body.backend === 'string' && body.backend) capture.setBackend(body.backend);
+        return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : undefined)));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/capture/backend') return send(res, 200, withNpcap(await capture.selectBackend(typeof body.backend === 'string' ? body.backend : '')));
       if (req.method === 'POST' && url.pathname === '/api/capture/adapter') return send(res, 200, withNpcap(await capture.selectAdapter(typeof body.adapter === 'string' ? body.adapter : '')));
       if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, withNpcap(capture.stop()));
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, withNpcap(capture.reset(typeof body.scope === 'string' ? body.scope : 'all')));

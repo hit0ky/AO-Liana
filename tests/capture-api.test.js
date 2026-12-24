@@ -34,6 +34,8 @@ test('capture API validates requests and exposes state', async () => {
     const state = await (await fetch(address + '/api/capture/state')).json();
     assert.equal(state.status, 'stopped');
     assert.equal(state.error, '');
+    assert.equal(state.backend, '');
+    assert.equal(state.backendMode, 'npcap');
     assert.equal(typeof state.traffic.datagrams, 'number');
     assert.deepEqual(state.loot.rows, []);
     assert.equal('silver' in state.loot, false);
@@ -50,6 +52,10 @@ test('capture API validates requests and exposes state', async () => {
     assert.equal(adapters.ok, false);
     assert.equal(adapters.error, 'helper_missing');
     assert.deepEqual(adapters.adapters, []);
+    assert.equal(adapters.backendMode, 'npcap');
+    assert.equal(adapters.windivert.ok, false);
+    assert.equal(adapters.windivert.available, false);
+    assert.equal(adapters.windivert.error, 'helper_missing');
     assert.equal(adapters.npcap.status, 'idle');
     assert.equal(adapters.npcapInstallAvailable, false);
 
@@ -116,9 +122,29 @@ test('capture API validates requests and exposes state', async () => {
     const autoPreference = await (await post('/api/capture/adapter', { adapter: '  ' })).json();
     assert.equal(autoPreference.preferredAdapter, '');
 
+    assert.equal((await post('/api/capture/adapter', '{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/capture/backend', '{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/capture/backend', { backend: 'windivert' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await post('/api/capture/backend', '{oops')).status, 400);
+    const backendSwitch = await (await post('/api/capture/backend', { backend: 'windivert' })).json();
+    assert.equal(backendSwitch.status, 'stopped');
+    assert.equal(backendSwitch.backendMode, 'windivert');
+    assert.equal((await (await fetch(address + '/api/capture/state')).json()).backendMode, 'windivert');
+    const invalidBackend = await (await post('/api/capture/backend', { backend: 'bogus' })).json();
+    assert.equal(invalidBackend.backendMode, 'windivert');
+    const backToNpcap = await (await post('/api/capture/backend', { backend: 'npcap' })).json();
+    assert.equal(backToNpcap.backendMode, 'npcap');
+
+    const windivertStart = await (await post('/api/capture/start', { backend: 'windivert' })).json();
+    assert.equal(windivertStart.status, 'error');
+    assert.equal(windivertStart.error, 'helper_missing');
+    assert.equal(windivertStart.backendMode, 'windivert');
+    assert.equal((await (await post('/api/capture/backend', { backend: 'npcap' })).json()).backendMode, 'npcap');
+
     const start = await (await post('/api/capture/start', {})).json();
     assert.equal(start.status, 'error');
     assert.equal(start.error, 'helper_missing');
+    assert.equal(start.backendMode, 'npcap');
 
     const stop = await post('/api/capture/stop', {});
     assert.equal(stop.status, 200);

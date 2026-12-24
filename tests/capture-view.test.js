@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, formatTracking, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_DIAGNOSTIC_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnostics, npcapDiagnosticsHtml, npcapDiagnosticCode } from '../src/capture-view.js';
+import { captureShell, captureAdapterBody, captureLive, captureStatus, hasGearUpAdapter, lootCsv, dpsChatText, topStats, formatTracking, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_DIAGNOSTIC_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnostics, npcapDiagnosticsHtml, npcapDiagnosticCode } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -36,6 +36,7 @@ test('captureStatus renders state, traffic and localized errors', () => {
   assert.match(stale, /можно сменить во время захвата/);
   assert.match(stale, /VPN\/TUN и физический адаптер/);
   assert.match(stale, /zapret/);
+  assert.match(stale, /GearUP/);
 
   const failed = captureStatus({ status: 'error', error: 'npcap_missing', errorDetail: '<wpcap.dll>', npcap: { status: 'idle' } }, 'ru', h);
   assert.match(failed, /capture-dot err/);
@@ -64,8 +65,7 @@ test('captureStatus shows the Npcap backend and Npcap errors only', () => {
     status: 'running', backend: 'windivert', adapter: { description: 'Wi-Fi' },
     traffic: { datagrams: 1, events: 1 }, lastPacketAt: Date.now()
   }, 'ru', h);
-  assert.match(legacy, /Wi-Fi/);
-  assert.doesNotMatch(legacy, /WinDivert/);
+  assert.match(legacy, /Wi-Fi · WinDivert/);
   const unavailable = captureStatus({ status: 'error', error: 'npcap_unavailable', npcap: { status: 'error', error: 'not_detected' } }, 'ru', h);
   assert.match(unavailable, /Npcap установлен, но недоступен/);
   assert.match(unavailable, /data-action="npcap-install"/);
@@ -234,7 +234,7 @@ test('captureShell builds controls and keeps adapter selection out of the captur
   assert.match(npcap, /data-action="npcap-install"/);
   assert.match(npcap, /href="https:\/\/npcap\.com\/"/);
   assert.match(npcap, /Скачать вручную/);
-  assert.doesNotMatch(npcap, /WinDivert|резервн/);
+  assert.doesNotMatch(npcap, /резервн/);
 });
 
 test('captureAdapterBody renders all adapters and allows switching while running', () => {
@@ -269,7 +269,7 @@ test('captureAdapterBody renders all adapters and allows switching while running
   assert.match(running, /<select id="capture-adapter" aria-label="Сетевой адаптер">/);
   assert.doesNotMatch(running, /<select id="capture-adapter"[^>]*disabled/);
   assert.match(running, /value="\\Device\\NPF_WIFI" selected>/);
-  assert.match(running, /Захват активен\. Смените адаптер в списке — захват перезапустится автоматически\./);
+  assert.match(running, /Захват активен\. Смените адаптер или способ захвата — захват перезапустится автоматически\./);
 
   const busy = captureAdapterBody({
     adapters, adapterChoice: '\\Device\\NPF_DOWN', running: true, activeAdapterName: '\\Device\\NPF_WIFI', busy: true
@@ -699,4 +699,73 @@ test('topStats and player stats show tracking time', () => {
   assert.match(live, /capture-tracking/);
   assert.match(live, /Время отслеживания: <b data-tracking-elapsed>00:02:05<\/b>/);
   assert.match(live, /время идёт только при активном захвате/);
+});
+
+test('captureAdapterBody exposes the WinDivert capture method and its hints', () => {
+  const adapters = [
+    { name: '\\Device\\NPF_WIFI', description: 'RZ616 "Wi-Fi"', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
+    { name: '\\Device\\NPF_VPN', description: 'WireGuard Tunnel', ipv4: ['10.8.0.2'], up: true, running: true, loopback: false, defaultRoute: true }
+  ];
+  const available = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'npcap', windivert: { ok: true, available: true, backend: 'windivert' } }, h);
+  assert.match(available, /<select id="capture-backend" aria-label="Способ захвата">/);
+  assert.match(available, /<option value="npcap" selected>Npcap \(по умолчанию\)<\/option>/);
+  assert.match(available, /<option value="windivert">WinDivert \(zapret, VPN, WARP\)<\/option>/);
+  assert.match(available, /переключите способ захвата на WinDivert/);
+
+  const selected = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', windivert: { ok: true, available: true, backend: 'windivert' } }, h);
+  assert.match(selected, /<option value="windivert" selected>WinDivert \(zapret, VPN, WARP\)<\/option>/);
+  assert.match(selected, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+  assert.match(selected, /на том же уровне, где работает zapret/);
+  assert.match(selected, /права администратора \(UAC\)/);
+
+  const missing = captureAdapterBody({ adapters, adapterChoice: '', windivert: { ok: true, available: false, backend: 'windivert', error: 'windivert_missing' } }, h);
+  assert.match(missing, /<option value="windivert" disabled>WinDivert \(zapret, VPN, WARP\)<\/option>/);
+  assert.match(missing, /WinDivert не найден\. Установите zapret \(Flowseal\)/);
+  assert.match(missing, /Обновить адаптеры/);
+
+  const disabled = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', busy: true, windivert: { ok: true, available: true } }, h);
+  assert.match(disabled, /<select id="capture-backend" aria-label="Способ захвата" disabled>/);
+  assert.match(disabled, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+
+  const legacy = captureAdapterBody({ adapters, adapterChoice: '' }, h);
+  assert.match(legacy, /<option value="windivert" disabled>WinDivert \(zapret, VPN, WARP\)<\/option>/);
+  assert.doesNotMatch(legacy, /capture-windivert-hint|capture-windivert-missing/);
+});
+
+test('GearUP Booster adapters and hints are recognized', () => {
+  const adapters = [
+    { name: '\\Device\\NPF_WIFI', description: 'RZ616 "Wi-Fi"', ipv4: ['192.168.1.10'], up: true, running: true, loopback: false },
+    { name: '\\Device\\NPF_GEARUP', description: 'GearUP Virtual Network Adapter', ipv4: ['10.0.0.2'], up: true, running: true, loopback: false, defaultRoute: true }
+  ];
+  assert.equal(hasGearUpAdapter(adapters), true);
+  assert.equal(hasGearUpAdapter([adapters[0]]), false);
+  assert.equal(hasGearUpAdapter(null), false);
+  const panel = captureAdapterBody({ adapters, adapterChoice: '' }, h);
+  assert.match(panel, /GearUP Virtual Network Adapter · 10\.0\.0\.2 · основной маршрут · GearUP/);
+  assert.match(panel, /capture-gearup-hint/);
+  assert.match(panel, /Переключите способ захвата на WinDivert/);
+  assert.match(panel, /Routing Mode/);
+  const windivert = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', windivert: { ok: true, available: true } }, h);
+  assert.match(windivert, /capture-gearup-hint/);
+  assert.match(windivert, /Process Mode/);
+  assert.match(windivert, /Routing Mode/);
+  const detected = captureAdapterBody({ adapters: [adapters[0]], adapterChoice: '', gearup: true }, h);
+  assert.match(detected, /capture-gearup-hint/);
+  const shell = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters, adapterChoice: '', identityDraft: '', busy: false });
+  assert.match(shell, /capture-gearup-note/);
+  assert.match(shell, /Routing Mode/);
+  const byFlag = captureShell('loot', { status: 'stopped' }, 'ru', h, { adapters: [], gearup: true });
+  assert.match(byFlag, /capture-gearup-note/);
+});
+
+test('captureStatus shows the WinDivert backend and its errors', () => {
+  const running = captureStatus({ status: 'running', backend: 'windivert', adapter: { description: 'WinDivert' }, traffic: { datagrams: 2, events: 1 }, lastPacketAt: Date.now() }, 'ru', h);
+  assert.match(running, /WinDivert<\/span>/);
+  assert.doesNotMatch(running, /WinDivert · WinDivert/);
+  const failed = captureStatus({ status: 'error', error: 'windivert_elevation_cancelled' }, 'ru', h);
+  assert.match(failed, /Запрос прав администратора \(UAC\) отклонён/);
+  const recv = captureStatus({ status: 'error', error: 'windivert_recv_failed' }, 'ru', h);
+  assert.match(recv, /Ошибка захвата WinDivert/);
+  assert.equal(npcapCaptureErrorMessage('windivert_missing', 'ru'), 'WinDivert не найден. Установите zapret (Flowseal) или положите WinDivert.dll и WinDivert64.sys рядом с capture-host.exe.');
+  assert.match(npcapCaptureErrorMessage('windivert_missing', 'en'), /WinDivert was not found/);
 });

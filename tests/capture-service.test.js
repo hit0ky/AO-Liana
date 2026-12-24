@@ -32,7 +32,7 @@ class FakeProc extends EventEmitter {
   }
 }
 
-function harness({ adapters = [], onList, onCapture } = {}) {
+function harness({ adapters = [], onList, onCapture, onWindivertProbe } = {}) {
   const spawned = [];
   const spawnImpl = (cmd, args) => {
     const proc = new FakeProc(cmd, args);
@@ -42,6 +42,12 @@ function harness({ adapters = [], onList, onCapture } = {}) {
         if (onList) { onList(proc); return; }
         proc.stdout.write(JSON.stringify({ ok: true, adapters }));
         proc.emit('close', 0);
+      });
+    } else if (args[0] === '--windivert-probe') {
+      setImmediate(() => {
+        if (onWindivertProbe) { onWindivertProbe(proc); return; }
+        proc.stdout.write(JSON.stringify({ ok: true, available: false, backend: 'windivert', error: 'windivert_missing', message: 'WinDivert.dll was not found' }));
+        proc.emit('close', 2);
       });
     } else if (args[0] === '--capture' && onCapture) {
       queueMicrotask(() => onCapture(proc));
@@ -77,6 +83,10 @@ test('pickAdapter prefers the default-route adapter, including a VPN tunnel', ()
   assert.equal(pickAdapter([wifi, lan, vpn]).name, 'vpn');
   const direct = { ...lan, defaultRoute: true };
   assert.equal(pickAdapter([wifi, direct, vpn]).name, 'lan');
+  const warp = { name: 'warp', description: 'Cloudflare WARP', up: true, running: true, loopback: false, wireless: false, ipv4: ['172.16.0.2'], defaultRoute: true };
+  assert.equal(pickAdapter([wifi, lan, warp]).name, 'warp');
+  const warpIdle = { ...warp, defaultRoute: false };
+  assert.equal(pickAdapter([wifi, warpIdle]).name, 'wifi');
 });
 
 test('capture service starts helper, decodes records and exposes loot/dps state', async () => {
@@ -847,5 +857,188 @@ test('capture service freezes and persists stats and tracking time across restar
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const windivertWorkerScript = `
+const net = require('node:net');
+const port = Number(process.env.WD_PORT);
+const token = process.env.WD_TOKEN;
+const mode = process.env.WD_MODE || 'ok';
+const frame = (type, body) => { const h = Buffer.alloc(5); h[0] = type; h.writeUInt32BE(body.length, 1); return Buffer.concat([h, body]); };
+const socket = net.connect(port, '127.0.0.1', () => {
+  if (mode === 'bad-token') { socket.write('AO-LIANA-WD wrong\\n'); return; }
+  socket.write('AO-LIANA-WD ' + token + '\\n');
+  if (mode === 'error') {
+    socket.write(frame(2, Buffer.from(JSON.stringify({ event: 'error', code: 'windivert_elevation_cancelled', message: 'cancelled' }))));
+    return;
+  }
+  const ready = Buffer.from(JSON.stringify({ event: 'ready', adapter: 'WinDivert', linktype: 0, backend: 'windivert' }));
+  const record = Buffer.from(process.env.WD_RECORD_HEX || '', 'hex');
+  const chunks = [frame(2, ready)];
+  if (record.length) chunks.push(frame(1, record));
+  socket.write(Buffer.concat(chunks));
+  let text = '';
+  socket.on('data', chunk => {
+    text += chunk.toString('utf8');
+    if (text.indexOf('stop') >= 0) { socket.end(); process.exit(0); }
+  });
+});
+socket.on('error', () => process.exit(1));
+socket.on('close', () => process.exit(0));
+`;
+
+function windivertSpawn({ spawn, adapters = [lan, wifi], mode = 'ok', recordHex = '', probeAvailable = true } = {}) {
+  const procs = [];
+  const spawnImpl = (cmd, args) => {
+    if (args[0] === '--windivert-probe') {
+      const proc = new FakeProc(cmd, args);
+      procs.push(proc);
+      setImmediate(() => {
+        proc.stdout.write(JSON.stringify(probeAvailable
+          ? { ok: true, available: true, backend: 'windivert', dllFound: true, sysFound: true, driverInstalled: false, elevated: false, dir: 'C:/zapret', error: '', message: '' }
+          : { ok: true, available: false, backend: 'windivert', dllFound: false, sysFound: false, driverInstalled: false, elevated: false, dir: '', error: 'windivert_missing', message: 'WinDivert.dll was not found' }));
+        proc.emit('close', probeAvailable ? 0 : 2);
+      });
+      return proc;
+    }
+    if (args[0] === '--capture-windivert') {
+      const proc = spawn(process.execPath, ['-e', windivertWorkerScript], {
+        env: { ...process.env, WD_PORT: args[1], WD_TOKEN: args[2], WD_MODE: mode, WD_RECORD_HEX: recordHex },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+      procs.push(proc);
+      return proc;
+    }
+    const proc = new FakeProc(cmd, args);
+    procs.push(proc);
+    if (args[0] === '--list') {
+      setImmediate(() => {
+        proc.stdout.write(JSON.stringify({ ok: true, adapters }));
+        proc.emit('close', 0);
+      });
+    } else if (args[0] === '--capture') {
+      setImmediate(() => {
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: args[1], backend: 'npcap' }) + '\n');
+      });
+    }
+    return proc;
+  };
+  return { spawnImpl, procs };
+}
+
+test('capture service runs the WinDivert backend over loopback IPC and switches between backends', async () => {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-windivert-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  const fame = command(6, eventBody(82, [[2, types.compressedLong, 10000000], [5, types.boolean, true], [10, types.compressedLong, 2500000]]));
+  const respec = command(6, eventBody(84, [[2, types.compressedLong, 5000000]]));
+  const favor = command(6, eventBody(496, [[1, types.compressedLong, 90000], [4, types.compressedLong, 100000]]));
+  const recordHex = record(1700000000000, packet([fame, respec, favor], { challenge: 5 })).toString('hex');
+  const { spawnImpl, procs } = windivertSpawn({ spawn, recordHex });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+  try {
+    assert.equal(service.state().backendMode, 'npcap');
+    const selected = service.setBackend('windivert');
+    assert.equal(selected.backendMode, 'windivert');
+    assert.equal(selected.status, 'stopped');
+    assert.deepEqual(JSON.parse(readFileSync(preferencePath, 'utf8')), { version: 1, adapter: '', backend: 'windivert' });
+
+    const adapters = await service.adapters();
+    assert.equal(adapters.ok, true);
+    assert.equal(adapters.backendMode, 'windivert');
+    assert.equal(adapters.windivert.available, true);
+    assert.equal(adapters.windivert.ok, true);
+
+    const started = await service.start();
+    assert.equal(started.status, 'running');
+    assert.equal(started.backend, 'windivert');
+    assert.equal(started.adapter.name, 'windivert');
+    assert.equal(started.error, '');
+    await delay(80);
+    const live = service.state();
+    assert.equal(live.traffic.datagrams, 1);
+    assert.equal(live.traffic.events, 3);
+    assert.equal(live.stats.pveFame, 1750);
+    assert.equal(live.stats.fameCredits, 500);
+    assert.equal(live.stats.might, 9);
+    assert.equal(live.stats.favor, 10);
+    assert.ok(live.trackingMs >= 40);
+
+    const switched = await service.selectBackend('npcap');
+    assert.equal(switched.backendMode, 'npcap');
+    assert.equal(switched.status, 'running');
+    assert.equal(switched.backend, 'npcap');
+    assert.equal(switched.adapter.name, 'wifi');
+    assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).backend, 'npcap');
+
+    const back = await service.selectBackend('windivert');
+    assert.equal(back.status, 'running');
+    assert.equal(back.backend, 'windivert');
+    assert.equal(back.adapter.name, 'windivert');
+    const stopped = service.stop();
+    assert.equal(stopped.status, 'stopped');
+    assert.equal(service.state().backendMode, 'windivert');
+    service.destroy();
+    const restored = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+    try {
+      assert.equal(restored.state().backendMode, 'windivert');
+    } finally {
+      restored.destroy();
+    }
+  } finally {
+    service.destroy();
+    for (const proc of procs) { try { proc.kill(); } catch {} }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('capture service reports WinDivert probe, handshake and elevation failures', async () => {
+  const { spawn } = await import('node:child_process');
+  const unavailable = windivertSpawn({ spawn, probeAvailable: false });
+  const probing = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl: unavailable.spawnImpl });
+  try {
+    const adapters = await probing.adapters();
+    assert.equal(adapters.backendMode, 'npcap');
+    assert.equal(adapters.windivert.ok, true);
+    assert.equal(adapters.windivert.available, false);
+    assert.equal(adapters.windivert.error, 'windivert_missing');
+    const selected = probing.setBackend('windivert');
+    assert.equal(selected.backendMode, 'windivert');
+    const ignored = probing.setBackend('bogus');
+    assert.equal(ignored.backendMode, 'windivert');
+  } finally {
+    probing.destroy();
+    for (const proc of unavailable.procs) { try { proc.kill(); } catch {} }
+  }
+
+  const cancelled = windivertSpawn({ spawn, mode: 'error' });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl: cancelled.spawnImpl });
+  try {
+    service.setBackend('windivert');
+    const failed = await service.start();
+    assert.equal(failed.status, 'error');
+    assert.equal(failed.error, 'windivert_elevation_cancelled');
+    const switched = await service.selectBackend('npcap');
+    assert.equal(switched.backendMode, 'npcap');
+    assert.equal(switched.status, 'error');
+  } finally {
+    service.destroy();
+    for (const proc of cancelled.procs) { try { proc.kill(); } catch {} }
+  }
+
+  const badToken = windivertSpawn({ spawn, mode: 'bad-token' });
+  const guarded = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl: badToken.spawnImpl });
+  try {
+    guarded.setBackend('windivert');
+    const failed = await guarded.start();
+    assert.equal(failed.status, 'error');
+    assert.equal(failed.error, 'windivert_failed');
+  } finally {
+    guarded.destroy();
+    for (const proc of badToken.procs) { try { proc.kill(); } catch {} }
   }
 });

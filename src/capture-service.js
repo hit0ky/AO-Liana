@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import crypto from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PhotonDecoder } from './photon-capture.js';
@@ -31,6 +33,11 @@ function cleanAdapterName(value) {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 260) : '';
 }
 
+function gearupInstalled() {
+  const systemRoot = process.env.SystemRoot || process.env.windir || '';
+  return systemRoot ? existsSync(path.join(systemRoot, 'System32', 'drivers', 'gunetfilter.sys')) : false;
+}
+
 export function pickAdapter(adapters) {
   let best = null;
   let bestScore = -Infinity;
@@ -45,7 +52,7 @@ export function pickAdapter(adapters) {
     if ((adapter.ipv4 || []).some(ip => ip && !ip.startsWith('169.254.'))) score += 15;
     if (/wan miniport/i.test(desc)) score -= 100;
     if (/bluetooth|wi-fi direct/i.test(desc)) score -= 80;
-    if (/virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|docker|loopback|windivert|zapret|goodbye.?dpi|byedpi/i.test(desc)) score -= 60;
+    if (/virtual|vpn|tap|tun|hyper-v|vmware|virtualbox|radmin|wintun|docker|loopback|windivert|zapret|goodbye.?dpi|byedpi|cloudflare|warp|gear\s*up|gearup|gunet/i.test(desc)) score -= 60;
     if (score > bestScore) {
       bestScore = score;
       best = adapter;
@@ -134,17 +141,19 @@ export function createCaptureService({
   }
   tracker.onStatsChanged = scheduleStatsSave;
   let preferredAdapter = '';
+  let backendMode = 'npcap';
   if (preferencePath) {
     try {
       const saved = JSON.parse(readFileSync(preferencePath, 'utf8'));
       if (saved && typeof saved.adapter === 'string') preferredAdapter = cleanAdapterName(saved.adapter);
+      if (saved && saved.backend === 'windivert') backendMode = 'windivert';
     } catch {}
   }
   function persistPreference() {
     if (!preferencePath) return;
     try {
       mkdirSync(path.dirname(preferencePath), { recursive: true });
-      writeFileSync(preferencePath, JSON.stringify({ version: 1, adapter: preferredAdapter }));
+      writeFileSync(preferencePath, JSON.stringify({ version: 1, adapter: preferredAdapter, backend: backendMode }));
     } catch {}
   }
   function setPreferredAdapter(name) {
@@ -155,9 +164,25 @@ export function createCaptureService({
     }
     return state();
   }
+  function setBackend(name) {
+    const next = name === 'windivert' || name === 'npcap' ? name : '';
+    if (next && next !== backendMode) {
+      backendMode = next;
+      persistPreference();
+    }
+    return state();
+  }
+  async function selectBackend(name) {
+    const before = backendMode;
+    const next = setBackend(name);
+    if (next.status !== 'running' && next.status !== 'starting') return next;
+    if (before === backendMode) return next;
+    return start();
+  }
   async function selectAdapter(name) {
     const next = setPreferredAdapter(name);
     if (next.status !== 'running' && next.status !== 'starting') return next;
+    if (backendMode === 'windivert') return next;
     const target = cleanAdapterName(name);
     if (target && next.adapter && next.adapter.name === target) return next;
     return start(target);
@@ -189,6 +214,11 @@ export function createCaptureService({
   let startingUp = null;
   let pendingStart = null;
   let startToken = 0;
+  let windivertServer = null;
+  let windivertSocket = null;
+  let windivertProbeCache = null;
+  let windivertProbeAt = 0;
+  let windivertProbePending = null;
 
   const helper = () => {
     if (helperPath) return helperPath;
@@ -302,6 +332,25 @@ export function createCaptureService({
     }
   }
 
+  function handleHelperEvent(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.event === 'ready') {
+      if (status === 'starting') {
+        status = 'running';
+        startedAt = Date.now();
+        trackingSince = Date.now();
+      }
+      if (msg.backend && typeof msg.backend === 'string') backend = msg.backend;
+      if (readyWaiter) {
+        const done = readyWaiter;
+        readyWaiter = null;
+        done('ready');
+      }
+    } else if (msg.event === 'error') {
+      setError(msg.code || 'capture_failed', msg.message || '');
+    }
+  }
+
   function consumeStderr(chunk) {
     stderrBuffer += chunk.toString('utf8');
     let newline;
@@ -311,22 +360,224 @@ export function createCaptureService({
       if (!line) continue;
       let msg;
       try { msg = JSON.parse(line); } catch { continue; }
-      if (msg.event === 'ready') {
-        if (status === 'starting') {
-          status = 'running';
-          startedAt = Date.now();
-          trackingSince = Date.now();
-        }
-        if (msg.backend && typeof msg.backend === 'string') backend = msg.backend;
-        if (readyWaiter) {
-          const done = readyWaiter;
-          readyWaiter = null;
-          done('ready');
-        }
-      } else if (msg.event === 'error') {
-        setError(msg.code || 'capture_failed', msg.message || '');
-      }
+      handleHelperEvent(msg);
     }
+  }
+
+  function closeWindivertTransport() {
+    const socket = windivertSocket;
+    windivertSocket = null;
+    if (socket) {
+      try { socket.write('stop\n'); } catch {}
+      try { socket.end(); } catch {}
+      const timer = setTimeout(() => { try { socket.destroy(); } catch {} }, 1500);
+      timer.unref?.();
+    }
+    const server = windivertServer;
+    windivertServer = null;
+    if (server) { try { server.close(); } catch {} }
+  }
+
+  function attachWindivertSocket(socket, initial, gen) {
+    windivertSocket = socket;
+    let buffer = initial && initial.length ? Buffer.from(initial) : Buffer.alloc(0);
+    const onData = chunk => {
+      if (gen !== startToken) return;
+      buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
+      let offset = 0;
+      while (offset + 5 <= buffer.length) {
+        const type = buffer[offset];
+        const len = buffer.readUInt32BE(offset + 1);
+        if ((type !== 1 && type !== 2) || len > MAX_BUFFER) {
+          try { socket.destroy(); } catch {}
+          return;
+        }
+        if (offset + 5 + len > buffer.length) break;
+        const body = buffer.subarray(offset + 5, offset + 5 + len);
+        offset += 5 + len;
+        if (type === 1) {
+          if (body.length) consumeStdout(Buffer.from(body));
+        } else {
+          let msg = null;
+          try { msg = JSON.parse(body.toString('utf8')); } catch {}
+          handleHelperEvent(msg);
+        }
+      }
+      buffer = offset ? buffer.subarray(offset) : buffer;
+      if (buffer.length > MAX_BUFFER) { try { socket.destroy(); } catch {} }
+    };
+    socket.on('data', onData);
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      if (windivertSocket === socket) windivertSocket = null;
+      if (gen !== startToken) return;
+      freezeTracking();
+      if (readyWaiter) {
+        const done = readyWaiter;
+        readyWaiter = null;
+        done('closed');
+      }
+      if (status === 'error') return;
+      if (status === 'starting') {
+        setError('windivert_failed', '');
+      } else if (status === 'running') {
+        status = 'stopped';
+        scheduleStatsSave();
+      }
+    });
+    if (buffer.length) onData(Buffer.alloc(0));
+  }
+
+  async function startWindivert(adapterName, token) {
+    if (adapterName !== undefined) {
+      const wanted = cleanAdapterName(adapterName);
+      if (wanted) setPreferredAdapter(wanted);
+    }
+    adapter = { name: 'windivert', description: 'WinDivert' };
+    status = 'starting';
+    startedAt = 0;
+    lastPacketAt = 0;
+    const launchToken = crypto.randomBytes(16).toString('hex');
+    const server = net.createServer();
+    windivertServer = server;
+    let settled = false;
+    let resolveConn = null;
+    const connPromise = new Promise(resolve => { resolveConn = resolve; });
+    const finishConn = value => {
+      if (settled) return;
+      settled = true;
+      resolveConn(value);
+    };
+    const dropServer = () => {
+      if (windivertServer === server) windivertServer = null;
+      try { server.close(); } catch {}
+    };
+    let resolveListen = null;
+    server.on('error', () => {
+      if (resolveListen) { const done = resolveListen; resolveListen = null; done(false); }
+      finishConn(null);
+      if (token === startToken && status === 'starting') setError('windivert_listen_failed', '');
+      dropServer();
+    });
+    server.on('connection', socket => {
+      if (token !== startToken || windivertSocket) { try { socket.destroy(); } catch {} return; }
+      socket.setNoDelay?.(true);
+      let hello = Buffer.alloc(0);
+      const cleanup = () => {
+        socket.removeListener('data', onData);
+        socket.removeListener('error', onError);
+        socket.removeListener('close', onClose);
+        try { socket.destroy(); } catch {}
+      };
+      const onError = () => cleanup();
+      const onClose = () => cleanup();
+      const onData = chunk => {
+        hello = hello.length ? Buffer.concat([hello, chunk]) : chunk;
+        const nl = hello.indexOf(0x0a);
+        if (nl < 0) {
+          if (hello.length > 256) cleanup();
+          return;
+        }
+        socket.removeListener('data', onData);
+        socket.removeListener('error', onError);
+        socket.removeListener('close', onClose);
+        const line = hello.subarray(0, nl).toString('utf8').trim();
+        const rest = hello.subarray(nl + 1);
+        if (line !== 'AO-LIANA-WD ' + launchToken) {
+          try { socket.destroy(); } catch {}
+          finishConn(null);
+          return;
+        }
+        attachWindivertSocket(socket, rest, token);
+        finishConn(socket);
+      };
+      socket.on('data', onData);
+      socket.on('error', onError);
+      socket.on('close', onClose);
+    });
+    const listening = await new Promise(resolve => {
+      resolveListen = resolve;
+      try {
+        server.listen(0, '127.0.0.1', () => {
+          if (resolveListen) { const done = resolveListen; resolveListen = null; done(true); }
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+    resolveListen = null;
+    if (!listening || token !== startToken) {
+      dropServer();
+      if (token === startToken && status === 'starting') setError('windivert_listen_failed', '');
+      return state();
+    }
+    const port = server.address().port;
+    let proc = null;
+    try {
+      proc = spawnImpl(helper(), ['--capture-windivert', String(port), launchToken], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      dropServer();
+      setError(e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', e.message);
+      return state();
+    }
+    child = proc;
+    proc.stdout?.on('data', () => {});
+    proc.stderr?.on('data', chunk => {
+      if (token !== startToken) return;
+      consumeStderr(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    proc.on('error', e => {
+      if (token !== startToken) return;
+      if (child === proc) child = null;
+      finishConn(null);
+      if (status === 'starting') setError(e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', e.message);
+    });
+    proc.on('close', () => {
+      if (child === proc) child = null;
+      finishConn(null);
+      if (token !== startToken) return;
+      if ((status === 'starting' || status === 'running') && !windivertSocket) {
+        setError('windivert_failed', '');
+      }
+    });
+    const timer = setTimeout(() => {
+      if (token !== startToken) return;
+      if (status === 'starting') {
+        closeWindivertTransport();
+        if (child) { try { child.kill(); } catch {} child = null; }
+        setError('start_timeout', '');
+      }
+      finishConn(null);
+    }, READY_TIMEOUT_MS);
+    timer.unref?.();
+    const socket = await connPromise;
+    if (!socket) {
+      clearTimeout(timer);
+      closeWindivertTransport();
+      if (child) { try { child.kill(); } catch {} child = null; }
+      if (token === startToken && status === 'starting') setError('windivert_failed', '');
+      return state();
+    }
+    if (token !== startToken) {
+      clearTimeout(timer);
+      try { socket.destroy(); } catch {}
+      return state();
+    }
+    if (status === 'starting') {
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (readyWaiter === finish) readyWaiter = null;
+          resolve();
+        };
+        readyWaiter = finish;
+        if (status !== 'starting') finish();
+      });
+    }
+    clearTimeout(timer);
+    return state();
   }
 
   function start(adapterName) {
@@ -352,7 +603,7 @@ export function createCaptureService({
   }
 
   async function startInternal(adapterName) {
-    if (child) stop();
+    if (child || windivertSocket || windivertServer) stop();
     error = '';
     errorDetail = '';
     backend = '';
@@ -360,6 +611,7 @@ export function createCaptureService({
     stderrBuffer = '';
     stopRequested = false;
     const token = ++startToken;
+    if (backendMode === 'windivert') return startWindivert(adapterName, token);
     const explicit = adapterName !== undefined;
     let target = explicit ? cleanAdapterName(adapterName) : '';
     if (explicit) setPreferredAdapter(target);
@@ -472,6 +724,7 @@ export function createCaptureService({
     startToken++;
     stopRequested = true;
     freezeTracking();
+    if (windivertSocket || windivertServer) closeWindivertTransport();
     const proc = child;
     child = null;
     if (proc) {
@@ -535,6 +788,7 @@ export function createCaptureService({
     return {
       status,
       backend,
+      backendMode,
       adapter,
       preferredAdapter,
       error,
@@ -548,10 +802,75 @@ export function createCaptureService({
     };
   }
 
+  function runWindivertProbe() {
+    return new Promise(resolve => {
+      let out = '';
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      let proc;
+      try {
+        proc = spawnImpl(helper(), ['--windivert-probe'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (e) {
+        finish({ ok: false, available: false, error: 'helper_missing', message: e.message });
+        return;
+      }
+      const timer = setTimeout(() => {
+        try { proc.kill(); } catch {}
+        finish({ ok: false, available: false, error: 'probe_timeout', message: '' });
+      }, LIST_TIMEOUT_MS);
+      timer.unref?.();
+      proc.stdout?.on('data', chunk => { out += chunk.toString('utf8'); });
+      proc.stderr?.on('data', () => {});
+      proc.on('error', e => {
+        clearTimeout(timer);
+        finish({ ok: false, available: false, error: e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', message: e.message });
+      });
+      proc.on('close', () => {
+        clearTimeout(timer);
+        try {
+          const data = JSON.parse(out.trim());
+          finish({
+            ok: data.ok !== false,
+            available: !!data.available,
+            dllFound: !!data.dllFound,
+            sysFound: !!data.sysFound,
+            driverInstalled: !!data.driverInstalled,
+            elevated: !!data.elevated,
+            dir: typeof data.dir === 'string' ? data.dir : '',
+            error: typeof data.error === 'string' ? data.error : '',
+            message: typeof data.message === 'string' ? data.message : ''
+          });
+        } catch {
+          finish({ ok: false, available: false, error: 'helper_failed', message: 'Invalid helper output' });
+        }
+      });
+    });
+  }
+
+  function windivertProbe(force = false) {
+    const now = Date.now();
+    if (!force && windivertProbeCache && now - windivertProbeAt < 10000) return Promise.resolve(windivertProbeCache);
+    if (!force && windivertProbePending) return windivertProbePending;
+    const pending = runWindivertProbe().then(result => {
+      if (windivertProbePending === pending) windivertProbePending = null;
+      if (result.ok) {
+        windivertProbeCache = result;
+        windivertProbeAt = Date.now();
+      }
+      return result;
+    });
+    windivertProbePending = pending;
+    return pending;
+  }
+
   async function adapters() {
-    const result = await listAdapters(true);
+    const [result, wd] = await Promise.all([listAdapters(true), windivertProbe(true)]);
     const recommended = result.ok ? pickAdapter(result.adapters) : null;
-    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', probe: result.probe || null, recommended: recommended ? recommended.name : '' };
+    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', probe: result.probe || null, recommended: recommended ? recommended.name : '', windivert: wd, backendMode, gearup: gearupInstalled() };
   }
 
   function lootFeed(afterId = 0) {
@@ -571,5 +890,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }

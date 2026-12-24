@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 // Passive capture helper for AO Liana.
-// Backend: Npcap (wpcap.dll) only.
+// Backends: Npcap (wpcap.dll) and WinDivert (WinDivert.dll, same WFP layer as zapret).
 // Modes:
 //   CaptureHost.exe --list
 //     stdout: {"ok":true,"adapters":[{index,name,description,flags,ipv4[],up,running,wireless}],"error":"","backend":"npcap"}
@@ -16,11 +19,22 @@ using System.Threading;
 //     stdout: binary records per UDP datagram:
 //       [uint32 BE recordLength][int64 BE timestampMs UTC][uint16 BE srcPort][uint16 BE dstPort][udp payload]
 //       where recordLength = 12 + payload length.
+//   CaptureHost.exe --windivert-probe
+//     stdout: JSON describing WinDivert availability (no admin rights needed).
+//   CaptureHost.exe --capture-windivert <port> <token> [winDivertDir]
+//     Connects to the local loopback TCP port, authenticates with the token and streams
+//     capture records/frames. Elevates itself via UAC when not running as administrator.
 // Capture is read-only and local: only Albion Online UDP ports are captured and no data is sent anywhere.
 // The process exits when stdin closes or receives "stop" on stdin.
 class CaptureHost
 {
     const string AlbionUdpFilter = "udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)";
+    const string AlbionUdpFilterWinDivert = "udp and ((udp.SrcPort == 4535 or udp.DstPort == 4535) or (udp.SrcPort >= 5055 and udp.SrcPort <= 5058) or (udp.DstPort >= 5055 and udp.DstPort <= 5058))";
+    const int WindivertLayerNetwork = 0;
+    const short WindivertPriority = 1000;
+    const ulong WindivertFlagSniff = 0x0001;
+    const ulong WindivertFlagRecvOnly = 0x0004;
+    const int WindivertShutdownBoth = 3;
     [StructLayout(LayoutKind.Sequential)]
     struct timeval { public int tv_sec; public int tv_usec; }
 
@@ -117,6 +131,71 @@ class CaptureHost
     static readonly object stdoutLock = new object();
     static readonly object stderrLock = new object();
     static volatile bool stopRequested = false;
+
+    [DllImport("kernel32", CharSet = CharSet.Ansi, SetLastError = true)]
+    static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+
+    [DllImport("kernel32", SetLastError = true)]
+    static extern uint GetLastError();
+
+    [DllImport("kernel32", SetLastError = true)]
+    static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32", SetLastError = true)]
+    static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+    [DllImport("kernel32", SetLastError = true)]
+    static extern bool CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct SHELLEXECUTEINFO
+    {
+        public int cbSize;
+        public uint fMask;
+        public IntPtr hwnd;
+        public string lpVerb;
+        public string lpFile;
+        public string lpParameters;
+        public string lpDirectory;
+        public int nShow;
+        public IntPtr hInstApp;
+        public IntPtr lpIDList;
+        public string lpClass;
+        public IntPtr hkeyClass;
+        public uint dwHotKey;
+        public IntPtr hIcon;
+        public IntPtr hProcess;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool ShellExecuteExW(ref SHELLEXECUTEINFO lpExecInfo);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    delegate IntPtr WinDivertOpenFn(string filter, int layer, short priority, ulong flags);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate bool WinDivertRecvFn(IntPtr handle, byte[] packet, uint packetLen, out uint recvLen, byte[] addr);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate bool WinDivertShutdownFn(IntPtr handle, int how);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate bool WinDivertCloseFn(IntPtr handle);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate bool WinDivertSetParamFn(IntPtr handle, int param, ulong value);
+
+    static Action<string> jsonLineSink = null;
+    static IntPtr windivertModule = IntPtr.Zero;
+    static WinDivertOpenFn wdOpen = null;
+    static WinDivertRecvFn wdRecv = null;
+    static WinDivertShutdownFn wdShutdown = null;
+    static WinDivertCloseFn wdClose = null;
+    static WinDivertSetParamFn wdSetParam = null;
+    static bool windivertLoadTried = false;
+    static string windivertLoadError = "";
+    static string windivertDir = "";
+    static IntPtr wdHandle = IntPtr.Zero;
 
     [StructLayout(LayoutKind.Sequential)]
     struct MIB_IPFORWARDROW
@@ -294,6 +373,8 @@ class CaptureHost
     {
         try
         {
+            Action<string> sink = jsonLineSink;
+            if (sink != null) { sink(json); return; }
             byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
             lock (stderrLock)
             {
@@ -404,7 +485,7 @@ class CaptureHost
         if (TextHasAny(text, "ethernet", "gbe", "realtek", "pcie")) score += 10;
         if (TextHasAny(text, "wan miniport")) score -= 200;
         if (TextHasAny(text, "bluetooth", "wi-fi direct", "wifi direct")) score -= 150;
-        if (TextHasAny(text, "virtual", "vpn", "tap", "tun", "hyper-v", "vmware", "virtualbox", "radmin", "wintun", "loopback")) score -= 40;
+        if (TextHasAny(text, "virtual", "vpn", "tap", "tun", "hyper-v", "vmware", "virtualbox", "radmin", "wintun", "loopback", "warp", "windivert", "zapret", "goodbye dpi", "byedpi", "gearup", "gunet")) score -= 40;
         return score;
     }
 
@@ -706,6 +787,18 @@ class CaptureHost
         return false;
     }
 
+    // zapret/Flowseal game filter injects fixed fake UDP payloads (ACTIVE_GAME_UDP.bin, 1250 bytes).
+    // They carry no Photon data, so skip them to keep packet counters meaningful.
+    static bool IsZapretFakeUdp(byte[] data, int poff, int plen)
+    {
+        if (plen != 1250) return false;
+        if (poff + 16 > data.Length) return false;
+        return data[poff] == 0xc8 && data[poff + 1] == 0x00 && data[poff + 2] == 0x00 && data[poff + 3] == 0x00 &&
+            data[poff + 4] == 0x01 && data[poff + 5] == 0x08 && data[poff + 6] == 0xce && data[poff + 7] == 0xbd &&
+            data[poff + 8] == 0x73 && data[poff + 9] == 0x26 && data[poff + 10] == 0x90 && data[poff + 11] == 0xd1 &&
+            data[poff + 12] == 0x5f && data[poff + 13] == 0x0a && data[poff + 14] == 0x00 && data[poff + 15] == 0x00;
+    }
+
     static void WriteUdpRecord(byte[] data, int limit, int u, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
     {
         if (limit < u + 8) return;
@@ -719,6 +812,7 @@ class CaptureHost
         int poff = u + 8;
         if (poff + plen > limit) plen = limit - poff;
         if (plen <= 0 || plen > 65535) return;
+        if (IsZapretFakeUdp(data, poff, plen)) return;
 
         int recLen = 12 + plen;
         lenBuf[0] = (byte)(recLen >> 24);
@@ -938,12 +1032,592 @@ class CaptureHost
         return 0;
     }
 
+    // ---------- WinDivert backend (same WFP layer as zapret; sees plaintext UDP under zapret/VPN/WARP) ----------
+
+    class WindivertInfo
+    {
+        public bool DllFound;
+        public bool SysFound;
+        public bool DriverInstalled;
+        public bool Available;
+        public string Dir = "";
+        public string Dll = "";
+        public string Error = "";
+        public string Message = "";
+    }
+
+    static bool IsElevated()
+    {
+        try
+        {
+            using (System.Security.Principal.WindowsIdentity identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+            {
+                return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+        }
+        catch { return false; }
+    }
+
+    static void AddCandidateDir(List<string> dirs, string dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return;
+        string full;
+        try { full = Path.GetFullPath(dir.Trim().Trim('"')); } catch { return; }
+        for (int i = 0; i < dirs.Count; i++)
+        {
+            if (string.Equals(dirs[i], full, StringComparison.OrdinalIgnoreCase)) return;
+        }
+        dirs.Add(full);
+    }
+
+    static string ExpandSystemRoot(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return path;
+        string win = Environment.GetEnvironmentVariable("SystemRoot");
+        if (string.IsNullOrEmpty(win)) win = "C:\\Windows";
+        string p = path.Trim().Trim('"');
+        if (p.StartsWith("\\??\\", StringComparison.Ordinal)) p = p.Substring(4);
+        if (p.StartsWith("\\SystemRoot\\", StringComparison.OrdinalIgnoreCase)) p = Path.Combine(win, p.Substring(12));
+        else if (p.StartsWith("System32\\", StringComparison.OrdinalIgnoreCase)) p = Path.Combine(win, p);
+        return p;
+    }
+
+    static string ServiceImageDir(string imagePath)
+    {
+        if (string.IsNullOrEmpty(imagePath)) return "";
+        string path = imagePath.Trim().Trim('"');
+        int exeIdx = path.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        int sysIdx = path.IndexOf(".sys", StringComparison.OrdinalIgnoreCase);
+        int cut = -1;
+        if (exeIdx >= 0) cut = exeIdx + 4;
+        if (sysIdx >= 0 && (cut < 0 || sysIdx + 4 < cut)) cut = sysIdx + 4;
+        if (cut >= 0) path = path.Substring(0, cut);
+        try { return Path.GetDirectoryName(path.Trim().Trim('"')) ?? ""; } catch { return ""; }
+    }
+
+    static string FindWinDivertDir(string hint, out bool sysFound, out bool driverInstalled)
+    {
+        sysFound = false;
+        driverInstalled = false;
+        List<string> dirs = new List<string>();
+        AddCandidateDir(dirs, hint);
+        AddCandidateDir(dirs, Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR"));
+        try { AddCandidateDir(dirs, AppDomain.CurrentDomain.BaseDirectory); } catch { }
+        try
+        {
+            string exe = Process.GetCurrentProcess().MainModule.FileName;
+            AddCandidateDir(dirs, Path.GetDirectoryName(exe));
+        }
+        catch { }
+        string win = Environment.GetEnvironmentVariable("SystemRoot");
+        if (string.IsNullOrEmpty(win)) win = "C:\\Windows";
+        string pf = Environment.GetEnvironmentVariable("ProgramFiles");
+        if (!string.IsNullOrEmpty(pf))
+        {
+            AddCandidateDir(dirs, Path.Combine(pf, "WinDivert"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret", "bin"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret2"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret2", "bin"));
+        }
+        string[] processNames = new string[] { "winws2", "winws", "winws64", "winws2_64", "winws_legacy", "zapret", "zapret2" };
+        for (int i = 0; i < processNames.Length; i++)
+        {
+            Process[] procs = null;
+            try { procs = Process.GetProcessesByName(processNames[i]); } catch { procs = null; }
+            if (procs == null) continue;
+            for (int j = 0; j < procs.Length; j++)
+            {
+                try
+                {
+                    string file = procs[j].MainModule.FileName;
+                    string dir = Path.GetDirectoryName(file);
+                    AddCandidateDir(dirs, dir);
+                    if (!string.IsNullOrEmpty(dir)) AddCandidateDir(dirs, Path.Combine(dir, "bin"));
+                }
+                catch { }
+                finally { try { procs[j].Dispose(); } catch { } }
+            }
+        }
+        try
+        {
+            using (RegistryKey services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
+            {
+                if (services != null)
+                {
+                    string[] names = services.GetSubKeyNames();
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        string name = names[i];
+                        bool windivertName = name.IndexOf("windivert", StringComparison.OrdinalIgnoreCase) >= 0;
+                        bool zapretName = name.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("winws", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (!windivertName && !zapretName) continue;
+                        if (windivertName) driverInstalled = true;
+                        try
+                        {
+                            using (RegistryKey key = services.OpenSubKey(name))
+                            {
+                                if (key == null) continue;
+                                string image = key.GetValue("ImagePath") as string;
+                                if (string.IsNullOrEmpty(image)) continue;
+                                string expanded = ExpandSystemRoot(image);
+                                AddCandidateDir(dirs, ServiceImageDir(expanded));
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+        }
+        catch { }
+        AddCandidateDir(dirs, Path.Combine(win, "System32"));
+        AddCandidateDir(dirs, Environment.CurrentDirectory);
+
+        // Prefer a directory that has both WinDivert.dll and WinDivert64.sys, then any WinDivert.dll.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 0; i < dirs.Count; i++)
+            {
+                try
+                {
+                    if (!File.Exists(Path.Combine(dirs[i], "WinDivert.dll"))) continue;
+                    bool sys = File.Exists(Path.Combine(dirs[i], "WinDivert64.sys"));
+                    if (pass == 0 && !sys) continue;
+                    sysFound = sys;
+                    return dirs[i];
+                }
+                catch { }
+            }
+        }
+        return null;
+    }
+
+    static bool LoadWindivert(string dir)
+    {
+        if (windivertLoadTried) return wdOpen != null;
+        windivertLoadTried = true;
+        if (string.IsNullOrEmpty(dir)) { windivertLoadError = "windivert_missing"; return false; }
+        string dll = Path.Combine(dir, "WinDivert.dll");
+        try { SetDllDirectory(dir); } catch { }
+        IntPtr module = LoadLibrary(dll);
+        if (module == IntPtr.Zero)
+        {
+            int err = Marshal.GetLastWin32Error();
+            windivertLoadError = err == 193 ? "windivert_bad_arch" : "windivert_missing";
+            return false;
+        }
+        IntPtr pOpen = GetProcAddress(module, "WinDivertOpen");
+        IntPtr pRecv = GetProcAddress(module, "WinDivertRecv");
+        IntPtr pShutdown = GetProcAddress(module, "WinDivertShutdown");
+        IntPtr pClose = GetProcAddress(module, "WinDivertClose");
+        IntPtr pSetParam = GetProcAddress(module, "WinDivertSetParam");
+        if (pOpen == IntPtr.Zero || pRecv == IntPtr.Zero || pShutdown == IntPtr.Zero || pClose == IntPtr.Zero)
+        {
+            windivertLoadError = "windivert_unavailable";
+            return false;
+        }
+        wdOpen = (WinDivertOpenFn)Marshal.GetDelegateForFunctionPointer(pOpen, typeof(WinDivertOpenFn));
+        wdRecv = (WinDivertRecvFn)Marshal.GetDelegateForFunctionPointer(pRecv, typeof(WinDivertRecvFn));
+        wdShutdown = (WinDivertShutdownFn)Marshal.GetDelegateForFunctionPointer(pShutdown, typeof(WinDivertShutdownFn));
+        wdClose = (WinDivertCloseFn)Marshal.GetDelegateForFunctionPointer(pClose, typeof(WinDivertCloseFn));
+        if (pSetParam != IntPtr.Zero)
+            wdSetParam = (WinDivertSetParamFn)Marshal.GetDelegateForFunctionPointer(pSetParam, typeof(WinDivertSetParamFn));
+        windivertModule = module;
+        windivertDir = dir;
+        return true;
+    }
+
+    static WindivertInfo ProbeWindivert(string hint)
+    {
+        WindivertInfo info = new WindivertInfo();
+        bool sysFound = false, driver = false;
+        string dir = FindWinDivertDir(hint, out sysFound, out driver);
+        info.DriverInstalled = driver;
+        if (dir == null)
+        {
+            info.Error = "windivert_missing";
+            info.Message = "WinDivert.dll was not found (install zapret or place WinDivert.dll and WinDivert64.sys next to capture-host.exe)";
+            return info;
+        }
+        info.DllFound = true;
+        info.Dir = dir;
+        info.Dll = Path.Combine(dir, "WinDivert.dll");
+        info.SysFound = sysFound;
+        if (!LoadWindivert(dir))
+        {
+            info.Error = windivertLoadError.Length > 0 ? windivertLoadError : "windivert_unavailable";
+            info.Message = "Could not load WinDivert.dll";
+            return info;
+        }
+        if (!sysFound && !driver)
+        {
+            info.Error = "windivert_driver_missing";
+            info.Message = "WinDivert64.sys was not found next to WinDivert.dll";
+            return info;
+        }
+        info.Available = true;
+        return info;
+    }
+
+    static int WindivertProbe()
+    {
+        string hint = Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR") ?? "";
+        WindivertInfo info = ProbeWindivert(hint);
+        bool elevated = IsElevated();
+        StringBuilder sb = new StringBuilder();
+        sb.Append("{\"ok\":true,\"backend\":\"windivert\"");
+        sb.Append(",\"available\":").Append(info.Available ? "true" : "false");
+        sb.Append(",\"dllFound\":").Append(info.DllFound ? "true" : "false");
+        sb.Append(",\"sysFound\":").Append(info.SysFound ? "true" : "false");
+        sb.Append(",\"driverInstalled\":").Append(info.DriverInstalled ? "true" : "false");
+        sb.Append(",\"elevated\":").Append(elevated ? "true" : "false");
+        sb.Append(",\"dir\":\"").Append(JsonEscape(info.Dir)).Append("\"");
+        sb.Append(",\"error\":\"").Append(JsonEscape(info.Error)).Append("\"");
+        sb.Append(",\"message\":\"").Append(JsonEscape(info.Message)).Append("\"}");
+        WriteStdoutJson(sb.ToString());
+        return info.Available ? 0 : 2;
+    }
+
+    // Framed loopback IPC for the elevated WinDivert worker:
+    // handshake "AO-LIANA-WD <token>\n", then frames [type:1][uint32 BE length][body].
+    // type 1 = capture record block ([uint32 BE recordLength][record]), type 2 = JSON status line.
+    class FrameWriter
+    {
+        readonly Stream stream;
+        readonly object sync = new object();
+        public FrameWriter(Stream stream) { this.stream = stream; }
+        public void WriteFrame(byte type, byte[] body, int offset, int count)
+        {
+            byte[] header = new byte[5];
+            header[0] = type;
+            header[1] = (byte)(count >> 24);
+            header[2] = (byte)(count >> 16);
+            header[3] = (byte)(count >> 8);
+            header[4] = (byte)count;
+            lock (sync)
+            {
+                stream.Write(header, 0, 5);
+                if (count > 0) stream.Write(body, offset, count);
+                stream.Flush();
+            }
+        }
+        public void WriteJson(string line)
+        {
+            if (line == null) return;
+            byte[] bytes = Encoding.UTF8.GetBytes(line);
+            WriteFrame(2, bytes, 0, bytes.Length);
+        }
+    }
+
+    class FrameRecordStream : Stream
+    {
+        readonly FrameWriter writer;
+        readonly byte[] header = new byte[4];
+        readonly byte[] body = new byte[4 + 65535 + 12];
+        int headerLen = 0;
+        int bodyLen = 0;
+        int need = -1;
+        readonly object sync = new object();
+        public FrameRecordStream(FrameWriter writer) { this.writer = writer; }
+        public override bool CanRead { get { return false; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return true; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        void FlushRecord()
+        {
+            writer.WriteFrame(1, body, 0, 4 + need);
+            need = -1;
+            headerLen = 0;
+            bodyLen = 0;
+        }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (count <= 0) return;
+            lock (sync)
+            {
+                int pos = offset;
+                int end = offset + count;
+                while (pos < end)
+                {
+                    if (need < 0)
+                    {
+                        int take = Math.Min(4 - headerLen, end - pos);
+                        Buffer.BlockCopy(buffer, pos, header, headerLen, take);
+                        headerLen += take;
+                        pos += take;
+                        if (headerLen < 4) break;
+                        need = (header[0] << 24) | (header[1] << 16) | (header[2] << 8) | header[3];
+                        if (need < 0 || need > 65535 + 12) { headerLen = 0; need = -1; continue; }
+                        Buffer.BlockCopy(header, 0, body, 0, 4);
+                        bodyLen = 0;
+                        if (need == 0) FlushRecord();
+                        continue;
+                    }
+                    int take2 = Math.Min(need - bodyLen, end - pos);
+                    Buffer.BlockCopy(buffer, pos, body, 4 + bodyLen, take2);
+                    bodyLen += take2;
+                    pos += take2;
+                    if (bodyLen >= need) FlushRecord();
+                }
+            }
+        }
+    }
+
+    static int windivertStopWatchdog = 0;
+
+    static void RequestWindivertStop()
+    {
+        stopRequested = true;
+        IntPtr h = wdHandle;
+        if (h != IntPtr.Zero)
+        {
+            try { if (wdShutdown != null) wdShutdown(h, WindivertShutdownBoth); } catch { }
+        }
+        if (Interlocked.Exchange(ref windivertStopWatchdog, 1) == 0)
+        {
+            try
+            {
+                Thread watchdog = new Thread(delegate()
+                {
+                    Thread.Sleep(3000);
+                    Environment.Exit(0);
+                });
+                watchdog.IsBackground = true;
+                watchdog.Start();
+            }
+            catch { }
+        }
+    }
+
+    static void WindivertSocketWatcher(NetworkStream stream)
+    {
+        try
+        {
+            byte[] buf = new byte[256];
+            StringBuilder line = new StringBuilder();
+            while (true)
+            {
+                int n = stream.Read(buf, 0, buf.Length);
+                if (n <= 0) break;
+                for (int i = 0; i < n; i++)
+                {
+                    char c = (char)buf[i];
+                    if (c == '\n')
+                    {
+                        if (line.ToString().Trim() == "stop") { RequestWindivertStop(); return; }
+                        line.Length = 0;
+                    }
+                    else if (c != '\r' && line.Length < 64) line.Append(c);
+                }
+            }
+        }
+        catch { }
+        RequestWindivertStop();
+    }
+
+    static string ClassifyWindivertOpenError(int err, bool elevated)
+    {
+        if (err == 5) return elevated ? "windivert_access_denied" : "windivert_no_admin";
+        if (err == 2) return "windivert_driver_missing";
+        if (err == 577 || err == 1275) return "windivert_driver_blocked";
+        if (err == 654) return "windivert_driver_conflict";
+        if (err == 1060) return "windivert_driver_missing";
+        return "windivert_open_failed";
+    }
+
+    static int RunWindivertWorker(int port, string token, string hint)
+    {
+        TcpClient client = null;
+        NetworkStream stream = null;
+        try
+        {
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                try
+                {
+                    client = new TcpClient();
+                    client.NoDelay = true;
+                    client.Connect("127.0.0.1", port);
+                    break;
+                }
+                catch
+                {
+                    try { if (client != null) client.Close(); } catch { }
+                    client = null;
+                    Thread.Sleep(200);
+                }
+            }
+            if (client == null)
+            {
+                ErrorLine("windivert_connect_failed", "Could not connect to the AO Liana capture service");
+                return 11;
+            }
+            stream = client.GetStream();
+            byte[] hello = Encoding.ASCII.GetBytes("AO-LIANA-WD " + token + "\n");
+            stream.Write(hello, 0, hello.Length);
+            stream.Flush();
+            FrameWriter frames = new FrameWriter(stream);
+            jsonLineSink = delegate(string line) { frames.WriteJson(line); };
+            Thread watcher = new Thread(delegate() { WindivertSocketWatcher(stream); });
+            watcher.IsBackground = true;
+            watcher.Start();
+
+            if (!IsElevated())
+            {
+                ErrorLine("windivert_no_admin", "Administrator rights are required for WinDivert capture");
+                return 2;
+            }
+            WindivertInfo info = ProbeWindivert(hint);
+            if (!info.Available || wdOpen == null)
+            {
+                ErrorLine(info.Error.Length > 0 ? info.Error : "windivert_unavailable", info.Message);
+                return 2;
+            }
+            IntPtr handle = wdOpen(AlbionUdpFilterWinDivert, WindivertLayerNetwork, WindivertPriority, WindivertFlagSniff | WindivertFlagRecvOnly);
+            if (handle == IntPtr.Zero)
+            {
+                int err = (int)GetLastError();
+                ErrorLine(ClassifyWindivertOpenError(err, true), "WinDivertOpen failed with error " + err);
+                return 3;
+            }
+            wdHandle = handle;
+            if (stopRequested)
+            {
+                try { wdShutdown(handle, WindivertShutdownBoth); } catch { }
+            }
+
+            StatusLine("{\"event\":\"ready\",\"adapter\":\"WinDivert\",\"linktype\":0,\"backend\":\"windivert\"}");
+
+            FrameRecordStream recordStream = new FrameRecordStream(frames);
+            stdoutStream = recordStream;
+            byte[] packet = new byte[131072];
+            byte[] addr = new byte[256];
+            byte[] lenBuf = new byte[4];
+            byte[] udp = new byte[65536 + 12];
+            long packets = 0;
+            int exitCode = 0;
+            while (!stopRequested)
+            {
+                uint recvLen;
+                bool ok = wdRecv(handle, packet, (uint)packet.Length, out recvLen, addr);
+                if (!ok)
+                {
+                    int err = (int)GetLastError();
+                    if (stopRequested && (err == 232 || err == 995 || err == 6)) break;
+                    if (err == 122 || err == 997) continue;
+                    ErrorLine("windivert_recv_failed", "WinDivertRecv failed with error " + err);
+                    exitCode = 9;
+                    break;
+                }
+                if (recvLen < 20) continue;
+                int caplen = (int)recvLen;
+                if (caplen > packet.Length) caplen = packet.Length;
+                long ms = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                int version = (packet[0] >> 4) == 6 ? 6 : 4;
+                EmitIpPacket(packet, caplen, 0, version, ms, lenBuf, udp, recordStream, ref packets);
+            }
+            wdHandle = IntPtr.Zero;
+            try { wdClose(handle); } catch { }
+            StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + ",\"backend\":\"windivert\"}");
+            return exitCode;
+        }
+        catch (Exception ex)
+        {
+            ErrorLine("windivert_failed", ex.Message);
+            return 10;
+        }
+        finally
+        {
+            try { if (stream != null) stream.Close(); } catch { }
+            try { if (client != null) client.Close(); } catch { }
+        }
+    }
+
+    static string GetProcessExePath()
+    {
+        try { return Process.GetCurrentProcess().MainModule.FileName; } catch { }
+        try { return System.Reflection.Assembly.GetExecutingAssembly().Location; } catch { }
+        return "";
+    }
+
+    static int ElevateWindivertWorker(int port, string token, string hint)
+    {
+        string exe = GetProcessExePath();
+        if (string.IsNullOrEmpty(exe))
+        {
+            ErrorLine("windivert_elevation_failed", "Could not resolve the helper executable path");
+            return 10;
+        }
+        string cleanHint = (hint ?? "").Replace("\"", "");
+        SHELLEXECUTEINFO info = new SHELLEXECUTEINFO();
+        info.cbSize = Marshal.SizeOf(typeof(SHELLEXECUTEINFO));
+        info.fMask = 0x00000040; // SEE_MASK_NOCLOSEPROCESS
+        info.lpVerb = "runas";
+        info.lpFile = exe;
+        info.lpParameters = "--windivert-worker " + port + " " + token + " \"" + cleanHint + "\"";
+        info.lpDirectory = Path.GetDirectoryName(exe);
+        info.nShow = 0; // SW_HIDE
+        StatusLine("{\"event\":\"elevating\",\"backend\":\"windivert\"}");
+        if (!ShellExecuteExW(ref info))
+        {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 1223)
+            {
+                ErrorLine("windivert_elevation_cancelled", "Administrator elevation was cancelled");
+                return 1223;
+            }
+            ErrorLine("windivert_elevation_failed", "ShellExecuteEx failed with error " + err);
+            return 10;
+        }
+        int code = 0;
+        if (info.hProcess != IntPtr.Zero)
+        {
+            WaitForSingleObject(info.hProcess, 0xFFFFFFFF);
+            uint exitCode;
+            if (GetExitCodeProcess(info.hProcess, out exitCode)) code = (int)exitCode;
+            CloseHandle(info.hProcess);
+        }
+        return code;
+    }
+
     static int Main(string[] args)
     {
         try
         {
             stdoutStream = Console.OpenStandardOutput();
             stderrStream = Console.OpenStandardError();
+            if (args.Length >= 1 && args[0] == "--windivert-probe")
+            {
+                return WindivertProbe();
+            }
+            if (args.Length >= 3 && args[0] == "--capture-windivert")
+            {
+                int port;
+                if (!int.TryParse(args[1], out port) || port <= 0 || port > 65535)
+                {
+                    ErrorLine("bad_args", "Invalid port");
+                    return 1;
+                }
+                string hint = args.Length >= 4 ? args[3] : (Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR") ?? "");
+                if (IsElevated()) return RunWindivertWorker(port, args[2], hint);
+                return ElevateWindivertWorker(port, args[2], hint);
+            }
+            if (args.Length >= 3 && args[0] == "--windivert-worker")
+            {
+                int port;
+                if (!int.TryParse(args[1], out port) || port <= 0 || port > 65535)
+                {
+                    ErrorLine("bad_args", "Invalid port");
+                    return 1;
+                }
+                string hint = args.Length >= 4 ? args[3] : (Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR") ?? "");
+                return RunWindivertWorker(port, args[2], hint);
+            }
             PrepareNpcap();
             if (args.Length >= 1 && args[0] == "--list")
             {
@@ -961,7 +1635,7 @@ class CaptureHost
                 }
                 return RunNpcapCapture(target, AlbionUdpFilter);
             }
-            Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Usage: CaptureHost --list | --capture <adapter>\"}");
+            Console.Error.WriteLine("{\"event\":\"error\",\"code\":\"bad_args\",\"message\":\"Usage: CaptureHost --list | --capture <adapter> | --windivert-probe | --capture-windivert <port> <token> [dir]\"}");
             return 1;
         }
         catch (DllNotFoundException)
@@ -969,6 +1643,10 @@ class CaptureHost
             if (args.Length >= 1 && args[0] == "--list")
             {
                 WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"npcap_missing\",\"message\":\"Npcap is not installed\"}");
+            }
+            else if (args.Length >= 1 && args[0] == "--windivert-probe")
+            {
+                WriteStdoutJson("{\"ok\":true,\"available\":false,\"backend\":\"windivert\",\"error\":\"windivert_missing\",\"message\":\"WinDivert.dll was not found\"}");
             }
             else
             {
@@ -982,6 +1660,10 @@ class CaptureHost
             {
                 WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"npcap_bad_arch\",\"message\":\"Npcap library architecture mismatch\"}");
             }
+            else if (args.Length >= 1 && args[0] == "--windivert-probe")
+            {
+                WriteStdoutJson("{\"ok\":true,\"available\":false,\"backend\":\"windivert\",\"error\":\"windivert_bad_arch\",\"message\":\"WinDivert library architecture mismatch\"}");
+            }
             else
             {
                 ErrorLine("npcap_bad_arch", "Npcap library architecture mismatch");
@@ -990,6 +1672,11 @@ class CaptureHost
         }
         catch (Exception ex)
         {
+            if (args.Length >= 1 && args[0] == "--windivert-probe")
+            {
+                WriteStdoutJson("{\"ok\":true,\"available\":false,\"backend\":\"windivert\",\"error\":\"windivert_unavailable\",\"message\":\"" + JsonEscape(ex.Message) + "\"}");
+                return 2;
+            }
             ErrorLine("unexpected", ex.Message);
             return 10;
         }
