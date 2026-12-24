@@ -1471,7 +1471,7 @@ function renderOverlay(){
     (c.enabled
       ?(overlayState.move
         ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
-        :'<div class="notice overlay-on">Оверлей включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Настроить оверлей','move','overlay-move','full'))
+        :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
     overlayOpacityControl('overlay-opacity',c.opacity)+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label></div>'+
@@ -1483,7 +1483,7 @@ function renderOverlay(){
     (lootOn
       ?(lootEdit
         ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-loot-edit','full')
-        :'<div class="notice overlay-on">Оверлей предметов включён. Окошко не мешает игре: клики мыши проходят сквозь него.</div>'+button('Настроить оверлей','move','overlay-loot-edit','full'))
+        :'<div class="notice overlay-on">Оверлей предметов включён.</div>'+button('Настроить оверлей','move','overlay-loot-edit','full'))
       :'<p class="muted">Оверлей предметов выключен.</p>')+
     overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity)+
     (lootOn?button(lootCollapsed?'Развернуть оверлей':'Свернуть в полоску',lootCollapsed?'expand':'collapse','overlay-loot-collapse','full'):'')+
