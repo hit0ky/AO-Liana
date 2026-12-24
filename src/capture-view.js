@@ -387,7 +387,8 @@ export function captureAdapterBody(ui = {}, h = {}) {
   const windivert = ui.windivert && typeof ui.windivert === 'object' ? ui.windivert : null;
   const windivertAvailable = !!(windivert && windivert.ok !== false && windivert.available);
   const disabled = ui.busy ? ' disabled' : '';
-  const adapterDisabled = (ui.busy || backendMode === 'windivert') ? ' disabled' : '';
+  const adapterDisabled = ui.busy ? ' disabled' : '';
+  const windivertError = windivert && typeof windivert.error === 'string' ? windivert.error : '';
   const error = ui.adaptersError
     ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' +
@@ -398,7 +399,9 @@ export function captureAdapterBody(ui = {}, h = {}) {
   const windivertHints = windivert
     ? (windivertAvailable || backendMode === 'windivert'
       ? (backendMode === 'windivert'
-        ? '<p class="muted settings-hint capture-windivert-hint">WinDivert перехватывает игровые пакеты на системном уровне — на том же уровне, где работает zapret, поэтому видит трафик через zapret, VPN и WARP. Сетевой адаптер при этом не используется. При запуске Windows запросит права администратора (UAC).</p>'
+        ? (windivertAvailable
+          ? '<p class="muted settings-hint capture-windivert-hint">WinDivert перехватывает игровые пакеты на системном уровне — на том же уровне, где работает zapret, поэтому видит трафик через zapret, VPN и WARP. Сетевой адаптер при этом не используется: выберите адаптер в списке ниже, чтобы переключиться на захват через Npcap. При запуске Windows запросит права администратора (UAC).</p>'
+          : '<p class="muted settings-hint capture-windivert-missing">' + (errorText[windivertError] || errorText.windivert_missing) + ' Выберите адаптер в списке ниже, чтобы переключиться на Npcap, или нажмите «Обновить адаптеры» и проверьте установку WinDivert.</p>')
         : (hasVpnAdapter(adapters) ? '<p class="muted settings-hint capture-windivert-hint">Если пакеты не поступают через VPN или zapret, переключите способ захвата на WinDivert.</p>' : ''))
       : '<p class="muted settings-hint capture-windivert-missing">WinDivert не найден. Установите zapret (Flowseal) или положите WinDivert.dll и WinDivert64.sys рядом с capture-host.exe, затем нажмите «Обновить адаптеры».</p>')
     : '';

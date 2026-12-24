@@ -31,10 +31,14 @@ class CaptureHost
     const string AlbionUdpFilter = "udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)";
     const string AlbionUdpFilterWinDivert = "udp and ((udp.SrcPort == 4535 or udp.DstPort == 4535) or (udp.SrcPort >= 5055 and udp.SrcPort <= 5058) or (udp.DstPort >= 5055 and udp.DstPort <= 5058))";
     const int WindivertLayerNetwork = 0;
-    const short WindivertPriority = 1000;
+    // Highest user priority: WinDivert hands packets to higher priority handles first, so our
+    // sniff-only handle sees original packets before zapret's handle (default priority 0) and
+    // does not receive the fake packets winws2 injects back at priority 0.
+    const short WindivertPriority = 30000;
     const ulong WindivertFlagSniff = 0x0001;
     const ulong WindivertFlagRecvOnly = 0x0004;
     const int WindivertShutdownBoth = 3;
+    static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
     [StructLayout(LayoutKind.Sequential)]
     struct timeval { public int tv_sec; public int tv_usec; }
 
@@ -147,6 +151,12 @@ class CaptureHost
     [DllImport("kernel32", SetLastError = true)]
     static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("kernel32", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool QueryFullProcessImageNameW(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct SHELLEXECUTEINFO
     {
@@ -170,19 +180,19 @@ class CaptureHost
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool ShellExecuteExW(ref SHELLEXECUTEINFO lpExecInfo);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi, SetLastError = true)]
     delegate IntPtr WinDivertOpenFn(string filter, int layer, short priority, ulong flags);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
     delegate bool WinDivertRecvFn(IntPtr handle, byte[] packet, uint packetLen, out uint recvLen, byte[] addr);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
     delegate bool WinDivertShutdownFn(IntPtr handle, int how);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
     delegate bool WinDivertCloseFn(IntPtr handle);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
     delegate bool WinDivertSetParamFn(IntPtr handle, int param, ulong value);
 
     static Action<string> jsonLineSink = null;
@@ -837,6 +847,95 @@ class CaptureHost
         packets++;
     }
 
+    class IpFragAssembly
+    {
+        public byte[] Data;
+        public bool[] Have;
+        public int Total;
+        public int Received;
+        public long FirstMs;
+        public int Tick;
+    }
+
+    static readonly Dictionary<string, IpFragAssembly> ipFragments = new Dictionary<string, IpFragAssembly>();
+    const int IpFragMaxAssemblies = 64;
+    const int IpFragTimeoutMs = 5000;
+
+    static string FragKey(byte[] data, int off, int srcOff, int srcLen, int idOff, int idLen)
+    {
+        StringBuilder sb = new StringBuilder(srcLen * 2 + idLen * 2 + 4);
+        sb.Append(srcLen == 16 ? "6:" : "4:");
+        for (int i = 0; i < srcLen; i++) sb.Append(data[srcOff + i].ToString("x2"));
+        sb.Append(':');
+        for (int i = 0; i < idLen; i++) sb.Append(data[idOff + i].ToString("x2"));
+        return sb.ToString();
+    }
+
+    static void CleanupIpFragments()
+    {
+        if (ipFragments.Count == 0) return;
+        int now = Environment.TickCount;
+        List<string> stale = null;
+        foreach (KeyValuePair<string, IpFragAssembly> kv in ipFragments)
+        {
+            int age = unchecked(now - kv.Value.Tick);
+            if (age > IpFragTimeoutMs || age < -2000)
+            {
+                if (stale == null) stale = new List<string>();
+                stale.Add(kv.Key);
+            }
+        }
+        if (stale != null)
+        {
+            for (int i = 0; i < stale.Count; i++) ipFragments.Remove(stale[i]);
+        }
+    }
+
+    // Reassemble fragmented UDP datagrams (large Photon packets) for both Npcap and WinDivert.
+    static void HandleIpFragment(string key, bool firstFragment, int offsetBytes, byte[] data, int poff, int plen, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    {
+        if (plen <= 0) return;
+        CleanupIpFragments();
+        IpFragAssembly asm = null;
+        if (firstFragment)
+        {
+            if (plen < 8) return;
+            int ulen = (data[poff + 4] << 8) | data[poff + 5];
+            if (ulen < 8) return;
+            if (!ipFragments.TryGetValue(key, out asm) || asm.Total != ulen)
+            {
+                if (ipFragments.Count >= IpFragMaxAssemblies) ipFragments.Clear();
+                asm = new IpFragAssembly();
+                asm.Data = new byte[ulen];
+                asm.Have = new bool[ulen];
+                asm.Total = ulen;
+                asm.FirstMs = ms;
+                asm.Tick = Environment.TickCount;
+                ipFragments[key] = asm;
+            }
+            offsetBytes = 0;
+        }
+        else
+        {
+            if (!ipFragments.TryGetValue(key, out asm)) return;
+        }
+        if (offsetBytes < 0 || offsetBytes >= asm.Total) return;
+        int copy = Math.Min(plen, asm.Total - offsetBytes);
+        for (int i = 0; i < copy; i++)
+        {
+            int dst = offsetBytes + i;
+            if (asm.Have[dst]) continue;
+            asm.Have[dst] = true;
+            asm.Data[dst] = data[poff + i];
+            asm.Received++;
+        }
+        if (asm.Received >= asm.Total)
+        {
+            ipFragments.Remove(key);
+            WriteUdpRecord(asm.Data, asm.Total, 0, asm.FirstMs, lenBuf, udp, stdout, ref packets);
+        }
+    }
+
     static void EmitIpv4Udp(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
     {
         if (caplen < off + 20) return;
@@ -845,10 +944,16 @@ class CaptureHost
         if (ihl < 20 || caplen < off + ihl) return;
         if (data[off + 9] != 17) return;
         int fragField = (data[off + 6] << 8) | data[off + 7];
-        if ((fragField & 0x3fff) != 0) return;
         int totalLen = (data[off + 2] << 8) | data[off + 3];
         int limit = caplen;
         if (totalLen >= ihl && off + totalLen < limit) limit = off + totalLen;
+        if ((fragField & 0x3fff) != 0)
+        {
+            int fragOffset = (fragField & 0x1fff) * 8;
+            string key = FragKey(data, off, off + 12, 8, off + 4, 2);
+            HandleIpFragment(key, fragOffset == 0, fragOffset, data, off + ihl, limit - (off + ihl), ms, lenBuf, udp, stdout, ref packets);
+            return;
+        }
         WriteUdpRecord(data, limit, off + ihl, ms, lenBuf, udp, stdout, ref packets);
     }
 
@@ -884,9 +989,18 @@ class CaptureHost
             else if (next == 44)
             {
                 if (limit < pos + 8) return;
-                next = data[pos];
+                int fragNext = data[pos];
                 int fragField = (data[pos + 2] << 8) | data[pos + 3];
-                if ((fragField & 0xfff9) != 0) return;
+                int fragOffset = fragField & 0xfff8;
+                bool fragMore = (fragField & 0x0001) != 0;
+                if (fragOffset != 0 || fragMore)
+                {
+                    if (fragNext != 17) return;
+                    string key = FragKey(data, off, off + 8, 32, pos + 4, 4);
+                    HandleIpFragment(key, fragOffset == 0, fragOffset, data, pos + 8, limit - (pos + 8), ms, lenBuf, udp, stdout, ref packets);
+                    return;
+                }
+                next = fragNext;
                 pos += 8;
             }
             else return;
@@ -1095,31 +1209,172 @@ class CaptureHost
         try { return Path.GetDirectoryName(path.Trim().Trim('"')) ?? ""; } catch { return ""; }
     }
 
+    // MainModule.FileName fails with Access Denied for elevated processes (e.g. winws2 run as admin),
+    // while OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW works without elevation.
+    static string ProcessImagePathSafe(Process proc)
+    {
+        try
+        {
+            string file = proc.MainModule.FileName;
+            if (!string.IsNullOrEmpty(file)) return file;
+        }
+        catch { }
+        IntPtr h = IntPtr.Zero;
+        try
+        {
+            h = OpenProcess(0x1000, false, proc.Id);
+            if (h == IntPtr.Zero) return "";
+            StringBuilder sb = new StringBuilder(1024);
+            int size = sb.Capacity;
+            if (QueryFullProcessImageNameW(h, 0, sb, ref size) && size > 0) return sb.ToString();
+        }
+        catch { }
+        finally
+        {
+            if (h != IntPtr.Zero) { try { CloseHandle(h); } catch { } }
+        }
+        return "";
+    }
+
+    static void AddZapretTreeDirs(List<string> dirs, string root)
+    {
+        if (string.IsNullOrEmpty(root)) return;
+        AddCandidateDir(dirs, root);
+        string bin = Path.Combine(root, "bin");
+        AddCandidateDir(dirs, bin);
+        try { AddCandidateDir(dirs, Path.GetDirectoryName(root.TrimEnd('\\', '/')) ?? ""); } catch { }
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            string[] children = Directory.GetDirectories(root);
+            int added = 0;
+            for (int i = 0; i < children.Length && added < 16; i++)
+            {
+                string name;
+                try { name = Path.GetFileName(children[i]); } catch { continue; }
+                if (string.IsNullOrEmpty(name) || name.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                AddCandidateDir(dirs, children[i]);
+                AddCandidateDir(dirs, Path.Combine(children[i], "bin"));
+                added++;
+            }
+        }
+        catch { }
+    }
+
+    static void AddCommonZapretDirs(List<string> dirs)
+    {
+        List<string> roots = new List<string>();
+        try { AddCandidateDir(roots, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); } catch { }
+        try { AddCandidateDir(roots, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); } catch { }
+        try
+        {
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(profile)) AddCandidateDir(roots, Path.Combine(profile, "Downloads"));
+        }
+        catch { }
+        try { AddCandidateDir(roots, Environment.CurrentDirectory); } catch { }
+        try { AddCandidateDir(roots, Path.GetPathRoot(Environment.SystemDirectory)); } catch { }
+        for (int i = 0; i < roots.Count; i++)
+        {
+            try
+            {
+                if (!Directory.Exists(roots[i])) continue;
+                string[] children = Directory.GetDirectories(roots[i]);
+                int added = 0;
+                for (int j = 0; j < children.Length && added < 16; j++)
+                {
+                    string name;
+                    try { name = Path.GetFileName(children[j]); } catch { continue; }
+                    if (string.IsNullOrEmpty(name) || name.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    AddCandidateDir(dirs, children[j]);
+                    AddCandidateDir(dirs, Path.Combine(children[j], "bin"));
+                    try
+                    {
+                        string[] nested = Directory.GetDirectories(children[j]);
+                        for (int k = 0; k < nested.Length && k < 8; k++)
+                        {
+                            string nestedName = Path.GetFileName(nested[k]);
+                            if (string.IsNullOrEmpty(nestedName) || nestedName.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            AddCandidateDir(dirs, nested[k]);
+                            AddCandidateDir(dirs, Path.Combine(nested[k], "bin"));
+                        }
+                    }
+                    catch { }
+                    added++;
+                }
+            }
+            catch { }
+        }
+    }
+
+    static void AddUninstallZapretDirs(List<string> dirs)
+    {
+        RegistryKey[] hives = new RegistryKey[] { Registry.LocalMachine, Registry.CurrentUser };
+        string[] subPaths = new string[]
+        {
+            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+        };
+        for (int h = 0; h < hives.Length; h++)
+        {
+            for (int s = 0; s < subPaths.Length; s++)
+            {
+                try
+                {
+                    using (RegistryKey uninstall = hives[h].OpenSubKey(subPaths[s]))
+                    {
+                        if (uninstall == null) continue;
+                        string[] names = uninstall.GetSubKeyNames();
+                        for (int i = 0; i < names.Length; i++)
+                        {
+                            try
+                            {
+                                using (RegistryKey key = uninstall.OpenSubKey(names[i]))
+                                {
+                                    if (key == null) continue;
+                                    string display = key.GetValue("DisplayName") as string;
+                                    string location = key.GetValue("InstallLocation") as string;
+                                    string icon = key.GetValue("DisplayIcon") as string;
+                                    bool match =
+                                        (!string.IsNullOrEmpty(display) && display.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                        (!string.IsNullOrEmpty(location) && location.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                        (!string.IsNullOrEmpty(icon) && icon.IndexOf("zapret", StringComparison.OrdinalIgnoreCase) >= 0);
+                                    if (!match) continue;
+                                    if (!string.IsNullOrEmpty(location))
+                                    {
+                                        string loc = location.Split(',')[0].Trim().Trim('"');
+                                        AddCandidateDir(dirs, loc);
+                                        AddCandidateDir(dirs, Path.Combine(loc, "bin"));
+                                    }
+                                    if (!string.IsNullOrEmpty(icon))
+                                    {
+                                        string iconPath = icon.Split(',')[0].Trim().Trim('"');
+                                        try { AddCandidateDir(dirs, Path.GetDirectoryName(iconPath) ?? ""); } catch { }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+    }
+
     static string FindWinDivertDir(string hint, out bool sysFound, out bool driverInstalled)
     {
         sysFound = false;
         driverInstalled = false;
         List<string> dirs = new List<string>();
-        AddCandidateDir(dirs, hint);
-        AddCandidateDir(dirs, Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR"));
-        try { AddCandidateDir(dirs, AppDomain.CurrentDomain.BaseDirectory); } catch { }
-        try
-        {
-            string exe = Process.GetCurrentProcess().MainModule.FileName;
-            AddCandidateDir(dirs, Path.GetDirectoryName(exe));
-        }
-        catch { }
         string win = Environment.GetEnvironmentVariable("SystemRoot");
         if (string.IsNullOrEmpty(win)) win = "C:\\Windows";
         string pf = Environment.GetEnvironmentVariable("ProgramFiles");
-        if (!string.IsNullOrEmpty(pf))
-        {
-            AddCandidateDir(dirs, Path.Combine(pf, "WinDivert"));
-            AddCandidateDir(dirs, Path.Combine(pf, "zapret"));
-            AddCandidateDir(dirs, Path.Combine(pf, "zapret", "bin"));
-            AddCandidateDir(dirs, Path.Combine(pf, "zapret2"));
-            AddCandidateDir(dirs, Path.Combine(pf, "zapret2", "bin"));
-        }
+        string pf86 = Environment.GetEnvironmentVariable("ProgramFiles(x86)");
+        string localApp = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        string roamingApp = Environment.GetEnvironmentVariable("APPDATA");
+
+        // 1. Running zapret/Flowseal processes: their own WinDivert.dll matches the driver already loaded.
         string[] processNames = new string[] { "winws2", "winws", "winws64", "winws2_64", "winws_legacy", "zapret", "zapret2" };
         for (int i = 0; i < processNames.Length; i++)
         {
@@ -1130,15 +1385,24 @@ class CaptureHost
             {
                 try
                 {
-                    string file = procs[j].MainModule.FileName;
+                    string file = ProcessImagePathSafe(procs[j]);
+                    if (string.IsNullOrEmpty(file)) continue;
                     string dir = Path.GetDirectoryName(file);
                     AddCandidateDir(dirs, dir);
-                    if (!string.IsNullOrEmpty(dir)) AddCandidateDir(dirs, Path.Combine(dir, "bin"));
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        AddCandidateDir(dirs, Path.Combine(dir, "bin"));
+                        try { AddCandidateDir(dirs, Path.GetDirectoryName(dir.TrimEnd('\\', '/')) ?? ""); } catch { }
+                    }
                 }
                 catch { }
                 finally { try { procs[j].Dispose(); } catch { } }
             }
         }
+        AddCandidateDir(dirs, hint);
+        AddCandidateDir(dirs, Environment.GetEnvironmentVariable("AO_LIANA_WINDIVERT_DIR"));
+
+        // 2. Registered services (zapret service or installed WinDivert driver).
         try
         {
             using (RegistryKey services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
@@ -1161,7 +1425,13 @@ class CaptureHost
                                 string image = key.GetValue("ImagePath") as string;
                                 if (string.IsNullOrEmpty(image)) continue;
                                 string expanded = ExpandSystemRoot(image);
-                                AddCandidateDir(dirs, ServiceImageDir(expanded));
+                                string imageDir = ServiceImageDir(expanded);
+                                AddCandidateDir(dirs, imageDir);
+                                if (!string.IsNullOrEmpty(imageDir))
+                                {
+                                    AddCandidateDir(dirs, Path.Combine(imageDir, "bin"));
+                                    try { AddCandidateDir(dirs, Path.GetDirectoryName(imageDir.TrimEnd('\\', '/')) ?? ""); } catch { }
+                                }
                             }
                         }
                         catch { }
@@ -1170,7 +1440,62 @@ class CaptureHost
             }
         }
         catch { }
+
+        // 3. Standard install locations.
+        if (!string.IsNullOrEmpty(pf))
+        {
+            AddCandidateDir(dirs, Path.Combine(pf, "WinDivert"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret", "bin"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret2"));
+            AddCandidateDir(dirs, Path.Combine(pf, "zapret2", "bin"));
+        }
+        if (!string.IsNullOrEmpty(pf86))
+        {
+            AddCandidateDir(dirs, Path.Combine(pf86, "WinDivert"));
+            AddCandidateDir(dirs, Path.Combine(pf86, "zapret"));
+            AddCandidateDir(dirs, Path.Combine(pf86, "zapret", "bin"));
+            AddCandidateDir(dirs, Path.Combine(pf86, "zapret2"));
+            AddCandidateDir(dirs, Path.Combine(pf86, "zapret2", "bin"));
+        }
+        if (!string.IsNullOrEmpty(localApp))
+        {
+            AddCandidateDir(dirs, Path.Combine(localApp, "zapret"));
+            AddCandidateDir(dirs, Path.Combine(localApp, "zapret", "bin"));
+            AddCandidateDir(dirs, Path.Combine(localApp, "zapret2"));
+            AddCandidateDir(dirs, Path.Combine(localApp, "zapret2", "bin"));
+            AddCandidateDir(dirs, Path.Combine(localApp, "Programs", "zapret"));
+            AddCandidateDir(dirs, Path.Combine(localApp, "Programs", "zapret", "bin"));
+        }
+        if (!string.IsNullOrEmpty(roamingApp))
+        {
+            AddCandidateDir(dirs, Path.Combine(roamingApp, "zapret"));
+            AddCandidateDir(dirs, Path.Combine(roamingApp, "zapret", "bin"));
+        }
+
+        // 4. Uninstall entries (Flowseal installs that registered themselves).
+        AddUninstallZapretDirs(dirs);
+
+        // 5. Our own application directory (bundled WinDivert.dll is not shipped, but user may place it there).
+        try { AddZapretTreeDirs(dirs, AppDomain.CurrentDomain.BaseDirectory); } catch { }
+        try
+        {
+            string exe = GetProcessExePath();
+            if (!string.IsNullOrEmpty(exe))
+            {
+                string exeDir = Path.GetDirectoryName(exe);
+                AddCandidateDir(dirs, exeDir);
+                AddCandidateDir(dirs, Path.Combine(exeDir, "bin"));
+            }
+        }
+        catch { }
+
+        // 6. Common unpack locations of Flowseal/bol-van bundles (Desktop, Downloads, drive root).
+        AddCommonZapretDirs(dirs);
+
+        // 7. System and working directories as a last resort.
         AddCandidateDir(dirs, Path.Combine(win, "System32"));
+        AddCandidateDir(dirs, Path.Combine(win, "System32", "drivers"));
         AddCandidateDir(dirs, Environment.CurrentDirectory);
 
         // Prefer a directory that has both WinDivert.dll and WinDivert64.sys, then any WinDivert.dll.
@@ -1479,9 +1804,10 @@ class CaptureHost
                 return 2;
             }
             IntPtr handle = wdOpen(AlbionUdpFilterWinDivert, WindivertLayerNetwork, WindivertPriority, WindivertFlagSniff | WindivertFlagRecvOnly);
-            if (handle == IntPtr.Zero)
+            // WinDivertOpen returns INVALID_HANDLE_VALUE (-1) on failure, not NULL.
+            if (handle == IntPtr.Zero || handle == InvalidHandleValue)
             {
-                int err = (int)GetLastError();
+                int err = Marshal.GetLastWin32Error();
                 ErrorLine(ClassifyWindivertOpenError(err, true), "WinDivertOpen failed with error " + err);
                 return 3;
             }
@@ -1507,7 +1833,7 @@ class CaptureHost
                 bool ok = wdRecv(handle, packet, (uint)packet.Length, out recvLen, addr);
                 if (!ok)
                 {
-                    int err = (int)GetLastError();
+                    int err = Marshal.GetLastWin32Error();
                     if (stopRequested && (err == 232 || err == 995 || err == 6)) break;
                     if (err == 122 || err == 997) continue;
                     ErrorLine("windivert_recv_failed", "WinDivertRecv failed with error " + err);

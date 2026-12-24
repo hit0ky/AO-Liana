@@ -629,6 +629,75 @@ test('capture service selectAdapter restarts a running capture and only stores t
   }
 });
 
+test('capture service applies an adapter chosen while adapter enumeration is still running', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-adapter-race-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  try {
+    const captures = [];
+    let heldList = null;
+    const { spawnImpl } = harness({
+      onList: proc => { heldList = proc; },
+      onCapture: proc => {
+        captures.push(proc);
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: proc.args[1], backend: 'npcap' }) + '\n');
+      }
+    });
+    const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+    try {
+      const autoStart = service.start();
+      await delay(10);
+      assert.ok(heldList);
+      const selection = service.selectAdapter('lan');
+      await delay(10);
+      heldList.stdout.write(JSON.stringify({ ok: true, adapters: [wifi, lan] }));
+      heldList.emit('close', 0);
+      const [, chosen] = await Promise.all([autoStart, selection]);
+      assert.equal(chosen.status, 'running');
+      assert.equal(chosen.adapter.name, 'lan');
+      assert.equal(service.state().adapter.name, 'lan');
+      assert.equal(service.state().preferredAdapter, 'lan');
+      assert.ok(captures.length >= 1);
+      assert.deepEqual(captures[captures.length - 1].args, ['--capture', 'lan']);
+      assert.equal(JSON.parse(readFileSync(preferencePath, 'utf8')).adapter, 'lan');
+    } finally {
+      service.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('capture service lets the adapter selector switch away from the WinDivert backend', async () => {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-windivert-adapter-'));
+  const preferencePath = path.join(dir, 'capture-adapter.json');
+  const { spawnImpl, procs } = windivertSpawn({ spawn });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
+  try {
+    service.setBackend('windivert');
+    const running = await service.start();
+    assert.equal(running.status, 'running');
+    assert.equal(running.backend, 'windivert');
+    const switched = await service.selectAdapter('lan');
+    assert.equal(switched.backendMode, 'npcap');
+    assert.equal(switched.status, 'running');
+    assert.equal(switched.backend, 'npcap');
+    assert.equal(switched.adapter.name, 'lan');
+    assert.equal(switched.preferredAdapter, 'lan');
+    const saved = JSON.parse(readFileSync(preferencePath, 'utf8'));
+    assert.equal(saved.backend, 'npcap');
+    assert.equal(saved.adapter, 'lan');
+  } finally {
+    service.destroy();
+    for (const proc of procs) { try { proc.kill(); } catch {} }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('capture service falls back to automatic selection when the saved adapter is gone', async () => {
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -890,6 +959,7 @@ socket.on('close', () => process.exit(0));
 
 function windivertSpawn({ spawn, adapters = [lan, wifi], mode = 'ok', recordHex = '', probeAvailable = true } = {}) {
   const procs = [];
+  const captureArgs = [];
   const spawnImpl = (cmd, args) => {
     if (args[0] === '--windivert-probe') {
       const proc = new FakeProc(cmd, args);
@@ -903,6 +973,7 @@ function windivertSpawn({ spawn, adapters = [lan, wifi], mode = 'ok', recordHex 
       return proc;
     }
     if (args[0] === '--capture-windivert') {
+      captureArgs.push(args);
       const proc = spawn(process.execPath, ['-e', windivertWorkerScript], {
         env: { ...process.env, WD_PORT: args[1], WD_TOKEN: args[2], WD_MODE: mode, WD_RECORD_HEX: recordHex },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -925,7 +996,7 @@ function windivertSpawn({ spawn, adapters = [lan, wifi], mode = 'ok', recordHex 
     }
     return proc;
   };
-  return { spawnImpl, procs };
+  return { spawnImpl, procs, captureArgs };
 }
 
 test('capture service runs the WinDivert backend over loopback IPC and switches between backends', async () => {
@@ -938,7 +1009,7 @@ test('capture service runs the WinDivert backend over loopback IPC and switches 
   const respec = command(6, eventBody(84, [[2, types.compressedLong, 5000000]]));
   const favor = command(6, eventBody(496, [[1, types.compressedLong, 90000], [4, types.compressedLong, 100000]]));
   const recordHex = record(1700000000000, packet([fame, respec, favor], { challenge: 5 })).toString('hex');
-  const { spawnImpl, procs } = windivertSpawn({ spawn, recordHex });
+  const { spawnImpl, procs, captureArgs } = windivertSpawn({ spawn, recordHex });
   const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, preferencePath, spawnImpl });
   try {
     assert.equal(service.state().backendMode, 'npcap');
@@ -958,6 +1029,8 @@ test('capture service runs the WinDivert backend over loopback IPC and switches 
     assert.equal(started.backend, 'windivert');
     assert.equal(started.adapter.name, 'windivert');
     assert.equal(started.error, '');
+    assert.equal(captureArgs.length, 1);
+    assert.equal(captureArgs[0][3], 'C:/zapret');
     await delay(80);
     const live = service.state();
     assert.equal(live.traffic.datagrams, 1);
@@ -1024,7 +1097,9 @@ test('capture service reports WinDivert probe, handshake and elevation failures'
     assert.equal(failed.error, 'windivert_elevation_cancelled');
     const switched = await service.selectBackend('npcap');
     assert.equal(switched.backendMode, 'npcap');
-    assert.equal(switched.status, 'error');
+    assert.equal(switched.status, 'running');
+    assert.equal(switched.backend, 'npcap');
+    assert.equal(switched.adapter.name, 'wifi');
   } finally {
     service.destroy();
     for (const proc of cancelled.procs) { try { proc.kill(); } catch {} }

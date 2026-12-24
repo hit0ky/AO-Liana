@@ -175,16 +175,21 @@ export function createCaptureService({
   async function selectBackend(name) {
     const before = backendMode;
     const next = setBackend(name);
-    if (next.status !== 'running' && next.status !== 'starting') return next;
     if (before === backendMode) return next;
+    if (next.status === 'stopped') return next;
     return start();
   }
   async function selectAdapter(name) {
-    const next = setPreferredAdapter(name);
-    if (next.status !== 'running' && next.status !== 'starting') return next;
-    if (backendMode === 'windivert') return next;
     const target = cleanAdapterName(name);
-    if (target && next.adapter && next.adapter.name === target) return next;
+    const next = setPreferredAdapter(target);
+    const inFlight = !!startingUp;
+    if (next.status !== 'running' && next.status !== 'starting' && next.status !== 'error' && !inFlight) return next;
+    if (backendMode === 'windivert') {
+      // Picking an adapter (or Auto) means leaving WinDivert for the adapter-based Npcap backend.
+      setBackend('npcap');
+      return start(target);
+    }
+    if (next.status !== 'error' && !inFlight && target && next.adapter && next.adapter.name === target) return next;
     return start(target);
   }
   if (statsPath) {
@@ -514,7 +519,8 @@ export function createCaptureService({
     const port = server.address().port;
     let proc = null;
     try {
-      proc = spawnImpl(helper(), ['--capture-windivert', String(port), launchToken], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const probeDir = windivertProbeCache && typeof windivertProbeCache.dir === 'string' ? windivertProbeCache.dir : '';
+      proc = spawnImpl(helper(), ['--capture-windivert', String(port), launchToken, probeDir], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       dropServer();
       setError(e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', e.message);
@@ -613,13 +619,14 @@ export function createCaptureService({
     const token = ++startToken;
     if (backendMode === 'windivert') return startWindivert(adapterName, token);
     const explicit = adapterName !== undefined;
-    let target = explicit ? cleanAdapterName(adapterName) : '';
-    if (explicit) setPreferredAdapter(target);
-    else if (preferredAdapter) target = preferredAdapter;
+    if (explicit) setPreferredAdapter(cleanAdapterName(adapterName));
+    const list = await listAdapters();
+    if (token !== startToken) return state();
+    // Read the preference after listing adapters: a selection made while the helper was
+    // enumerating adapters must win over the value captured before the await.
+    let target = explicit ? cleanAdapterName(adapterName) : preferredAdapter;
     if (target) {
       adapter = { name: target, description: target };
-      const list = await listAdapters();
-      if (token !== startToken) return state();
       const match = list.ok ? list.adapters.find(a => a.name === target) : null;
       if (match) {
         adapter = { name: match.name, description: match.description };
@@ -642,8 +649,6 @@ export function createCaptureService({
         target = chosen.name;
       }
     } else {
-      const list = await listAdapters();
-      if (token !== startToken) return state();
       if (!list.ok) {
         status = 'error';
         error = list.error || 'helper_failed';

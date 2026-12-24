@@ -714,9 +714,15 @@ test('captureAdapterBody exposes the WinDivert capture method and its hints', ()
 
   const selected = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', windivert: { ok: true, available: true, backend: 'windivert' } }, h);
   assert.match(selected, /<option value="windivert" selected>WinDivert \(zapret, VPN, WARP\)<\/option>/);
-  assert.match(selected, /<select id="capture-adapter" aria-label="Сетевой адаптер" disabled>/);
+  assert.match(selected, /<select id="capture-adapter" aria-label="Сетевой адаптер">/);
+  assert.doesNotMatch(selected, /<select id="capture-adapter"[^>]*disabled/);
   assert.match(selected, /на том же уровне, где работает zapret/);
+  assert.match(selected, /чтобы переключиться на захват через Npcap/);
   assert.match(selected, /права администратора \(UAC\)/);
+
+  const broken = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', windivert: { ok: true, available: false, backend: 'windivert', error: 'windivert_driver_conflict' } }, h);
+  assert.match(broken, /несовместимая версия драйвера WinDivert/);
+  assert.match(broken, /переключиться на Npcap/);
 
   const missing = captureAdapterBody({ adapters, adapterChoice: '', windivert: { ok: true, available: false, backend: 'windivert', error: 'windivert_missing' } }, h);
   assert.match(missing, /<option value="windivert" disabled>WinDivert \(zapret, VPN, WARP\)<\/option>/);

@@ -39,6 +39,7 @@ const npcapInstaller=createNpcapInstaller({
   onInstalled: () => {
     const current = capture.state();
     if (current.status === 'running' || current.status === 'starting') return;
+    if (current.backendMode === 'windivert' && needsManualWindivertFix(current.error)) capture.setBackend('npcap');
     void capture.start().catch(() => {});
   }
 });
@@ -72,10 +73,21 @@ const discord = createDiscordLink({
   guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
 let captureRetryAt = 0;
+function needsManualWindivertFix(code) {
+  const value = String(code || '');
+  return value === 'windivert_missing' || value === 'windivert_unavailable' || value === 'windivert_bad_arch' ||
+    value === 'windivert_driver_missing' || value === 'windivert_driver_blocked' || value === 'windivert_driver_conflict' ||
+    value === 'windivert_no_admin' || value === 'windivert_access_denied' ||
+    value === 'windivert_elevation_cancelled' || value === 'windivert_elevation_failed';
+}
 function ensureCapture(force = false) {
-  const status = capture.state().status;
+  const current = capture.state();
+  const status = current.status;
   if (status === 'starting' || status === 'running') return;
   if (status === 'error') {
+    // WinDivert setup errors need the user (UAC prompt, driver conflict, missing files); retrying
+    // every few seconds would spam UAC dialogs and logs.
+    if (!force && current.backendMode === 'windivert' && needsManualWindivertFix(current.error)) return;
     const now = Date.now();
     if (!force && now < captureRetryAt) return;
     captureRetryAt = now + 8000;

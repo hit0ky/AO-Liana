@@ -251,8 +251,19 @@ function captureAdapterUi(){
 }
 function updateCaptureAdapterPanel(){
   const panel=$('#capture-adapter-panel');if(!panel)return;
+  capture.adapterPanelStale=false;
   panel.innerHTML=captureAdapterBody(captureAdapterUi(),{button,I});
   localize(panel,language);
+}
+function captureAdapterPanelFocused(){
+  const panel=$('#capture-adapter-panel');if(!panel)return false;
+  const active=document.activeElement;
+  if(!active||!panel.contains(active))return false;
+  return active.tagName==='SELECT'||active.tagName==='INPUT'||active.tagName==='TEXTAREA';
+}
+function refreshCaptureAdapterPanel(){
+  if(capture.busy||captureAdapterPanelFocused()){capture.adapterPanelStale=true;return;}
+  updateCaptureAdapterPanel();
 }
 function overlayNpcapWarning(widgets=[]){
   if(!Array.isArray(widgets)||!widgets.includes('buffs'))return '';
@@ -1236,7 +1247,7 @@ async function pollCapture(){
         if(capture.adapterChoice!==next.preferredAdapter){
           capture.adapterChoice=next.preferredAdapter;
           try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
-          if(view==='settings')updateCaptureAdapterPanel();
+          if(view==='settings')refreshCaptureAdapterPanel();
         }
       }else if(capture.adapterChoice){
         void apiPost('/api/capture/adapter',{adapter:capture.adapterChoice}).catch(()=>{});
@@ -1244,7 +1255,7 @@ async function pollCapture(){
     }
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||(prev.backend||'')!==(next.backend||'')||(prev.backendMode||'')!==(next.backendMode||'')||npcapChanged;
-    if(view==='settings'){if(changed)updateCaptureAdapterPanel();return;}
+    if(view==='settings'){if(changed)refreshCaptureAdapterPanel();return;}
     if(!(view==='loot'||view==='dps'))return;
     if((changed||capture.needsFullRender)&&canRefreshView()){capture.needsFullRender=false;renderCapture();}
     else{if(changed||capture.needsFullRender)capture.needsFullRender=true;updateCaptureLive();}
@@ -1378,6 +1389,8 @@ async function changeCaptureAdapter(value){
   try{
     const res=await apiPost('/api/capture/adapter',{adapter:name});
     capture.data=res;
+    if(typeof res.backendMode==='string')capture.backendMode=res.backendMode;
+    if(res.windivert&&typeof res.windivert==='object')capture.windivert=res.windivert;
     if(typeof res.preferredAdapter==='string'&&res.preferredAdapter!==name){
       capture.adapterChoice=res.preferredAdapter;
       try{localStorage.setItem('avalon-capture-adapter',capture.adapterChoice);}catch{}
@@ -2493,6 +2506,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('focusin',e=>{if(e.target.id==='craft-item')e.target.select();});
 document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item],[data-pick-meta]'))e.preventDefault();});
 document.addEventListener('focusout',e=>{
+  if(capture.adapterPanelStale)setTimeout(()=>{if(capture.adapterPanelStale&&!captureAdapterPanelFocused())refreshCaptureAdapterPanel();},0);
   if(e.target.id==='meta-weapon')setTimeout(()=>{
     if(!document.activeElement?.closest('.meta-input-wrap'))hideMetaResults();
   },0);
