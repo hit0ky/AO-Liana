@@ -1,2 +1,2 @@
-- Счётчик пользователей убран; карточка Discord в боковой панели теперь ведёт на Discord-сервер AO Liana, а ссылка-приглашение обновляется при запуске и раз в 30 минут.
-- The user counter has been removed; the sidebar Discord card now links to the AO Liana Discord server, with the invite refreshed on startup and every 30 minutes.
+- Приглашение в Discord теперь автоматически находится через публичный виджет сервера и проверяется через API Discord — ссылка в боковой панели обновляется без ручных правок.
+- The Discord invite is now discovered automatically through the public server widget and validated via the Discord API, so the sidebar link updates without manual edits.

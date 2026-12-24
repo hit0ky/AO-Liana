@@ -65,7 +65,9 @@ const updates=createUpdateService({
   onSignal: line => console.log('AO-UPDATE:' + line)
 });
 const discord = createDiscordLink({
-  feedUrl: process.env.AO_LIANA_DISCORD_FEED || undefined
+  feedUrl: process.env.AO_LIANA_DISCORD_FEED || undefined,
+  apiBase: process.env.AO_LIANA_DISCORD_API_BASE || undefined,
+  guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
 function ensureCapture() {
   if (capture.state().status !== 'stopped') return;

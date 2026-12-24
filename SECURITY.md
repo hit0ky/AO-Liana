@@ -26,13 +26,13 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 | --- | --- |
 | `api.github.com` | Check `hit0ky/AO-Liana` latest GitHub Release for in-app updates |
 | `github.com` | Update download links, fallback update checks via the releases Atom feed and `SHA256SUMS.txt`, release links opened in the browser |
-| `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps` and the current Discord invite from `hit0ky/AO-Liana/main/discord.json` |
+| `raw.githubusercontent.com` | Download public game data from `xxWiFixx/avalon-mapper`, `Vader773/Albion-Online-Calculator`, `ao-data/ao-bin-dumps`; fallback Discord invite from `hit0ky/AO-Liana/main/discord.json` only if live Discord discovery fails |
 | `gameinfo-ams.albiononline.com`, `gameinfo.albiononline.com`, `gameinfo-sgp.albiononline.com` | Albion Online public game API (Europe, Americas, Asia) |
 | `europe.albion-online-data.com`, `west.albion-online-data.com`, `east.albion-online-data.com` | Albion Online Data Project market prices |
 | `killboard-1.com` | Kill/death details and victim inventory |
 | `render.albiononline.com` | Item and spell icons |
 | `npcap.com` | Official Npcap homepage and installer downloads (`/dist/`) |
-| `discord.com` / `discord.gg` | Discord server invite from `discord.json`, opened only when the user clicks the sidebar Discord card |
+| `discord.com` / `discord.gg` | Public Discord server widget and invite validation to resolve the current AO Liana server invite (anonymous, no token); invite pages open only when the user clicks the sidebar Discord card |
 | `127.0.0.1` / `localhost` | Local backend loopback only |
 
 `wiki.albiononline.com` appears only as an attribution URL inside bundled data and is not requested. Microsoft Edge WebView2 Runtime may perform its own Microsoft update checks; that is the third-party runtime, not AO Liana code.
