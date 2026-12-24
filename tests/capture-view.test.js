@@ -681,7 +681,7 @@ test('topStats and player stats show tracking time', () => {
   const chip = html.match(/<div class="top-stat" data-top-stat="tracking"[^]*?<\/div>/)[0];
   assert.match(chip, /title="Отслеживание"/);
   assert.match(chip, /<b data-tracking-elapsed>01:02:03<\/b>/);
-  assert.match(chip, /<button class="top-stat-reset" type="button" data-action="capture-reset-tracking" title="Сбросить отсчёт" aria-label="Сбросить отсчёт"><i>refresh<\/i><\/button><\/div>$/);
+  assert.match(chip, /<button class="top-stat-reset" type="button" data-action="capture-reset-stats" title="Сбросить статистику и отсчёт" aria-label="Сбросить статистику и отсчёт"><i>refresh<\/i><\/button><\/div>$/);
   assert.equal(chip.includes('<span>'), false);
   const live = captureLive('loot', {
     trackingMs: 125000,

@@ -1,4 +1,2 @@
-- Карточки статистики в верхней панели снова полного размера — подписи не сжимаются и не переносятся по буквам.
-- Уменьшенной осталась только плашка времени отслеживания; добавлена ручная кнопка сброса отсчёта в верхней панели и в панели статистики (статистика при этом сохраняется).
-- Top-bar stat cards are back to full size — labels no longer shrink or wrap mid-word.
-- Only the tracking time pill stays compact; added a manual reset button for the tracking timer in the top bar and in the player stats panel (stats are kept).
+- Исправлена кнопка сброса в верхней панели: теперь она сбрасывает и статистику (слава PvE, свободка, могущество, благосклонность), и время отслеживания.
+- Fixed the reset button in the top bar: it now resets both the stats counters (PvE fame, fame credits, might, favor) and the tracking time.

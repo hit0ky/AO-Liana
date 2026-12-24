@@ -431,9 +431,9 @@ export function topStats(stats, lang, I, t = value => value, trackingMs = 0) {
   return rows.map(([id, icon, label, value]) => {
     const name = escName(t(label));
     if (id === 'tracking') {
-      const resetLabel = escName(t('Сбросить отсчёт'));
+      const resetLabel = escName(t('Сбросить статистику и отсчёт'));
       return '<div class="top-stat" data-top-stat="tracking" title="' + name + '">' + I(icon) + '<b data-tracking-elapsed>' + value + '</b>' +
-        '<button class="top-stat-reset" type="button" data-action="capture-reset-tracking" title="' + resetLabel + '" aria-label="' + resetLabel + '">' + I('refresh') + '</button></div>';
+        '<button class="top-stat-reset" type="button" data-action="capture-reset-stats" title="' + resetLabel + '" aria-label="' + resetLabel + '">' + I('refresh') + '</button></div>';
     }
     return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b>' + value + '</b><span>' + name + '</span></div></div>';
   }).join('');

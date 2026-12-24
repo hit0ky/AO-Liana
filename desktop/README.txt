@@ -1,4 +1,4 @@
-AO Liana 2.6.5 for Windows x64
+AO Liana 2.6.6 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.6.5:
-- Top-bar stat cards are back to full size: labels no longer shrink or wrap mid-word.
-- Only the tracking time pill stays compact; added a manual reset button for the tracking timer in the top bar and in the player stats panel (stats are kept).
+What's new in 2.6.6:
+- Fixed the reset button in the top bar: it now resets both the stats counters (PvE fame, fame credits, might, favor) and the tracking time.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -159,7 +158,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.6.5 для Windows x64
+AO Liana 2.6.6 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -168,9 +167,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.6.5:
-- Карточки статистики в верхней панели снова полного размера: подписи не сжимаются и не переносятся по буквам.
-- Уменьшенной осталась только плашка времени отслеживания; добавлена ручная кнопка сброса отсчёта в верхней панели и в панели статистики (статистика при этом сохраняется).
+Что нового в 2.6.6:
+- Исправлена кнопка сброса в верхней панели: теперь она сбрасывает и статистику (слава PvE, свободка, могущество, благосклонность), и время отслеживания.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
