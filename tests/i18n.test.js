@@ -149,6 +149,18 @@ test('craft best parameters label is translated in every language', () => {
   assert.equal(translate('Лучшие параметры', 'es'), 'Mejores parámetros');
 });
 
+test('craft purchase summary and city advice are translated in every language', () => {
+  for (const key of ['Купить', 'Нужно купить материалов', 'С учётом возврата ресурсов', 'Лиана советует', 'Лучший город для крафта', 'Город крафта']) {
+    assert.equal(translate(key, 'ru'), key);
+    for (const language of ['en', 'de', 'es']) {
+      const value = translate(key, language);
+      assert.ok(value && value !== key, language + ' misses translation for ' + key);
+    }
+  }
+  assert.equal(translate('Купить: 10 шт.', 'en'), 'Buy: 10 units');
+  assert.equal(translate('Лиана советует: Brecilien', 'de'), 'Liana empfiehlt: Brecilien');
+});
+
 test('Black Market city label is translated in every language', () => {
   assert.equal(cityLabel('Black Market', 'ru'), 'Чёрный рынок');
   assert.equal(cityLabel('Black Market', 'en'), 'Black Market');

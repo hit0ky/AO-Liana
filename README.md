@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.5.23 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.23/AO-Liana-2.5.23-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.5.24 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.24/AO-Liana-2.5.24-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.23:** the capture adapter selector moved to **Settings → Traffic capture**; the Loot Logger / DPS screen now shows only capture controls and status, while all Npcap adapters (including VPN/TUN, virtual and inactive) remain available for manual selection in Settings.
+**What's new in 2.5.24:** the crafting calculator now shows the materials and silver you actually need to buy after resource return, and when you pick an item or tier Liana automatically selects and recommends the best crafting city.
 
 ## Features
 
@@ -16,7 +16,7 @@ A Windows desktop companion for **Albion Online**.
 - **Avalon Routes Planner** — save your own portal routes, run timers with expiry notifications, and keep the history of portals checked today; overlay portal detections are recorded automatically.
 - **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted.
 - **Player Statistics** — fame, kills and deaths, builds, victim inventory, PvP finances, weapon winrate and player comparison.
-- **Crafting Calculator** — item search, tiers, enchantments, resource return, focus accounting, profitable locations, best parameters, Black Market prices and saved crafts.
+- **Crafting Calculator** — item search, tiers, enchantments, resource return with a clear quantity and silver amount to buy after return, focus accounting, Liana's best-city recommendation and automatically selected best crafting city, best parameters, Black Market prices and saved crafts.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
 - **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset. All Npcap adapters, including VPN/TUN, virtual and inactive ones, are listed in **Settings → Traffic capture** for manual selection (Npcap only; installing Npcap is optional and the app can download and launch the official installer with UAC or install from a manually downloaded file).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
@@ -33,7 +33,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.5.23-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.23/AO-Liana-2.5.23-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.5.24-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.24/AO-Liana-2.5.24-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**, and installing it is optional. You can install it manually from the official [npcap.com](https://npcap.com/) website ("Install Npcap in WinPcap API-compatible Mode", with "Restrict Npcap driver’s access to Administrators only" unchecked), or click the install button in **Settings → Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies its Authenticode signature from Nmap Software LLC and launches it with UAC (WinPcap API-compatible mode is selected automatically and the administrators-only access restriction is disabled, so capture works without running AO Liana as administrator). If the download is blocked by a VPN, proxy or network filter, download `npcap-*.exe` manually and use **Install from file**. Auto-install runs only after your action; without Npcap the rest of the app still works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -68,15 +68,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.23** release archives:
+For the **v2.5.24** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.23-Windows-x64.zip` | 39250305 bytes | `67f9e9b099e76e299cf7fe126f8d89c08c807875583e4ca7e73a6f55245fb93a` |
-| `AO-Liana-2.5.23-Source.zip` | 3117121 bytes | `b95a82823ac25cacfd8831b932c5f562af93f993480d0de251baed47eef85538` |
+| `AO-Liana-2.5.24-Windows-x64.zip` | pending | `pending` |
+| `AO-Liana-2.5.24-Source.zip` | pending | `pending` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.23-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.24-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -97,9 +97,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.5.23 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.23/AO-Liana-2.5.23-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.5.24 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.24/AO-Liana-2.5.24-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.23:** выбор сетевого адаптера для захвата перенесён в **«Настройки → Захват трафика»**; на экране лут-логера и DPS остались только управление захватом и статус, а все адаптеры Npcap (включая VPN/TUN, виртуальные и неактивные) по-прежнему доступны для ручного выбора в настройках.
+**Что нового в 2.5.24:** калькулятор крафта теперь показывает материалы и сумму серебра, которые реально нужно купить с учётом возврата ресурсов, а при выборе предмета или тира Лиана сама выбирает и подсказывает лучший город для крафта.
 
 ## Возможности
 
@@ -107,7 +107,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Планировщик маршрутов Авалона** — сохранение своих маршрутов по порталам, таймеры с уведомлениями и история проверок за сегодня; определения порталов в оверлее записываются автоматически.
 - **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя.
 - **Статистика игроков** — слава, убийства и смерти, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
-- **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов, учёт фокуса, выгодные места, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
+- **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов с понятным количеством и суммой к покупке с учётом возврата, учёт фокуса, подсказка Лианы о лучшем городе и автоматический выбор лучшего города крафта, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
 - **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса. Все адаптеры Npcap, включая VPN/TUN, виртуальные и неактивные, показываются в разделе **«Настройки → Захват трафика»** для ручного выбора (только Npcap; установка Npcap опциональна, приложение может само скачать и запустить официальный установщик с запросом UAC или установить из скачанного вручную файла).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
@@ -124,7 +124,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.5.23-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.23/AO-Liana-2.5.23-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.5.24-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.24/AO-Liana-2.5.24-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**, и его установка опциональна. Установите его вручную с официального сайта [npcap.com](https://npcap.com/) («Install Npcap in WinPcap API-compatible Mode», галочка «Restrict Npcap driver’s access to Administrators only» должна быть снята) или нажмите кнопку установки в разделе **Настройки → Npcap**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит его подпись Authenticode от Nmap Software LLC и запустит с запросом UAC (режим WinPcap API-compatible включается автоматически, а ограничение доступа только для администраторов снимается, чтобы захват работал без запуска AO Liana от имени администратора). Если загрузку блокирует VPN, прокси или сетевой фильтр, скачайте `npcap-*.exe` вручную и нажмите **«Установить из файла»**. Автоустановка запускается только после вашего действия; без Npcap остальные функции приложения работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -159,15 +159,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.23**:
+Для архивов релиза **v2.5.24**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.23-Windows-x64.zip` | 39250305 байт | `67f9e9b099e76e299cf7fe126f8d89c08c807875583e4ca7e73a6f55245fb93a` |
-| `AO-Liana-2.5.23-Source.zip` | 3117121 байт | `b95a82823ac25cacfd8831b932c5f562af93f993480d0de251baed47eef85538` |
+| `AO-Liana-2.5.24-Windows-x64.zip` | pending | `pending` |
+| `AO-Liana-2.5.24-Source.zip` | pending | `pending` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.23-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.24-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

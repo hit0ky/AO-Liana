@@ -1,4 +1,4 @@
-AO Liana 2.5.23 for Windows x64
+AO Liana 2.5.24 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.5.23:
-- The capture adapter selector moved to Settings -> Traffic capture.
-- The Loot Logger / DPS screen keeps only capture controls and status;
-  all Npcap adapters are still available in Settings.
+What's new in 2.5.24:
+- Crafting calculator shows the materials and silver to buy after resource return.
+- Liana selects and recommends the best crafting city for the chosen item.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -160,7 +159,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.23 для Windows x64
+AO Liana 2.5.24 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -169,10 +168,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.5.23:
-- Выбор сетевого адаптера для захвата перенесён в «Настройки → Захват трафика».
-- На экране лут-логера и DPS остались только управление захватом и статус;
-  все адаптеры Npcap по-прежнему доступны в настройках.
+Что нового в 2.5.24:
+- Калькулятор крафта показывает материалы и серебро к покупке с учётом возврата.
+- Лиана сама выбирает и подсказывает лучший город для выбранного предмета.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

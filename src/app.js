@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.23 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.24 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -679,8 +679,9 @@ function materialQuantityHtml(base, returnable, id){
   const parts=[];
   if(qty>1)parts.push(fmt(requiredMaterialCount(base,1))+' '+translate('шт. / крафт',language));
   if(!returnable)parts.push(translate('не возвращается',language));
-  else if(summary.returned>0)parts.push(translate('вернётся',language)+' ≈ '+fmt(summary.returned)+' '+translate('шт.',language));
-  return '<b class="material-total">'+fmt(summary.gross)+' '+translate('шт.',language)+'</b>'+
+  else if(summary.returned>0)parts.push(translate('до возврата',language)+' '+fmt(summary.gross)+' '+translate('шт.',language));
+  if(returnable&&summary.returned>0)parts.push(translate('вернётся',language)+' ≈ '+fmt(summary.returned)+' '+translate('шт.',language));
+  return '<b class="material-total">'+translate('Купить',language)+': '+fmt(summary.total)+' '+translate('шт.',language)+'</b>'+
     (parts.length?'<span class="material-per-craft"> · '+parts.join(' · ')+'</span>':'');
 }
 function updateMaterialQuantities(){
@@ -693,6 +694,13 @@ function updateMaterialQuantities(){
 function itemLabel(id){const pair=itemNames(id,localized,names);return pair[language==='ru'?1:0];}
 function itemChoice(id){return itemLabel(enchantedId(id,craft.enchant));}
 function currentBonus(){return productionBonus(recipe(),craft.craftCity||craft.city,craft.focus,craft.daily,craft);}
+function recommendedCraftCity(){const r=recipe();return r?bestCraftCity(r,craft.focus,craft.daily):null;}
+function applyRecommendedCraftCity(notify=false){
+  const best=recommendedCraftCity();if(!best)return null;
+  craft.craftCity=best.city;craft.location='city';
+  if(notify)toast('Лиана советует: '+cityLabel(best.city,language));
+  return best;
+}
 function focusCostPerCraft(){return focusCostFor(recipe(),craft.enchant,focusCosts,variant());}
 function hideoutRecommendationSelected(r){
   return craft.location==='hideout'&&(craft.hideoutType||'outlands')===r.hideoutType&&
@@ -789,7 +797,8 @@ function updateTotals(){
     '<div class="detail-row"><span>Экономия от фокуса</span><b>'+fmt(t.focus.savings)+' серебра</b></div>'+
     (t.focus.perPoint!=null?'<div class="detail-row"><span>Серебра за фокус</span><b>'+fmt2(t.focus.perPoint)+'</b></div>':''):'';
   el.innerHTML='<div class="section-label">Ожидаемая прибыль</div><div class="profit '+(t.profit<0?'negative':'')+'">'+(t.sale===null?'—':fmt(t.profit)+' серебра')+'</div>'+
-    '<div class="detail-row"><span>Материалы с возвратом</span><b>'+fmt(t.cost)+'</b></div><div class="detail-row"><span>Плата за производство</span><b>'+fmt(t.fee)+'</b></div>'+
+    '<div class="purchase-summary"><span class="eyebrow">Нужно купить материалов</span><strong>'+fmt(t.cost)+' серебра</strong><small>С учётом возврата ресурсов</small></div>'+
+    '<div class="detail-row"><span>Плата за производство</span><b>'+fmt(t.fee)+'</b></div>'+
     '<div class="detail-row"><span>Комиссии рынка</span><b>'+(t.sale===null?'—':fmt(t.marketFee))+'</b></div>'+
     '<div class="detail-row"><span>Выручка после налога</span><b>'+(t.sale===null?'—':fmt(t.revenue))+'</b></div><div class="detail-row"><span>Предметов</span><b>'+fmt(t.amount)+'</b></div>'+focus;
   localize(el,language);
@@ -835,6 +844,7 @@ function persistCraft(next){
 function renderCraft(){
   craftOpened=true;
   if(!recipe())craft.id=recipes.find(isSelectableCraft)?.uniquename;
+  if(!craft.craftCity||!cities.includes(craft.craftCity))craft.craftCity=recommendedCraftCity()?.city||'Caerleon';
   if(hasQuality()&&!craft.manualPrices?.sale&&!Number(craft.sale)){
     const previous=averageQualityPrice(craft.qualityPrices,true);
     if(previous!==null)craft.sale=Math.round(previous);
@@ -856,8 +866,8 @@ function renderCraft(){
   const choice=(label,key,options,value)=>'<label class="field'+flash(key)+'">'+label+'<select data-craft="'+key+'">'+options.map(([id,text])=>'<option value="'+esc(id)+'" '+(String(id)===String(value)?'selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>';
   const hideout=craft.location==='hideout';
   const bestCity=bestCraftCity(recipe(),craft.focus,craft.daily);
-  const cityRecommendation='<button class="recommended-hideout" data-action="use-best-city" aria-pressed="'+
-    (!hideout&&(craft.craftCity||craft.city)===bestCity.city)+'"><span>'+I('map')+'<b>'+
+  const cityRecommendation='<button class="recommended-hideout city-recommendation" data-action="use-best-city" title="Лучший город для крафта" aria-pressed="'+
+    (!hideout&&(craft.craftCity||craft.city)===bestCity.city)+'"><span>'+I('map')+'</span><span class="recommendation-copy"><small>Лиана советует</small><b>'+
     esc(cityLabel(bestCity.city,language))+'</b></span><strong>'+fmt(bestCity.rate)+'%</strong></button>';
   const hideoutFields=hideout?choice('Тип убежища','hideoutType',[['outlands','Запределье'],['roads','Дороги Авалона']],craft.hideoutType||'outlands')+
     choice('Уровень силы убежища','power',Array.from({length:9},(_,i)=>[i+1,String(i+1)]),craft.power||1)+
@@ -874,7 +884,7 @@ function renderCraft(){
     '<div class="form-grid"><label class="field">Тир<select id="craft-tier">'+tierChoices(craft.id,recipes).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===craft.id?'selected':'')+'>T'+t.tier+'</option>').join('')+'</select></label>'+
     '<label class="field">Зачарование<select data-craft="enchant" '+(canEnchant()?'':'disabled')+'>'+(!canEnchant()?[0]:recipe()?.enchantments?[0,...Object.keys(recipe().enchantments).map(Number)]:[0,1,2,3]).map(e=>'<option value="'+e+'" '+(e===Number(craft.enchant||0)?'selected':'')+'>.'+e+'</option>').join('')+'</select></label>'+
     choice('Место крафта','location',[['city','Город'],['hideout','Убежище']],craft.location||'city')+
-    (!hideout?'<label class="field">Город<select data-craft="craftCity" class="'+((craft.craftCity||craft.city)===bestCity.city?'best-city-selected':'')+'">'+
+    (!hideout?'<label class="field">Город крафта<select data-craft="craftCity" class="'+((craft.craftCity||craft.city)===bestCity.city?'best-city-selected':'')+'">'+
       cities.map(c=>'<option class="'+(c===bestCity.city?'best-city-option':'')+'" value="'+c+'" '+(c===(craft.craftCity||craft.city)?'selected':'')+'>'+
       (c===bestCity.city?'★ ':'')+cityLabel(c,language)+'</option>').join('')+'</select></label>':'')+
     '<label class="field">Город продажи<select data-craft="city">'+saleCities.map(c=>'<option value="'+esc(c)+'" '+(c===craft.city?'selected':'')+'>'+esc(cityLabel(c,language))+'</option>').join('')+'</select></label>'+hideoutFields+
@@ -921,6 +931,7 @@ function showItemSearch(query){
 function selectCraftItem(id){
   if(!recipes.some(r=>r.uniquename===id&&isSelectableCraft(r)))return;
   craft.id=id;craft.enchant=0;craft.variant=0;craft.qualityPrices={};craft.sale=0;craft.prices={};craft.returns={};clearPriceTracking();
+  applyRecommendedCraftCity(true);
   hideItemSearch();renderCraft();
 }
 function moveItemSearch(delta){
@@ -2233,6 +2244,7 @@ document.addEventListener('change',e=>{
     if(!tierChoices(craft.id,recipes).some(x=>x.id===t.value))return;
     craft.id=t.value;craft.variant=0;craft.sale=0;craft.qualityPrices={};craft.prices={};craft.returns={};clearPriceTracking();
     if(!canEnchant()||!recipe()?.enchantments?.[craft.enchant]&&Number(craft.enchant)>3)craft.enchant=0;
+    applyRecommendedCraftCity(true);
     renderCraft();$('#craft-tier')?.focus();return;
   }
   if(t.id==='language'){

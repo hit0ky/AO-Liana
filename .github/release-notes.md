@@ -1,6 +1,6 @@
-- Выбор сетевого адаптера перенесён из экрана захвата в «Настройки → Захват трафика»: там же обновление списка, статусы и подсказки.
-- На экране лут-логера и DPS остались только запуск и остановка захвата, личность и статус — без лишних настроек.
-- Все адаптеры Npcap (VPN/TUN, виртуальные и неактивные) по-прежнему доступны для ручного выбора, выбор сохраняется.
-- The capture adapter selector moved from the capture screen to Settings → Traffic capture, along with adapter refresh, status labels and hints.
-- The Loot Logger and DPS screen now only shows capture start/stop, identity and status controls.
-- All Npcap adapters (VPN/TUN, virtual and inactive) are still available for manual selection, and your choice is saved.
+- Калькулятор крафта теперь показывает, сколько материалов и серебра нужно купить с учётом возврата ресурсов.
+- При выборе предмета или тира Лиана сама выбирает лучший город для крафта и подсказывает его.
+- В строках материалов количество к покупке выделено отдельно, а количество до возврата и примерный возврат показаны рядом.
+- The crafting calculator now shows how many materials and how much silver you need to buy after resource returns.
+- When you pick an item or tier, Liana automatically selects the best crafting city and recommends it.
+- Material rows highlight the quantity to buy, with the amount before return and the estimated return shown next to it.
