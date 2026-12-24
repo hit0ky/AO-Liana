@@ -116,7 +116,7 @@ let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
 let capture={data:null,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
-let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
+let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false,capture:null,captureShape:''};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.28 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.29 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -1333,12 +1333,13 @@ function exportCaptureLoot(){
   a.href=url;a.download='loot-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.csv';
   a.click();URL.revokeObjectURL(url);toast('Лог экспортирован');
 }
+function overlayCaptureShape(cs){return cs?'#'+(cs.status||'')+'|'+(cs.error||'')+'|'+(cs.npcap?.status||''):'';}
 async function ensureOverlay(){
   if(overlayState.config||overlayState.loading)return;
   overlayState.loading=true;
   try{
-    const [cfg,mv,le]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move'),json('/api/overlay/loot-edit')]);
-    overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.lootEdit=le?.active===true;overlayState.error='';
+    const [cfg,mv,le,cs]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/capture/state').catch(()=>null)]);
+    overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.lootEdit=le?.active===true;overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);overlayState.error='';
   }
   catch{overlayState.error='Не удалось загрузить настройки оверлея';}
   overlayState.loading=false;
@@ -1395,6 +1396,30 @@ async function saveOverlayLoot(patch,silent=true,noRender=false){
 async function toggleOverlayLoot(enabled){
   if(await saveOverlayLoot({enabled},true))toast(enabled?'Оверлей предметов включён':'Оверлей предметов выключен');
 }
+function lootOverlayCaptureNotice(lootOn){
+  if(!lootOn)return '';
+  const cap=overlayState.capture;if(!cap)return '';
+  const installStatus=cap.npcap?.status||'';
+  if(installStatus==='downloading')return '<div class="notice overlay-loot-capture"><span>Загрузка установщика Npcap…</span></div>';
+  if(installStatus==='installing')return '<div class="notice overlay-loot-capture"><span>Идёт установка Npcap…</span></div>';
+  const status=cap.status||'';
+  if(status==='running'||status==='starting')return '';
+  const code=status==='error'&&NPCAP_ERROR_CODES.includes(cap.error)?cap.error:'';
+  if(NPCAP_INSTALL_CODES.includes(code)){
+    return '<div class="notice overlay-loot-capture"><span>Без Npcap подобранные предметы не появятся. Установите Npcap, и захват запустится сам.</span>'+button('Установить Npcap','download','npcap-install','full')+'</div>';
+  }
+  if(code){
+    return '<div class="notice overlay-loot-capture"><span>'+esc(npcapCaptureErrorMessage(code,'ru'))+'</span>'+button('Проверить снова','refresh','overlay-loot-capture','full')+'</div>';
+  }
+  return '<div class="notice overlay-loot-capture"><span>Захват сейчас не запущен — подобранные предметы не появятся. Запустите его, чтобы оверлей заработал.</span>'+button('Запустить захват','play','overlay-loot-capture','full')+'</div>';
+}
+async function overlayLootStartCapture(){
+  if(capture.busy)return;
+  await captureStart();
+  try{overlayState.capture=await json('/api/capture/state');}catch{}
+  overlayState.captureShape=overlayCaptureShape(overlayState.capture);
+  if(view==='overlay')renderOverlay();
+}
 async function toggleOverlayLootCollapsed(){
   const c=overlayState.config;if(!c)return false;
   const next=c.loot?.collapsed!==true;
@@ -1446,6 +1471,7 @@ function renderOverlay(){
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
     '</div></section>'+
     '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('diamond')+'Оверлей предметов</div></div><div class="pad stack">'+
+    lootOverlayCaptureNotice(lootOn)+
     (lootOn
       ?(lootEdit
         ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-loot-edit','full')
@@ -2019,6 +2045,7 @@ function go(action){
   if(action==='overlay-loot-edit'){void setOverlayLootEdit(!overlayState.lootEdit);return;}
   if(action==='overlay-loot-toggle'){const c=overlayState.config;if(!c)return;void toggleOverlayLoot(!lootOverlayOn(c));return;}
   if(action==='overlay-loot-collapse'){void toggleOverlayLootCollapsed();return;}
+  if(action==='overlay-loot-capture'){void overlayLootStartCapture();return;}
   if(action==='overlay-collapse'){void toggleOverlayCollapsed();return;}
   if(action==='capture-export-loot'){exportCaptureLoot();return;}
   if(action==='capture-adapters-refresh'){void refreshCaptureAdapters(true);return;}
@@ -2495,16 +2522,19 @@ setInterval(()=>{if(!document.hidden)void refreshDiscordLink();},30*60*1000);
 setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
-  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{
+  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config'),json('/api/capture/state').catch(()=>null)]).then(([mv,le,cfg,cs])=>{
     if(view!=='overlay'||!overlayState.config)return;
     const active=mv?.active===true;
     const lootActive=le?.active===true;
     const shape=x=>JSON.stringify({...x,x:0,y:0});
     const nextMove=cfg.enabled?active:false,nextLootEdit=cfg.loot?.enabled?lootActive:false;
-    const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config);
+    const nextCaptureShape=overlayCaptureShape(cs);
+    const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config)||nextCaptureShape!==overlayState.captureShape;
     overlayState.config=cfg;
     overlayState.move=nextMove;
     overlayState.lootEdit=nextLootEdit;
+    overlayState.capture=cs;
+    overlayState.captureShape=nextCaptureShape;
     if(changed)renderOverlay();
   }).catch(()=>{});
 },1000);

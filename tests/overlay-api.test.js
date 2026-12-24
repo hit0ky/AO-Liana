@@ -60,6 +60,17 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.deepEqual(initial.loot, { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 });
     assert.equal('zone' in initial, false);
 
+    const feed = await (await fetch(address + '/api/overlay/loot-feed')).json();
+    assert.deepEqual(feed.rows, []);
+    assert.equal(feed.cursor, 0);
+    assert.equal(feed.more, false);
+    assert.equal(typeof feed.at, 'number');
+    assert.deepEqual((await (await fetch(address + '/api/overlay/loot-feed?after=7')).json()).rows, []);
+    assert.equal((await fetch(address + '/api/overlay/loot-feed', { method: 'PUT' })).status, 405);
+    const lootScript = await (await fetch(address + '/loot-overlay.js')).text();
+    assert.match(lootScript, /\/api\/overlay\/loot-feed\?after=/);
+    assert.match(lootScript, /post\('loot-active'\)/);
+
     for (const route of ['/overlay', '/overlay.js', '/overlay-view.js', '/loot-overlay', '/loot-overlay.js', '/item-search.js', '/production.js', '/data/spells.json']) {
       const response = await fetch(address + route);
       assert.equal(response.status, 200, route);

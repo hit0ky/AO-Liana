@@ -249,6 +249,88 @@ test('capture service emits onLoot only for new loot rows of the local character
   }
 });
 
+test('capture service serves own loot rows through a cursor feed', async () => {
+  let captureProc = null;
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({
+    helperPath: 'fake-helper.exe',
+    itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
+    spawnImpl
+  });
+  try {
+    await service.start('');
+    const guid = guidBuffer('cc'.repeat(16));
+    const t0 = Date.now();
+    const join = command(6, responseBody(2, 0, [
+      [0, types.compressedLong, 100],
+      [1, types.byteArray, guid],
+      [2, types.string, 'Hero']
+    ]));
+    const loot = (objectId, looter, item, qty) => command(6, eventBody(278, [
+      [0, types.compressedLong, objectId],
+      [1, types.string, 'Chest'],
+      [2, types.string, looter],
+      [4, types.compressedLong, item],
+      [5, types.compressedLong, qty]
+    ]));
+    captureProc.stdout.write(record(t0, packet([join], { challenge: 11 })));
+    captureProc.stdout.write(record(t0 + 100, packet([loot(500, 'Hero', 1841, 1), loot(500, 'Ally', 4123, 2)], { challenge: 11 })));
+    await delay(20);
+
+    let feed = service.lootFeed(0);
+    assert.deepEqual(feed.rows.map(r => [r.id, r.itemId, r.looter]), [[1, 'T4_BAG', 'Hero']]);
+    assert.equal(feed.cursor, 2);
+    assert.equal(feed.more, false);
+    assert.equal(typeof feed.at, 'number');
+    assert.deepEqual(service.lootFeed(2).rows, []);
+    assert.equal(service.lootFeed(2).cursor, 2);
+
+    const bulk = [];
+    for (let i = 0; i < 12; i++) bulk.push(loot(501, 'Hero', 4123, i + 2));
+    captureProc.stdout.write(record(t0 + 200, packet(bulk, { challenge: 11 })));
+    await delay(20);
+    feed = service.lootFeed(0);
+    assert.equal(feed.rows.length, 12);
+    assert.equal(feed.more, true);
+    assert.equal(feed.cursor, 13);
+    const rest = service.lootFeed(feed.cursor);
+    assert.deepEqual(rest.rows.map(r => r.id), [14]);
+    assert.equal(rest.more, false);
+    assert.equal(rest.cursor, 14);
+    const all = service.lootFeed(0, { ownOnly: false });
+    assert.equal(all.rows.length, 12);
+    assert.equal(all.more, true);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service deduplicates concurrent start calls', async () => {
+  let captureSpawns = 0;
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      captureSpawns++;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl });
+  try {
+    const [a, b] = await Promise.all([service.start(''), service.start('')]);
+    assert.equal(a.status, 'running');
+    assert.equal(b.status, 'running');
+    assert.equal(captureSpawns, 1);
+  } finally {
+    service.destroy();
+  }
+});
+
 test('capture service reports helper errors and missing adapters', async () => {
   const { spawnImpl } = harness({
     adapters: [wifi],

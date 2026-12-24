@@ -105,6 +105,8 @@ export function createCaptureService({
   let adaptersCache = null;
   let adaptersCacheAt = 0;
   let readyWaiter = null;
+  let startingUp = null;
+  let startToken = 0;
 
   const helper = () => {
     if (helperPath) return helperPath;
@@ -242,7 +244,13 @@ export function createCaptureService({
     }
   }
 
-  async function start(adapterName = '') {
+  function start(adapterName = '') {
+    if (startingUp) return startingUp;
+    startingUp = startInternal(adapterName);
+    return startingUp.finally(() => { startingUp = null; });
+  }
+
+  async function startInternal(adapterName = '') {
     if (child) stop();
     error = '';
     errorDetail = '';
@@ -250,14 +258,17 @@ export function createCaptureService({
     stdoutBuffer = Buffer.alloc(0);
     stderrBuffer = '';
     stopRequested = false;
+    const token = ++startToken;
     let target = typeof adapterName === 'string' ? adapterName.trim().slice(0, 260) : '';
     if (target) {
       adapter = { name: target, description: target };
       const list = await listAdapters();
+      if (token !== startToken) return state();
       const match = list.adapters.find(a => a.name === target);
       if (match) adapter = { name: match.name, description: match.description };
     } else {
       const list = await listAdapters();
+      if (token !== startToken) return state();
       if (!list.ok) {
         status = 'error';
         error = list.error || 'helper_failed';
@@ -333,6 +344,7 @@ export function createCaptureService({
   }
 
   function stop() {
+    startToken++;
     stopRequested = true;
     const proc = child;
     child = null;
@@ -408,11 +420,20 @@ export function createCaptureService({
     return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', probe: result.probe || null, recommended: recommended ? recommended.name : '' };
   }
 
+  function lootFeed(afterId = 0) {
+    const pageSize = 12;
+    const rows = tracker.lootFeed(afterId, { limit: pageSize + 1 });
+    const more = rows.length > pageSize;
+    const page = more ? rows.slice(0, pageSize) : rows;
+    const cursor = more ? page[page.length - 1].id : Math.max(tracker.seq, Number(afterId) || 0);
+    return { rows: page, cursor, more, at: Date.now() };
+  }
+
   function destroy() {
     stop();
     if (namesCachePath && tracker.namesDirty) saveNames();
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, state, buffs, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }

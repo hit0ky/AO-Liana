@@ -1023,6 +1023,23 @@ test('lootSince returns new loot rows for the local character and keeps ids mono
   assert.equal(afterReset[0].id, 6);
 });
 
+test('lootFeed returns own loot rows oldest-first above a cursor', () => {
+  const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' } });
+  tracker.setIdentity({ name: 'Hero' });
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 500, 1: 'Chest', 2: 'Hero', 4: 1841, 5: 1 }, 100));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 500, 1: 'Chest', 2: 'Ally', 4: 4123, 5: 2 }, 200));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 501, 1: 'Chest', 2: 'HERO', 4: 4123, 5: 3 }, 300));
+  assert.deepEqual(tracker.lootFeed(0).map(r => r.id), [1, 3]);
+  assert.deepEqual(tracker.lootFeed(1).map(r => r.id), [3]);
+  assert.deepEqual(tracker.lootFeed(3), []);
+  assert.deepEqual(tracker.lootFeed(0, { ownOnly: false }).map(r => r.id), [1, 2, 3]);
+  assert.deepEqual(tracker.lootFeed(0, { limit: 1 }).map(r => r.id), [1]);
+  assert.equal(tracker.lootFeed(0)[0].itemId, 'T4_BAG');
+  assert.equal(tracker.lootFeed(0)[1].quantity, 3);
+  tracker.reset('loot');
+  assert.deepEqual(tracker.lootFeed(0), []);
+});
+
 test('stats reset scope clears only player stats unless scope is all', () => {
   const tracker = new AlbionTracker({ now: () => 0, itemIndex: { 1841: 'T4_BAG' } });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });

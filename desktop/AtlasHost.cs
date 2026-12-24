@@ -33,6 +33,7 @@ internal static class NativeInput
     [DllImport("user32.dll", EntryPoint = "SetWindowLong")] public static extern int SetWindowLongPtr(IntPtr window, int index, int value);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, StringBuilder name, int maxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int maxCount);
     public delegate bool EnumWindowProc(IntPtr window, IntPtr param);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr param);
 }
@@ -73,7 +74,17 @@ internal static class OverlayForeground
                 allowed = name.Contains("albion") && !name.Contains("liana");
             }
         }
-        catch { }
+        catch
+        {
+            try
+            {
+                StringBuilder title = new StringBuilder(256);
+                NativeInput.GetWindowText(foreground, title, title.Capacity);
+                string text = title.ToString().ToLowerInvariant();
+                allowed = text.Contains("albion online") && !text.Contains("liana");
+            }
+            catch { }
+        }
         cachedWindow = foreground;
         cachedPid = pid;
         cachedAllowed = allowed;
@@ -1771,6 +1782,8 @@ internal sealed class AtlasWindow : Form
         start.CreateNoWindow = true;
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
+        start.StandardOutputEncoding = new System.Text.UTF8Encoding(false);
+        start.StandardErrorEncoding = new System.Text.UTF8Encoding(false);
         start.EnvironmentVariables["PORT"] = Port.ToString();
         start.EnvironmentVariables["AO_LIANA_DESKTOP"] = "1";
         var ready = new TaskCompletionSource<bool>();
@@ -2693,7 +2706,7 @@ internal sealed class LootOverlayWindow : Form
         get
         {
             CreateParams cp = base.CreateParams;
-            cp.ExStyle |= 0x00000080 | 0x08000000 | WsExTransparent;
+            cp.ExStyle |= 0x00000080 | 0x08000000;
             return cp;
         }
     }
@@ -2889,6 +2902,18 @@ internal sealed class LootOverlayWindow : Form
             queue.Clear();
         }
         PostLoot(rowJson);
+    }
+
+    private void NoteLootActivity()
+    {
+        if (IsDisposed || closingForm || !active) return;
+        if (!editMode)
+        {
+            hideTimer.Stop();
+            hideTimer.Start();
+        }
+        EnsureWarm();
+        ShowLoot();
     }
 
     public void HideSession()
@@ -3095,6 +3120,11 @@ internal sealed class LootOverlayWindow : Form
         string text = null;
         try { text = e.TryGetWebMessageAsString(); } catch { }
         if (text == null) return;
+        if (text == "loot-active")
+        {
+            NoteLootActivity();
+            return;
+        }
         if (text.StartsWith("h:", StringComparison.Ordinal))
         {
             int height;

@@ -17,6 +17,7 @@ const previewNames = Array.from(document.querySelectorAll('[data-preview-name]')
 const previewSubs = Array.from(document.querySelectorAll('[data-preview-sub]'));
 const hosted = !!(window.chrome && window.chrome.webview);
 const LEAVE_MS = 2520;
+const CLEAR_MS = 480;
 const localIcons = new Set(['T4_BAG', 'T4_CLOTH', 'T4_LEATHER', 'T4_METALBAR', 'T4_WOOD', 'T4_MAIN_SWORD', 'T4_MAIN_FIRESTAFF', 'T4_2H_BOW', 'T4_MAIN_HOLYSTAFF', 'T4_2H_INFERNOSTAFF', 'T4_2H_CLEAVER_HELL', 'T4_2H_CLAYMORE']);
 
 let language = 'en';
@@ -26,6 +27,7 @@ let english = {};
 const items = new Map();
 const seen = new Set();
 let leaveTimer = null;
+let clearTimer = null;
 let lastHeight = 0;
 let heightFrame = 0;
 let editing = false;
@@ -36,6 +38,10 @@ let corner = 'br';
 let resizing = false, dragging = false, pointerMode = '', dragId = null, lastX = 0, lastY = 0, accX = 0, accY = 0;
 let localDragPosition = false;
 let stateBusy = false;
+let lootEnabled = false;
+let feedArmed = false;
+let feedAfter = 0;
+let feedBusy = false;
 let uiScale = 1, lastScaleMsg = -1e9;
 
 function post(message) {
@@ -183,11 +189,16 @@ function applyEditing(active) {
 }
 
 function armLeave() {
-  if (leaveTimer) clearTimeout(leaveTimer);
+  if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
+  if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
   leaveTimer = setTimeout(() => {
     leaveTimer = null;
     if (!items.size) return;
     root.classList.add('leaving');
+    clearTimer = setTimeout(() => {
+      clearTimer = null;
+      clearRows();
+    }, CLEAR_MS);
   }, LEAVE_MS);
 }
 
@@ -214,10 +225,12 @@ function addRow(row) {
   root.classList.remove('empty');
   armLeave();
   scheduleHeight();
+  post('loot-active');
 }
 
 function clearRows() {
   if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
+  if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
   root.classList.remove('leaving');
   for (const entry of items.values()) if (entry?.el?.parentNode) entry.el.parentNode.removeChild(entry.el);
   items.clear();
@@ -291,8 +304,32 @@ async function pollState() {
       if (!pointerMode && performance.now() - lastScaleMsg > 1500) setUiScale(loot.scaleY);
     }
     applyEditing(cfg?.loot?.enabled === true && edit?.active === true);
+    lootEnabled = cfg?.loot?.enabled === true;
+    if (!lootEnabled) feedArmed = false;
   } catch { }
   stateBusy = false;
+}
+
+// Rows also arrive over WebView2 messages; this feed keeps the overlay working even if a message is missed.
+async function pollLoot() {
+  if (feedBusy || !lootEnabled) return;
+  feedBusy = true;
+  try {
+    const res = await fetch('/api/overlay/loot-feed?after=' + feedAfter).then(r => r.json());
+    if (res && typeof res === 'object') {
+      const cursorRaw = Number(res.cursor);
+      const cursor = Number.isFinite(cursorRaw) ? Math.max(0, Math.trunc(cursorRaw)) : feedAfter;
+      if (!feedArmed) {
+        feedArmed = true;
+        feedAfter = Math.max(feedAfter, cursor);
+      } else {
+        if (cursor < feedAfter) feedAfter = cursor;
+        if (Array.isArray(res.rows)) for (const row of res.rows) addRow(row);
+        feedAfter = Math.max(feedAfter, cursor);
+      }
+    }
+  } catch { }
+  feedBusy = false;
 }
 
 document.addEventListener('pointerdown', event => {
@@ -370,5 +407,6 @@ document.body.dataset.corner = corner;
 if (window.ResizeObserver) new ResizeObserver(scheduleHeight).observe(stage || root);
 setInterval(syncLanguage, 1000);
 setInterval(() => void pollState(), 500);
+setInterval(() => void pollLoot(), 250);
 void pollState();
 scheduleHeight();

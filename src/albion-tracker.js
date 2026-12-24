@@ -1353,6 +1353,22 @@ export class AlbionTracker {
     return rows.map(row => ({ ...row }));
   }
 
+  // Cursor-friendly feed for the overlay page: oldest-first rows with id above afterId.
+  lootFeed(afterId = 0, { ownOnly = true, ownName = this.local.name, limit = 12 } = {}) {
+    const after = Number(afterId);
+    const since = Number.isFinite(after) ? Math.max(0, Math.trunc(after)) : 0;
+    const own = typeof ownName === 'string' ? cleanName(ownName) : '';
+    const cap = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.trunc(limit))) : 12;
+    const rows = [];
+    for (const row of this.loot) {
+      if (row.id <= since) continue;
+      if (ownOnly && own && !sameName(row.looter, own)) continue;
+      rows.push({ ...row });
+      if (rows.length >= cap) break;
+    }
+    return rows;
+  }
+
   // OtherGrabbedLoot carries the looter's character ObjectId only for direct loot events
   // (shared silver splits report the initiator instead), so it is only a weak name source.
   learnLooterName(objectId, looter, bodyName) {

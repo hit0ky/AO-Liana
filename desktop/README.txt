@@ -1,4 +1,4 @@
-AO Liana 2.5.28 for Windows x64
+AO Liana 2.5.29 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.5.28:
-- "Install Npcap" now downloads Npcap 1.88 instead of 1.90: 1.90 fails on some PCs with driver service error 0x800700b7.
-- "Uninstall Npcap" still removes it at any time for reinstall with one button or from a file.
+What's new in 2.5.29:
+- Item overlay fixed: traffic capture starts automatically when the overlay is enabled, and picked-up items are delivered reliably to the overlay.
+- The Item Overlay card shows capture status with one-click "Start capture" or "Install Npcap"; rows fade out 3 seconds after the last picked-up item.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -159,7 +159,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.28 для Windows x64
+AO Liana 2.5.29 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -168,9 +168,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.5.28:
-- «Установить Npcap» теперь скачивает Npcap 1.88 вместо 1.90: 1.90 на части ПК падает с ошибкой службы драйвера 0x800700b7.
-- «Удалить Npcap» по-прежнему удаляет его в любой момент для переустановки одной кнопкой или из файла.
+Что нового в 2.5.29:
+- Оверлей подобранных предметов починен: при включении оверлея захват трафика запускается сам, а подобранные предметы надёжно доходят до оверлея.
+- Карточка «Оверлей предметов» показывает состояние захвата с кнопками «Запустить захват» и «Установить Npcap»; строки исчезают через 3 секунды после последнего предмета.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

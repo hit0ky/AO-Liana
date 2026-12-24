@@ -69,8 +69,15 @@ const discord = createDiscordLink({
   apiBase: process.env.AO_LIANA_DISCORD_API_BASE || undefined,
   guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
-function ensureCapture() {
-  if (capture.state().status !== 'stopped') return;
+let captureRetryAt = 0;
+function ensureCapture(force = false) {
+  const status = capture.state().status;
+  if (status === 'starting' || status === 'running') return;
+  if (status === 'error') {
+    const now = Date.now();
+    if (!force && now < captureRetryAt) return;
+    captureRetryAt = now + 8000;
+  }
   void capture.start().catch(() => {});
 }
 const regions = {
@@ -319,12 +326,16 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs() });
         if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
         if (req.method === 'GET' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.lootEdit());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/loot-feed') {
+          const after = Number(url.searchParams.get('after') || 0);
+          return send(res, 200, capture.lootFeed(Number.isFinite(after) ? after : 0));
+        }
         if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
           const before = overlay.get();
           const wasEnabled = before.enabled;
           const wasLootEnabled = before.loot.enabled;
           const next = overlay.update(body);
-          if ((next.enabled && !wasEnabled) || (next.loot.enabled && !wasLootEnabled)) ensureCapture();
+          if ((next.enabled && !wasEnabled) || (next.loot.enabled && !wasLootEnabled)) ensureCapture(true);
           return send(res, 200, next);
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
@@ -454,6 +465,14 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
   desktop.signal();
-  if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture();
+  if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture(true);
 });
-server.on('close',()=>{sync.stop();capture.destroy();npcapInstaller.destroy();});
+// Overlays need live capture: if the helper died or failed to start, retry quietly with backoff.
+const captureWatch = setInterval(() => {
+  const current = overlay.get();
+  if (!current.enabled && !current.loot.enabled) return;
+  const status = capture.state().status;
+  if (status === 'stopped' || status === 'error') ensureCapture();
+}, 5000);
+captureWatch.unref?.();
+server.on('close',()=>{clearInterval(captureWatch);sync.stop();capture.destroy();npcapInstaller.destroy();});

@@ -1,4 +1,4 @@
-- «Установить Npcap» теперь скачивает Npcap 1.88 вместо 1.90: 1.90 на части ПК падает с ошибкой службы драйвера 0x800700b7.
-- Кнопка «Удалить Npcap» по-прежнему удаляет Npcap в любой момент, после чего его можно установить заново.
-- "Install Npcap" now downloads Npcap 1.88 instead of 1.90: 1.90 fails on some PCs with driver service error 0x800700b7.
-- The "Uninstall Npcap" button still removes Npcap at any time so it can be installed again with one button or from file.
+- Оверлей подобранных предметов починен: захват запускается сам при включении, а предметы появляются на экране, даже если окно пропустило сообщение.
+- Карточка «Оверлей предметов» показывает состояние захвата и даёт запустить его или установить Npcap одной кнопкой; строки плавно исчезают через 3 секунды после последнего предмета.
+- Item overlay fixed: capture now starts automatically when the overlay is enabled, and picked-up items appear even if a window message was missed.
+- The Item Overlay card shows capture status and lets you start capture or install Npcap in one click; rows fade out 3 seconds after the last picked-up item.
