@@ -72,8 +72,8 @@ For the **v2.5.20** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.20-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.5.20-Source.zip` | pending | `pending` |
+| `AO-Liana-2.5.20-Windows-x64.zip` | 39245612 bytes | `1219a14feaaa58b78083570047a1822a1bfb1abb5b53856ee80da96ec68971aa` |
+| `AO-Liana-2.5.20-Source.zip` | 3110216 bytes | `fd4d5148d34f91f1e613024d5d4c87ae3cc4787eb3e831b8c596523274059caf` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.20-Windows-x64.zip
@@ -163,8 +163,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.20-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.5.20-Source.zip` | pending | `pending` |
+| `AO-Liana-2.5.20-Windows-x64.zip` | 39245612 байт | `1219a14feaaa58b78083570047a1822a1bfb1abb5b53856ee80da96ec68971aa` |
+| `AO-Liana-2.5.20-Source.zip` | 3110216 байт | `fd4d5148d34f91f1e613024d5d4c87ae3cc4787eb3e831b8c596523274059caf` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.20-Windows-x64.zip
