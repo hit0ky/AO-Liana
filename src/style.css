@@ -292,6 +292,9 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .capture-identity .field{flex:1;min-width:0}
 .capture-start{display:flex;align-items:end}
 .capture-note{margin-top:12px;font-size:11px;line-height:1.5}
+.capture-tracking{display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12px;color:var(--muted)}
+.capture-tracking .icon{width:15px;height:15px;flex:none;color:var(--teal2)}
+.capture-tracking b{color:var(--gold2);font-variant-numeric:tabular-nums}
 .capture-error{margin-top:10px;border-color:#7a3348;color:#ffb4c2;background:#2a121c}
 .capture-hint{margin-top:10px;border-color:#6e5522;color:#f0d391}
 .capture-error-detail{display:block;margin-top:4px;opacity:.75;overflow-wrap:anywhere}
@@ -588,6 +591,8 @@ input:focus,select:focus{border-color:var(--teal);box-shadow:0 0 0 3px #2fe0c81f
 .top-stats .top-stat:nth-child(3) .icon{color:#8ff5ea;border-color:#2c5d66;background:linear-gradient(145deg,#14343a,#101b22)}
 .top-stats .top-stat:nth-child(4){border-color:#4f3a70}
 .top-stats .top-stat:nth-child(4) .icon{color:#c9a8ff;border-color:#523a74;background:linear-gradient(145deg,#22182f,#120e18)}
+.top-stats .top-stat:nth-child(5){border-color:#3a4d6b}
+.top-stats .top-stat:nth-child(5) .icon{color:#9cc4ff;border-color:#3a4d6b;background:linear-gradient(145deg,#162133,#10141c)}
 
 /* Blue and turquoise expansion */
 :root{--blue:#5fb7ff;--blue2:#9fd8ff}
@@ -864,6 +869,10 @@ html[data-theme="light"] .top-stats .top-stat:nth-child(3){border-color:#8fc5cd}
 html[data-theme="light"] .top-stats .top-stat:nth-child(3) .icon{color:#0a6370;border-color:#8fc5cd;background:#e4f4f6}
 html[data-theme="light"] .top-stats .top-stat:nth-child(4){border-color:#b9a4e4}
 html[data-theme="light"] .top-stats .top-stat:nth-child(4) .icon{color:#5330b3;border-color:#b9a4e4;background:#f0ebfd}
+html[data-theme="light"] .top-stats .top-stat:nth-child(5){border-color:#9db7dc}
+html[data-theme="light"] .top-stats .top-stat:nth-child(5) .icon{color:#245a9c;border-color:#9db7dc;background:#e8f0fc}
+html[data-theme="light"] .capture-tracking{color:var(--muted)}
+html[data-theme="light"] .capture-tracking .icon{color:var(--teal2)}
 html[data-theme="light"] .kill-detail-ready{--kill-panel-bg:#f8fafd}
 html[data-theme="light"] .kill-inventory-panel{border-color:var(--line)}
 html[data-theme="light"] .kill-detail-ready .kill-detail-title::before{background:linear-gradient(90deg,transparent,#8fb6cf 25%,#5aa7b3 50%,#8fb6cf 75%,transparent);opacity:.55}

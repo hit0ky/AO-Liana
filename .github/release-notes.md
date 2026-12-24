@@ -1,4 +1,6 @@
-- Оверлей подобранных предметов починен: захват запускается сам при включении, а предметы появляются на экране, даже если окно пропустило сообщение.
-- Карточка «Оверлей предметов» показывает состояние захвата и даёт запустить его или установить Npcap одной кнопкой; строки плавно исчезают через 3 секунды после последнего предмета.
-- Item overlay fixed: capture now starts automatically when the overlay is enabled, and picked-up items appear even if a window message was missed.
-- The Item Overlay card shows capture status and lets you start capture or install Npcap in one click; rows fade out 3 seconds after the last picked-up item.
+- В верхней панели и в «Статистике игрока» показывается время отслеживания: оно идёт, пока активен захват.
+- Слава PvE, свободка, могущество, благосклонность и время отслеживания сохраняются при перезапуске AO Liana; пока программа закрыта, время заморожено.
+- Кнопка «Сбросить» в «Статистике игрока» очищает и счётчики, и время отслеживания.
+- The top bar and Player stats now show tracking time, which runs only while capture is active.
+- PvE fame, fame credits, might, favor and tracking time persist across AO Liana restarts; the timer stays frozen while the app is closed.
+- "Reset" in Player stats clears both the counters and the tracking time.

@@ -57,6 +57,8 @@ export function createCaptureService({
   spellEffects = null,
   namesCachePath = '',
   namesSaveDelay = 1000,
+  statsPath = '',
+  statsSaveDelay = 1000,
   onLoot = null,
   onTrade = null,
   spawnImpl = spawn
@@ -87,6 +89,51 @@ export function createCaptureService({
     }, namesSaveDelay);
     namesSaveTimer.unref?.();
   };
+  let trackedMs = 0;
+  let trackingSince = 0;
+  let statsSaveTimer = null;
+  let statsPersistTimer = null;
+  if (statsPath) {
+    try {
+      const saved = JSON.parse(readFileSync(statsPath, 'utf8'));
+      if (saved && typeof saved === 'object') {
+        tracker.importStats(saved.stats);
+        const ms = Number(saved.trackedMs);
+        if (Number.isFinite(ms) && ms > 0) trackedMs = Math.round(ms);
+      }
+    } catch {}
+  }
+  function trackingElapsed() {
+    return trackedMs + (trackingSince ? Math.max(0, Date.now() - trackingSince) : 0);
+  }
+  function freezeTracking() {
+    if (!trackingSince) return;
+    trackedMs += Math.max(0, Date.now() - trackingSince);
+    trackingSince = 0;
+  }
+  function persistStats() {
+    if (!statsPath) return;
+    if (statsSaveTimer) { clearTimeout(statsSaveTimer); statsSaveTimer = null; }
+    try {
+      mkdirSync(path.dirname(statsPath), { recursive: true });
+      writeFileSync(statsPath, JSON.stringify({ version: 1, savedAt: Date.now(), trackedMs: Math.round(trackingElapsed()), stats: tracker.exportStats() }));
+    } catch {}
+  }
+  function scheduleStatsSave() {
+    if (!statsPath || statsSaveTimer) return;
+    statsSaveTimer = setTimeout(() => {
+      statsSaveTimer = null;
+      persistStats();
+    }, statsSaveDelay);
+    statsSaveTimer.unref?.();
+  }
+  tracker.onStatsChanged = scheduleStatsSave;
+  if (statsPath) {
+    statsPersistTimer = setInterval(() => {
+      if (trackingSince) persistStats();
+    }, 5000);
+    statsPersistTimer.unref?.();
+  }
   tracker.onTrade = trade => {
     if (typeof onTrade !== 'function') return;
     try { onTrade(trade); } catch {}
@@ -119,6 +166,8 @@ export function createCaptureService({
   };
 
   function setError(code, message = '') {
+    freezeTracking();
+    scheduleStatsSave();
     status = 'error';
     error = code;
     errorDetail = message || '';
@@ -231,6 +280,7 @@ export function createCaptureService({
         if (status === 'starting') {
           status = 'running';
           startedAt = Date.now();
+          trackingSince = Date.now();
         }
         if (msg.backend && typeof msg.backend === 'string') backend = msg.backend;
         if (readyWaiter) {
@@ -307,8 +357,10 @@ export function createCaptureService({
     proc.on('close', () => {
       if (child !== proc) return;
       child = null;
+      freezeTracking();
       if (!stopRequested && status !== 'error') {
         status = 'stopped';
+        scheduleStatsSave();
         if (readyWaiter) {
           const done = readyWaiter;
           readyWaiter = null;
@@ -346,6 +398,7 @@ export function createCaptureService({
   function stop() {
     startToken++;
     stopRequested = true;
+    freezeTracking();
     const proc = child;
     child = null;
     if (proc) {
@@ -354,6 +407,7 @@ export function createCaptureService({
       try { proc.kill(); } catch {}
     }
     if (status !== 'error') status = 'stopped';
+    persistStats();
     if (readyWaiter) {
       const done = readyWaiter;
       readyWaiter = null;
@@ -365,6 +419,11 @@ export function createCaptureService({
   function reset(scope = 'all') {
     const clean = ['loot', 'dps', 'stats', 'all'].includes(scope) ? scope : 'all';
     tracker.reset(clean);
+    if (clean === 'stats' || clean === 'all') {
+      trackedMs = 0;
+      if (trackingSince) trackingSince = Date.now();
+    }
+    persistStats();
     return state();
   }
 
@@ -408,6 +467,7 @@ export function createCaptureService({
       errorDetail,
       startedAt,
       lastPacketAt,
+      trackingMs: Math.round(trackingElapsed()),
       traffic,
       ...tracker.snapshot({ now: Date.now() }),
       serverTime: Date.now()
@@ -431,6 +491,8 @@ export function createCaptureService({
 
   function destroy() {
     stop();
+    if (statsPersistTimer) { clearInterval(statsPersistTimer); statsPersistTimer = null; }
+    if (statsPath && statsSaveTimer) { clearTimeout(statsSaveTimer); statsSaveTimer = null; }
     if (namesCachePath && tracker.namesDirty) saveNames();
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }

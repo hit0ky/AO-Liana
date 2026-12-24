@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_DIAGNOSTIC_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnostics, npcapDiagnosticsHtml, npcapDiagnosticCode } from '../src/capture-view.js';
+import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, formatTracking, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_DIAGNOSTIC_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnostics, npcapDiagnosticsHtml, npcapDiagnosticCode } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -667,4 +667,21 @@ test('topStats renders header fame counters without the portal', () => {
   assert.match(empty, /Fame credits/);
   assert.match(empty, /Might/);
   assert.match(empty, /Favor/);
+});
+
+test('topStats and player stats show tracking time', () => {
+  assert.equal(formatTracking(0), '00:00:00');
+  assert.equal(formatTracking(3723000), '01:02:03');
+  assert.equal(formatTracking(90061000), '25:01:01');
+  const html = topStats({ pveFame: 10, fameCredits: 0, might: 0, favor: 0 }, 'ru', h.I, x => x, 3723000);
+  assert.match(html, /data-top-stat="tracking"/);
+  assert.match(html, /<b data-tracking-elapsed>01:02:03<\/b><span>Отслеживание<\/span>/);
+  const live = captureLive('loot', {
+    trackingMs: 125000,
+    stats: { pveFame: 0, fameCredits: 0, might: 0, favor: 0 },
+    loot: { totalEvents: 0, rows: [], totals: [] }
+  }, 'ru', h);
+  assert.match(live, /capture-tracking/);
+  assert.match(live, /Время отслеживания: <b data-tracking-elapsed>00:02:05<\/b>/);
+  assert.match(live, /время идёт только при активном захвате/);
 });

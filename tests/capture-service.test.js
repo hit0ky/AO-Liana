@@ -532,3 +532,75 @@ test('capture service persists learned nicknames and restores them after restart
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('capture service freezes and persists stats and tracking time across restarts', async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-liana-stats-'));
+  const statsPath = path.join(dir, 'capture-stats.json');
+  try {
+    let firstProc = null;
+    const first = harness({
+      adapters: [wifi],
+      onCapture: proc => {
+        firstProc = proc;
+        proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+      }
+    });
+    const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, statsPath, statsSaveDelay: 10, spawnImpl: first.spawnImpl });
+    assert.equal(service.state().trackingMs, 0);
+    await service.start('');
+    const t0 = Date.now();
+    const fame = command(6, eventBody(82, [[2, types.compressedLong, 10000000], [5, types.boolean, true], [10, types.compressedLong, 2500000]]));
+    const respec = command(6, eventBody(84, [[2, types.compressedLong, 5000000]]));
+    const favor = command(6, eventBody(496, [[1, types.compressedLong, 90000], [4, types.compressedLong, 100000]]));
+    firstProc.stdout.write(record(t0, packet([fame, respec, favor], { challenge: 5 })));
+    await delay(80);
+    const live = service.state();
+    assert.ok(live.trackingMs >= 50, 'tracking time grows while capture runs');
+    assert.equal(live.stats.pveFame, 1750);
+    assert.equal(live.stats.fameCredits, 500);
+    assert.equal(live.stats.might, 9);
+    assert.equal(live.stats.favor, 10);
+    const stopped = service.stop();
+    const frozen = stopped.trackingMs;
+    assert.ok(frozen >= 50);
+    const saved = JSON.parse(readFileSync(statsPath, 'utf8'));
+    assert.equal(saved.trackedMs, frozen);
+    assert.equal(saved.stats.pveFame, 1750);
+    await delay(80);
+    assert.equal(service.state().trackingMs, frozen, 'tracking time is frozen while stopped');
+    service.destroy();
+
+    const second = harness({
+      adapters: [wifi],
+      onCapture: proc => proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n')
+    });
+    const restored = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, statsPath, statsSaveDelay: 10, spawnImpl: second.spawnImpl });
+    try {
+      const idle = restored.state();
+      assert.equal(idle.status, 'stopped');
+      assert.equal(idle.trackingMs, frozen, 'restart keeps the frozen time without counting downtime');
+      assert.equal(idle.stats.pveFame, 1750);
+      assert.equal(idle.stats.fameCredits, 500);
+      assert.equal(idle.stats.might, 9);
+      assert.equal(idle.stats.favor, 10);
+      await restored.start('');
+      await delay(80);
+      const resumed = restored.state();
+      assert.ok(resumed.trackingMs >= frozen + 50, 'tracking resumes after restart');
+      assert.ok(resumed.trackingMs < frozen + 1500, 'downtime is not added to tracking time');
+      const reset = restored.reset('stats');
+      assert.equal(reset.stats.pveFame, 0);
+      assert.equal(reset.stats.might, 0);
+      assert.ok(reset.trackingMs < 100, 'stats reset clears tracking time');
+      const cleared = JSON.parse(readFileSync(statsPath, 'utf8'));
+      assert.equal(cleared.stats.pveFame, 0);
+      assert.ok(cleared.trackedMs < 100);
+    } finally {
+      restored.destroy();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

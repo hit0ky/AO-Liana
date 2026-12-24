@@ -1279,3 +1279,24 @@ test('tracks temporary debuffs and ignores infinite mount states', () => {
   assert.equal(buffs.some(buff => buff.id === 1238), false);
   assert.equal(buffs.some(buff => buff.name === 'T8_MOUNT_HORSE_MOUNTED'), false);
 });
+
+test('stats can be exported, imported and notify on change', () => {
+  let changes = 0;
+  const tracker = new AlbionTracker({ now: () => 0 });
+  tracker.onStatsChanged = () => { changes++; };
+  tracker.handleMessage(ev(82, { 2: 10000000, 5: true, 10: 2500000 }, 100));
+  tracker.handleMessage(ev(84, { 2: 5000000 }, 200));
+  tracker.handleMessage(ev(496, { 1: 90000, 4: 100000 }, 300));
+  assert.equal(changes, 3);
+  const exported = tracker.exportStats();
+  assert.deepEqual(exported, { pveFame: 1750, fameCredits: 500, might: 9, favor: 10, lastAt: 300 });
+  const restored = new AlbionTracker({ now: () => 0 });
+  restored.importStats(exported);
+  assert.deepEqual(restored.exportStats(), exported);
+  assert.equal(restored.snapshot({ now: 400 }).stats.pveFame, 1750);
+  restored.importStats({ pveFame: -5, fameCredits: 'x', might: null, favor: 3.5 });
+  assert.deepEqual(restored.exportStats(), { pveFame: 0, fameCredits: 0, might: 0, favor: 3.5, lastAt: 0 });
+  assert.equal(changes, 3);
+  tracker.reset('stats');
+  assert.equal(changes, 4);
+});

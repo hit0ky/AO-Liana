@@ -295,6 +295,7 @@ export class AlbionTracker {
     this.loadingNames = false;
     this.namesDirty = false;
     this.onNamesChanged = null;
+    this.onStatsChanged = null;
     this.tradeSessions = new Map();
     this.pendingTradeInvite = null;
     this.onTrade = null;
@@ -310,6 +311,7 @@ export class AlbionTracker {
     }
     if (scope === 'stats' || scope === 'all') {
       this.stats = emptyStats();
+      this.markStatsChanged();
     }
     if (scope === 'all') {
       this.activeBuffs.clear();
@@ -335,6 +337,10 @@ export class AlbionTracker {
   markNamesChanged() {
     this.namesDirty = true;
     if (!this.loadingNames && typeof this.onNamesChanged === 'function') this.onNamesChanged();
+  }
+
+  markStatsChanged() {
+    if (typeof this.onStatsChanged === 'function') this.onStatsChanged();
   }
 
   rememberGuidWeapon(guid, index) {
@@ -412,6 +418,28 @@ export class AlbionTracker {
     if (!entity) return;
     entity.fromCache = false;
     this.setWeapon(entity, index);
+  }
+
+  exportStats() {
+    return {
+      pveFame: roundStat(this.stats.pveFame),
+      fameCredits: roundStat(this.stats.fameCredits),
+      might: roundStat(this.stats.might),
+      favor: roundStat(this.stats.favor),
+      lastAt: Number.isFinite(this.stats.lastAt) ? this.stats.lastAt : 0
+    };
+  }
+
+  importStats(data) {
+    if (!data || typeof data !== 'object') return;
+    const value = raw => { const n = num(raw, 0); return n > 0 ? n : 0; };
+    this.stats = {
+      pveFame: value(data.pveFame),
+      fameCredits: value(data.fameCredits),
+      might: value(data.might),
+      favor: value(data.favor),
+      lastAt: value(data.lastAt)
+    };
   }
 
   exportNames() {
@@ -1643,6 +1671,7 @@ export class AlbionTracker {
     if (!(gained > 0)) return;
     this.stats.pveFame += gained;
     this.stats.lastAt = ts;
+    this.markStatsChanged();
   }
 
   handleRespecGain(params, ts) {
@@ -1650,6 +1679,7 @@ export class AlbionTracker {
     if (!(gained > 0)) return;
     this.stats.fameCredits += gained;
     this.stats.lastAt = ts;
+    this.markStatsChanged();
   }
 
   handleMightAndFavor(params, ts) {
@@ -1659,6 +1689,7 @@ export class AlbionTracker {
     if (might > 0) this.stats.might += might;
     if (favor > 0) this.stats.favor += favor;
     this.stats.lastAt = ts;
+    this.markStatsChanged();
   }
 
   pruneTradeSessions(ts) {

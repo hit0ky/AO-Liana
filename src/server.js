@@ -26,8 +26,9 @@ const LEGACY_DATA_DIR='AvalonAtlas';
 const legacyDataPath=(...parts)=>path.join(localDataDir, LEGACY_DATA_DIR, ...parts);
 const namesCachePath=process.env.AO_LIANA_NAMES_CACHE || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-names.json'));
 const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('trade-history.json'));
+const captureStatsPath=process.env.AO_LIANA_CAPTURE_STATS || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-stats.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
-const capture=createCaptureService({rootDir:projectRoot,namesCachePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
+const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
 const npcapInstaller=createNpcapInstaller({
   dataDir: process.env.AO_LIANA_NPCAP_DIR || legacyDataPath(),
   scriptPath: path.join(root, 'npcap-install.ps1'),

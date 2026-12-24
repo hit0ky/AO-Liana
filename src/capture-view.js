@@ -9,6 +9,11 @@ const duration = ms => {
   const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
   return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
 };
+export const formatTracking = ms => {
+  const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+};
 
 export const NPCAP_INSTALL_URL = 'https://npcap.com/';
 export const NPCAP_FUNCTIONAL_CODES = ['npcap_no_adapters', 'npcap_access_denied', 'npcap_driver_not_running', 'npcap_open_failed', 'npcap_filter_failed', 'npcap_unsupported_adapter'];
@@ -413,18 +418,20 @@ export function captureLive(view, data, lang, h, ui = {}) {
   return view === 'loot' ? lootLive(data, lang, h) : dpsLive(data, lang, h, ui);
 }
 
-export function topStats(stats, lang, I, t = value => value) {
+export function topStats(stats, lang, I, t = value => value, trackingMs = 0) {
   const s = stats || {};
   const might = Number(s.might || 0), favor = Number(s.favor || 0);
   const rows = [
     ['pveFame', 'sword', 'Слава PvE', numFmt(s.pveFame, lang)],
     ['fameCredits', 'spark', 'Свободка', numFmt(s.fameCredits, lang)],
     ['might', 'might', 'Могущество', numFmt(might, lang, might < 1000 ? 1 : 0)],
-    ['favor', 'favor', 'Благосклонность', numFmt(favor, lang, favor < 1000 ? 1 : 0)]
+    ['favor', 'favor', 'Благосклонность', numFmt(favor, lang, favor < 1000 ? 1 : 0)],
+    ['tracking', 'clock', 'Отслеживание', formatTracking(trackingMs)]
   ];
   return rows.map(([id, icon, label, value]) => {
     const name = escName(t(label));
-    return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b>' + value + '</b><span>' + name + '</span></div></div>';
+    const elapsed = id === 'tracking' ? ' data-tracking-elapsed' : '';
+    return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b' + elapsed + '>' + value + '</b><span>' + name + '</span></div></div>';
   }).join('');
 }
 
@@ -450,7 +457,8 @@ function playerStatsPanel(data, lang, h) {
     statBox(I, 'spark', numFmt(stats.fameCredits, lang), 'Свободка') +
     statBox(I, 'might', might, 'Могущество') +
     statBox(I, 'favor', favor, 'Благосклонность') +
-    '</div><div class="muted capture-note">Получено за текущую сессию захвата из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность.</div></div></section>';
+    '</div><div class="capture-tracking">' + I('clock') + '<span>Время отслеживания: <b data-tracking-elapsed>' + formatTracking(data?.trackingMs) + '</b></span></div>' +
+    '<div class="muted capture-note">Получено за всё время отслеживания из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность. Статистика сохраняется между запусками, а время идёт только при активном захвате.</div></div></section>';
 }
 
 function lootLive(data, lang, h) {

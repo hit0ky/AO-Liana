@@ -6,7 +6,7 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage, npcapInstallErrorMessage } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, formatTracking, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage, npcapInstallErrorMessage } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.29 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.30 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -276,15 +276,23 @@ function maybeShowReminders(){
   return maybeShowNpcapReminder();
 }
 let lastTopStats='',lastTopStatsEl=null,lastTopStatsKey='';
-function topStatsMarkup(stats){return topStats(stats,language,I,label=>translate(label,language));}
+function topStatsMarkup(stats,trackingMs){return topStats(stats,language,I,label=>translate(label,language),trackingMs);}
+function updateTrackingElapsed(){
+  const text=formatTracking(capture.data?.trackingMs);
+  for(const el of document.querySelectorAll('[data-tracking-elapsed]')){
+    if(el.textContent!==text)el.textContent=text;
+  }
+}
 function updateTopStats(){
   const el=$('#top-stats');if(!el)return;
   const stats=capture.data?.stats||{};
-  const key=language+'|'+(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0);
-  if(el===lastTopStatsEl&&key===lastTopStatsKey)return;
-  const html=topStatsMarkup(stats);
-  if(el===lastTopStatsEl&&html===lastTopStats)return;
+  const trackingMs=Number(capture.data?.trackingMs)||0;
+  const key=language+'|'+(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0)+'|'+Math.floor(trackingMs/1000);
+  if(el===lastTopStatsEl&&key===lastTopStatsKey){updateTrackingElapsed();return;}
+  const html=topStatsMarkup(stats,trackingMs);
+  if(el===lastTopStatsEl&&html===lastTopStats){updateTrackingElapsed();return;}
   lastTopStatsEl=el;lastTopStats=html;lastTopStatsKey=key;el.innerHTML=html;
+  updateTrackingElapsed();
 }
 function syncSourceState(key,sources,busy){
   const unavailable=()=>({kind:'bad',label:'недоступно'});
