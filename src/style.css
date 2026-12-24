@@ -469,6 +469,9 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .top-stat>div{min-width:0}
 .top-stat b{display:block;font-size:18px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .top-stat span{display:block;font-size:11px;line-height:1.2;color:var(--muted);white-space:normal;overflow-wrap:break-word}
+.top-stats .top-stat[data-top-stat="tracking"]{gap:6px;padding:5px 9px 5px 6px;align-self:center;border-radius:10px;flex:0 0 auto}
+.top-stats .top-stat[data-top-stat="tracking"] .icon{width:24px;height:24px;padding:5px;border-radius:8px}
+.top-stats .top-stat[data-top-stat="tracking"] b{display:inline;font-size:13px;font-weight:700;letter-spacing:.02em}
 @media(max-width:1380px){.topbar{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}.top-stats{grid-column:1/-1;grid-row:2;flex-wrap:wrap;justify-content:flex-start;padding:0}.top-stat{flex:1 1 auto}}
 @media(max-width:560px){.topbar{height:auto;min-height:48px}}
 

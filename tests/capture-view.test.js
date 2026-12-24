@@ -675,7 +675,10 @@ test('topStats and player stats show tracking time', () => {
   assert.equal(formatTracking(90061000), '25:01:01');
   const html = topStats({ pveFame: 10, fameCredits: 0, might: 0, favor: 0 }, 'ru', h.I, x => x, 3723000);
   assert.match(html, /data-top-stat="tracking"/);
-  assert.match(html, /<b data-tracking-elapsed>01:02:03<\/b><span>Отслеживание<\/span>/);
+  const chip = html.match(/<div class="top-stat" data-top-stat="tracking"[^]*?<\/div>/)[0];
+  assert.match(chip, /title="Отслеживание"/);
+  assert.match(chip, /<b data-tracking-elapsed>01:02:03<\/b><\/div>$/);
+  assert.equal(chip.includes('<span>'), false);
   const live = captureLive('loot', {
     trackingMs: 125000,
     stats: { pveFame: 0, fameCredits: 0, might: 0, favor: 0 },

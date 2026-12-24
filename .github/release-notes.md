@@ -1,4 +1,2 @@
-- Пункт оверлея «Баффы» переименован в «Эффекты», потому что показывает и баффы, и дебафы.
-- Пустое состояние, список в настройках и подсказки Npcap теперь тоже говорят об эффектах.
-- The overlay widget "Buffs" is now called "Effects", since it shows both buffs and debuffs.
-- The empty state, the Settings widget list and the Npcap hints now refer to effects as well.
+- Счётчик времени отслеживания в верхней панели стал компактным: иконка и время без подписи, подпись видна в подсказке при наведении.
+- The tracking-time counter in the top bar is now compact: just the clock icon and time, with the label in the hover tooltip.

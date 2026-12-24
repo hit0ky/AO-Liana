@@ -430,8 +430,8 @@ export function topStats(stats, lang, I, t = value => value, trackingMs = 0) {
   ];
   return rows.map(([id, icon, label, value]) => {
     const name = escName(t(label));
-    const elapsed = id === 'tracking' ? ' data-tracking-elapsed' : '';
-    return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b' + elapsed + '>' + value + '</b><span>' + name + '</span></div></div>';
+    if (id === 'tracking') return '<div class="top-stat" data-top-stat="tracking" title="' + name + '">' + I(icon) + '<b data-tracking-elapsed>' + value + '</b></div>';
+    return '<div class="top-stat" data-top-stat="' + id + '" title="' + name + '">' + I(icon) + '<div><b>' + value + '</b><span>' + name + '</span></div></div>';
   }).join('');
 }
 
