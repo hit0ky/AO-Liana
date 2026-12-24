@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from '../src/capture-view.js';
+import { captureShell, captureAdapterBody, captureLive, captureStatus, lootCsv, dpsChatText, topStats, npcapBanner, weaponType, WEAPON_COLORS, NPCAP_INSTALL_URL, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_DIAGNOSTIC_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnostics, npcapDiagnosticsHtml, npcapDiagnosticCode } from '../src/capture-view.js';
 
 const h = {
   heading: (kicker, title, subtitle, actions) => `<header>${kicker}|${title}|${subtitle}|${actions}</header>`,
@@ -123,6 +123,63 @@ test('npcap error messages are localized for settings', () => {
   assert.equal(npcapCaptureErrorMessage('helper_missing', 'en'), 'The capture module capture-host.exe was not found. Reinstall the application.');
   assert.equal(npcapCaptureErrorMessage('helper_missing', 'ru'), 'Не найден модуль захвата capture-host.exe. Переустановите приложение.');
   assert.match(npcapCaptureErrorMessage('unknown', 'de'), /Erfassungsmodul/);
+  assert.equal(npcapCaptureErrorMessage('npcap_access_denied', 'ru'), 'Npcap установлен, но Windows не разрешает открыть драйвер захвата.');
+  assert.match(npcapCaptureErrorMessage('npcap_driver_not_running', 'en'), /capture service is not running/);
+  assert.match(npcapCaptureErrorMessage('npcap_no_adapters', 'de'), /keinen aktiven Netzwerkadapter/);
+  assert.match(npcapCaptureErrorMessage('npcap_filter_failed', 'es'), /filtro de captura/);
+});
+
+test('npcap diagnostics describe possible problems and fixes in every language', () => {
+  for (const code of NPCAP_FUNCTIONAL_CODES) {
+    assert.ok(NPCAP_ERROR_CODES.includes(code));
+    assert.ok(NPCAP_DIAGNOSTIC_CODES.includes(code));
+    const ru = npcapDiagnostics(code, 'ru');
+    assert.ok(ru && ru.problems.length >= 3 && ru.fixes.length >= 3, code);
+    assert.equal(ru.code, code);
+    assert.match(npcapDiagnosticsHtml(code, 'ru'), new RegExp('data-npcap-diagnostics="' + code + '"'));
+    const en = npcapDiagnostics(code, 'en');
+    assert.ok(en.problems.every(item => /[A-Za-z]/.test(item) && !/[А-Яа-яЁё]/.test(item)), code + ' en problems');
+    assert.ok(en.fixes.every(item => /[A-Za-z]/.test(item) && !/[А-Яа-яЁё]/.test(item)), code + ' en fixes');
+    const de = npcapDiagnostics(code, 'de');
+    const es = npcapDiagnostics(code, 'es');
+    assert.ok(de.problems.length === ru.problems.length && de.fixes.length === ru.fixes.length);
+    assert.ok(es.problems.length === ru.problems.length && es.fixes.length === ru.fixes.length);
+  }
+  assert.equal(npcapDiagnosticCode('open_denied'), 'npcap_access_denied');
+  assert.equal(npcapDiagnosticCode('open_failed'), 'npcap_open_failed');
+  assert.equal(npcapDiagnosticCode('filter_failed'), 'npcap_filter_failed');
+  assert.equal(npcapDiagnosticCode('unsupported_linktype'), 'npcap_unsupported_adapter');
+  assert.equal(npcapDiagnosticCode('no_adapter'), 'npcap_no_adapters');
+  assert.equal(npcapDiagnosticCode('helper_failed'), '');
+  assert.equal(npcapDiagnostics('helper_failed', 'en'), null);
+  const html = npcapDiagnosticsHtml('npcap_access_denied', 'ru', { collapsible: true, open: true });
+  assert.match(html, /<details class="npcap-diagnostics-details" open>/);
+  assert.match(html, /Возможные проблемы/);
+  assert.match(html, /Как исправить/);
+  assert.match(html, /Restrict Npcap driver/);
+  assert.match(npcapDiagnosticsHtml('npcap_driver_not_running', 'ru'), /services\.msc/);
+});
+
+test('npcapBanner and capture views show functional diagnostics for Npcap that is installed but not working', () => {
+  const banner = npcapBanner('npcap_driver_not_running');
+  assert.match(banner, /Драйвер Npcap установлен, но служба захвата не запущена/);
+  assert.match(banner, /data-npcap-diagnostics="npcap_driver_not_running"/);
+  assert.match(banner, /Возможные проблемы/);
+  assert.match(banner, /Как исправить/);
+  assert.match(banner, /Npcap Packet Driver \(NPF\)/);
+  assert.match(banner, /data-action="npcap-install"/);
+  assert.match(banner, /data-action="npcap-dismiss"/);
+  const busy = npcapBanner('npcap_driver_not_running', { status: 'installing' });
+  assert.doesNotMatch(busy, /data-npcap-diagnostics/);
+
+  const failed = captureStatus({ status: 'error', error: 'open_denied' }, 'ru', h);
+  assert.match(failed, /data-npcap-diagnostics="npcap_access_denied"/);
+  assert.match(failed, /Restrict Npcap driver/);
+  const adapterError = captureAdapterBody({ adapters: [], adaptersError: 'npcap_no_adapters', npcap: { status: 'idle' } }, h);
+  assert.match(adapterError, /не нашёл ни одного активного сетевого адаптера/);
+  assert.match(adapterError, /data-npcap-diagnostics="npcap_no_adapters"/);
+  assert.match(adapterError, /Обновить адаптеры/);
+  assert.match(adapterError, /data-action="npcap-install"/);
 });
 
 test('captureShell builds controls and keeps adapter selection out of the capture screen', () => {

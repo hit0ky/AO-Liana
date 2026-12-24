@@ -6,7 +6,7 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_INSTALL_URL } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -115,7 +115,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
+let capture={data:null,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.24 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.25 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -191,7 +191,8 @@ function npcapUiState(){
   const canInstall=capture.npcapInstallAvailable!==false;
   const code=npcapErrorCode();
   const busy=capture.installBusy||['downloading','installing'].includes(installStatus);
-  const base={installer,code,canInstall};
+  const probe=capture.adaptersProbe||null;
+  const base={installer,code,canInstall,probe,message:capture.adaptersMessage||''};
   if(busy)return {...base,state:'installing'};
   if(capture.adaptersLoading)return {...base,state:'checking'};
   if(capture.data?.status==='running'||capture.data?.status==='starting')return {...base,state:'working',code:''};
@@ -207,7 +208,7 @@ function updateNpcapPanel(){
 }
 function captureAdapterUi(){
   const status=capture.data?.status;
-  return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,busy:capture.busy,running:status==='running'||status==='starting',activeAdapterName:capture.data?.adapter?.name||'',npcap:currentNpcap()};
+  return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adaptersMessage:capture.adaptersMessage,adaptersProbe:capture.adaptersProbe,adapterChoice:capture.adapterChoice,busy:capture.busy,running:status==='running'||status==='starting',activeAdapterName:capture.data?.adapter?.name||'',npcap:currentNpcap()};
 }
 function updateCaptureAdapterPanel(){
   const panel=$('#capture-adapter-panel');if(!panel)return;
@@ -220,9 +221,10 @@ function overlayNpcapWarning(widgets=[]){
   if(ui.state!=='missing')return '';
   const canInstall=ui.canInstall!==false;
   const missing=ui.code==='npcap_missing';
+  const functional=NPCAP_FUNCTIONAL_CODES.includes(ui.code);
   const detail=translate(missing
     ?'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.'
-    :'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.',language);
+    :functional?npcapCaptureErrorMessage(ui.code,'ru'):'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.',language);
   return '<div class="overlay-npcap-warning" role="status">'+
     '<div class="overlay-npcap-copy"><span class="npcap-banner-mascot" aria-hidden="true">'+mascotImg('think')+'</span>'+
     '<div><b>'+esc(translate('Баффам нужен Npcap',language))+'</b><span>'+esc(detail)+'</span></div></div>'+
@@ -239,7 +241,7 @@ function updateOverlayNpcapNotice(){
 }
 async function npcapCheckNow(){
   if(capture.adaptersLoading)return;
-  capture.adaptersError='';
+  capture.adaptersError='';capture.adaptersMessage='';capture.adaptersProbe=null;
   updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   await refreshCaptureAdapters(true,true);
 }
@@ -1149,8 +1151,8 @@ async function refreshCaptureAdapters(force=false,rerender=true){
   if(capture.adaptersLoading&&!force)return;
   capture.adaptersLoading=true;
   updateNpcapPanel();updateOverlayNpcapNotice();
-  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;capture.adaptersError=res.ok?'':(res.error||'helper_failed');}
-  catch{capture.adapters=[];capture.adaptersError='helper_failed';}
+  try{const res=await json('/api/capture/adapters');capture.adapters=res.adapters||[];if(res.npcap)capture.npcap=res.npcap;if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;capture.adaptersError=res.ok?'':(res.error||'helper_failed');capture.adaptersMessage=typeof res.message==='string'?res.message:'';capture.adaptersProbe=res.probe&&typeof res.probe==='object'?res.probe:null;}
+  catch{capture.adapters=[];capture.adaptersError='helper_failed';capture.adaptersMessage='';capture.adaptersProbe=null;}
   capture.adaptersLoading=false;
   updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();updateCaptureAdapterPanel();
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
@@ -1200,7 +1202,8 @@ async function captureStart(){
     if(res.npcap)capture.npcap=res.npcap;
     updateTopStats();
     if(res.status==='error'){
-      if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
+      if(NPCAP_INSTALL_CODES.includes(res.error)){npcapDismissed=false;toast('Для захвата нужен Npcap. Запускаю установку…');launchNpcap=true;}
+      else if(NPCAP_ERROR_CODES.includes(res.error)){npcapDismissed=false;toast(npcapCaptureErrorMessage(res.error,'ru'));}
       else toast('Захват не запущен');
     }
   }catch{toast('Не удалось запустить захват');}

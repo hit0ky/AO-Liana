@@ -1,6 +1,6 @@
 import { translate, normalizeLanguage, localeOf, notesForLanguage } from './i18n.js';
 import { mascotImg } from './mascot.js';
-import { NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage, captureAdapterBody } from './capture-view.js';
+import { NPCAP_INSTALL_URL, NPCAP_FUNCTIONAL_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnosticsHtml, captureAdapterBody } from './capture-view.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -237,6 +237,9 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   let detailError = false;
   let actions = '';
   let progressHtml = '';
+  let probeHtml = '';
+  const functional = NPCAP_FUNCTIONAL_CODES.includes(code);
+  const diagnosticsHtml = !busy ? npcapDiagnosticsHtml(code, language) : '';
   const unavailableItems = [
     'Лут-логер и DPS-метр',
     'История трейдов',
@@ -263,16 +266,22 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     emotion = 'happy';
     headline = t('Npcap работает');
     detail = t('Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.');
+    if (npcap?.probe?.ok && npcap.probe.adapter) {
+      probeHtml = '<p class="npcap-probe">' + esc(t('Проверено: адаптер') + ' ' + String(npcap.probe.adapter) + ' — ' + t('открыт, фильтр захвата применён.')) + '</p>';
+    }
     actions = checkButton(false);
   } else if (rawState === 'missing') {
-    const broken = installStatus === 'error' || installStatus === 'cancelled' || code === 'npcap_bad_arch' || code === 'npcap_unavailable';
+    const broken = installStatus === 'error' || installStatus === 'cancelled' || code === 'npcap_bad_arch' || code === 'npcap_unavailable' || functional;
     emotion = broken ? 'sad' : 'think';
-    headline = t('Npcap не найден');
+    headline = functional ? t('Npcap не работает') : t('Npcap не найден');
     if (installStatus === 'error') {
       detail = npcapInstallErrorMessage(installer.error, language);
       detailError = true;
     } else if (installStatus === 'cancelled') {
       detail = npcapInstallErrorMessage('cancelled', language);
+      detailError = true;
+    } else if (functional) {
+      detail = npcapCaptureErrorMessage(code, language);
       detailError = true;
     } else if (code === 'npcap_bad_arch') {
       detail = t('Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.');
@@ -301,6 +310,8 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
         '<div class="npcap-copy"><b>' + esc(headline) + '</b>' +
         '<p class="muted' + (detailError ? ' npcap-copy-error' : '') + '">' + esc(detail) + '</p></div>' +
       '</div>' +
+      diagnosticsHtml +
+      probeHtml +
       unavailableHtml +
       progressHtml +
       '<div class="npcap-actions">' + actions + '</div>' +

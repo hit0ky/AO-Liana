@@ -11,7 +11,9 @@ const duration = ms => {
 };
 
 export const NPCAP_INSTALL_URL = 'https://npcap.com/';
-export const NPCAP_ERROR_CODES = ['npcap_missing', 'npcap_bad_arch', 'npcap_unavailable'];
+export const NPCAP_FUNCTIONAL_CODES = ['npcap_no_adapters', 'npcap_access_denied', 'npcap_driver_not_running', 'npcap_open_failed', 'npcap_filter_failed', 'npcap_unsupported_adapter'];
+export const NPCAP_INSTALL_CODES = ['npcap_missing', 'npcap_bad_arch', 'npcap_unavailable'];
+export const NPCAP_ERROR_CODES = [...NPCAP_INSTALL_CODES, ...NPCAP_FUNCTIONAL_CODES];
 const NPCAP_BUSY_STATUSES = ['downloading', 'installing'];
 const installErrorText = {
   download_failed: 'Не удалось скачать установщик Npcap. Проверьте подключение к интернету или скачайте его вручную с npcap.com.',
@@ -47,20 +49,30 @@ export function npcapBanner(code, state = {}) {
   else if (status === 'installed') message = 'Npcap установлен. Запускаем захват…';
   else if (code === 'npcap_bad_arch') message = 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.';
   else if (code === 'npcap_unavailable') message = 'Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.';
+  else if (NPCAP_FUNCTIONAL_CODES.includes(code)) message = errorText[code];
   else message = 'Npcap не установлен. Лут-логер, DPS-метр и оверлей используют пассивный захват трафика: установите Npcap, и захват запустится автоматически.';
   const actions = status === 'installed' ? '' : npcapAction(state) +
     '<button class="btn icon-btn npcap-dismiss" type="button" data-action="npcap-dismiss" title="Скрыть" aria-label="Скрыть">' +
     '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button>';
   const mascot = status === 'installed' ? 'happy' : (status === 'error' || status === 'cancelled') ? 'sad' : 'think';
+  const diagnostics = codeActive && !['downloading', 'installing', 'installed'].includes(status) && NPCAP_DIAGNOSTIC_CODES.includes(code)
+    ? npcapDiagnosticsHtml(code, 'ru', { collapsible: true, open: true })
+    : '';
   return '<div class="npcap-banner" role="status"><span class="npcap-banner-mascot" aria-hidden="true">' + mascotImg(mascot) + '</span>' +
     '<div class="npcap-banner-copy"><span class="npcap-banner-badge">Npcap</span><span>' + message + '</span></div>' +
-    '<div class="npcap-banner-actions">' + actions + '</div></div>';
+    '<div class="npcap-banner-actions">' + actions + '</div>' + diagnostics + '</div>';
 }
 
 const errorText = {
   npcap_missing: 'Npcap не установлен. Запустите автоматическую установку или скачайте установщик с npcap.com (режим WinPcap API-compatible).',
   npcap_bad_arch: 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap.',
   npcap_unavailable: 'Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.',
+  npcap_no_adapters: 'Npcap установлен, но не нашёл ни одного активного сетевого адаптера для проверки захвата.',
+  npcap_access_denied: 'Npcap установлен, но Windows не разрешает открыть драйвер захвата.',
+  npcap_driver_not_running: 'Драйвер Npcap установлен, но служба захвата не запущена.',
+  npcap_open_failed: 'Npcap установлен, но не удалось открыть сетевой адаптер для захвата.',
+  npcap_filter_failed: 'Npcap установлен, но не удалось применить фильтр захвата.',
+  npcap_unsupported_adapter: 'Npcap установлен, но активный сетевой адаптер не поддерживается для захвата.',
   helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.',
   helper_failed: 'Не удалось запустить модуль захвата.',
   no_adapter: 'Не найдено активное сетевое подключение. Подключитесь к сети и обновите список адаптеров.',
@@ -77,6 +89,149 @@ const errorText = {
 };
 export const npcapCaptureErrorMessage = (code, language = 'ru') =>
   translate(errorText[code] || errorText.helper_failed, normalizeLanguage(language));
+
+const NPCAP_DIAGNOSTICS = {
+  npcap_unavailable: {
+    problems: [
+      'Файлы Npcap повреждены или установлены не полностью (wpcap.dll, Packet.dll).',
+      'Служба драйвера Npcap (NPF) остановлена или отключена.',
+      'Драйвер Npcap отключён в системе или не запустился после установки.',
+      'Антивирус, Defender или EDR блокирует драйвер Npcap.',
+      'После установки Npcap требуется перезагрузка Windows.'
+    ],
+    fixes: [
+      'Перезапустите компьютер и проверьте Npcap снова.',
+      'Проверьте службу «Npcap Packet Driver (NPF)» в services.msc и запустите её.',
+      'Переустановите Npcap из AO Liana или вручную с npcap.com, затем перезапустите AO Liana.',
+      'Добавьте AO Liana и папку Npcap в исключения антивируса или защитника Windows.'
+    ]
+  },
+  npcap_no_adapters: {
+    problems: [
+      'Нет активного сетевого подключения или все сетевые адаптеры отключены.',
+      'Выбранный или основной сетевой адаптер отключён.',
+      'Трафик идёт через VPN/прокси, и физический адаптер не видит игровые пакеты.'
+    ],
+    fixes: [
+      'Подключитесь к сети или включите сетевой адаптер.',
+      'Включите отключённый сетевой адаптер в параметрах Windows.',
+      'Нажмите «Обновить адаптеры» в разделе «Захват трафика».',
+      'Выберите другой активный адаптер в разделе «Настройки» → «Захват трафика».',
+      'Если используется VPN или zapret, попробуйте по очереди VPN/TUN-адаптер и физический адаптер.'
+    ]
+  },
+  npcap_access_denied: {
+    problems: [
+      'В Npcap включено ограничение доступа к драйверу только для администраторов.',
+      'Недостаточно прав Windows для открытия драйвера захвата.',
+      'Политика безопасности или антивирус запрещает драйверу Npcap доступ к сети.'
+    ],
+    fixes: [
+      'Переустановите Npcap и снимите галочку «Restrict Npcap driver’s access to Administrators only».',
+      'Запустите AO Liana от имени администратора и нажмите «Проверить снова».',
+      'Добавьте AO Liana и папку Npcap в исключения антивируса или защитника Windows.',
+      'Перезапустите AO Liana после установки или переустановки Npcap.'
+    ]
+  },
+  npcap_driver_not_running: {
+    problems: [
+      'Служба драйвера Npcap (NPF) остановлена или отключена.',
+      'Драйвер Npcap отключён в системе или не запустился после установки.',
+      'После установки Npcap требуется перезагрузка Windows.',
+      'Антивирус, Defender или EDR блокирует драйвер Npcap.',
+      'Конфликт со старым WinPcap или другим драйвером захвата.'
+    ],
+    fixes: [
+      'Проверьте службу «Npcap Packet Driver (NPF)» в services.msc и запустите её.',
+      'Перезапустите компьютер и проверьте Npcap снова.',
+      'Удалите старый WinPcap и установите свежий Npcap.',
+      'Добавьте AO Liana и папку Npcap в исключения антивируса или защитника Windows.',
+      'Переустановите Npcap из AO Liana или вручную с npcap.com, затем перезапустите AO Liana.'
+    ]
+  },
+  npcap_open_failed: {
+    problems: [
+      'Выбранный или основной сетевой адаптер отключён.',
+      'Файлы Npcap повреждены или установлены не полностью (wpcap.dll, Packet.dll).',
+      'Служба драйвера Npcap (NPF) остановлена или отключена.',
+      'Конфликт со старым WinPcap или другим драйвером захвата.',
+      'Антивирус, Defender или EDR блокирует драйвер Npcap.'
+    ],
+    fixes: [
+      'Нажмите «Обновить адаптеры» в разделе «Захват трафика».',
+      'Выберите другой активный адаптер в разделе «Настройки» → «Захват трафика».',
+      'Проверьте службу «Npcap Packet Driver (NPF)» в services.msc и запустите её.',
+      'Переустановите Npcap из AO Liana или вручную с npcap.com, затем перезапустите AO Liana.',
+      'Добавьте AO Liana и папку Npcap в исключения антивируса или защитника Windows.'
+    ]
+  },
+  npcap_filter_failed: {
+    problems: [
+      'Npcap не смог скомпилировать или применить фильтр захвата.',
+      'Файлы Npcap повреждены или установлены не полностью (wpcap.dll, Packet.dll).',
+      'Конфликт со старым WinPcap или другим драйвером захвата.',
+      'Политика безопасности или антивирус запрещает драйверу Npcap доступ к сети.'
+    ],
+    fixes: [
+      'Переустановите Npcap из AO Liana или вручную с npcap.com, затем перезапустите AO Liana.',
+      'Удалите старый WinPcap и установите свежий Npcap.',
+      'Перезапустите компьютер и проверьте Npcap снова.',
+      'Добавьте AO Liana и папку Npcap в исключения антивируса или защитника Windows.'
+    ]
+  },
+  npcap_unsupported_adapter: {
+    problems: [
+      'Этот сетевой адаптер не поддерживается Npcap для захвата.',
+      'Выбранный или основной сетевой адаптер отключён.',
+      'Трафик идёт через VPN/прокси, и физический адаптер не видит игровые пакеты.',
+      'Установлена несовместимая разрядность или устаревшая версия Npcap.'
+    ],
+    fixes: [
+      'Выберите другой активный адаптер в разделе «Настройки» → «Захват трафика».',
+      'Обновите драйвер сетевого адаптера и Npcap.',
+      'Установите 64-битную версию Npcap для Windows x64.',
+      'Если используется VPN или zapret, попробуйте по очереди VPN/TUN-адаптер и физический адаптер.'
+    ]
+  }
+};
+const NPCAP_DIAGNOSTIC_ALIASES = {
+  no_adapter: 'npcap_no_adapters',
+  open_denied: 'npcap_access_denied',
+  open_failed: 'npcap_open_failed',
+  filter_failed: 'npcap_filter_failed',
+  unsupported_linktype: 'npcap_unsupported_adapter'
+};
+export const NPCAP_DIAGNOSTIC_CODES = [...Object.keys(NPCAP_DIAGNOSTICS), ...Object.keys(NPCAP_DIAGNOSTIC_ALIASES)];
+export function npcapDiagnosticCode(code) {
+  const key = String(code || '');
+  if (NPCAP_DIAGNOSTICS[key]) return key;
+  return NPCAP_DIAGNOSTIC_ALIASES[key] || '';
+}
+export function npcapDiagnostics(code, language = 'ru') {
+  const canonical = npcapDiagnosticCode(code);
+  if (!canonical) return null;
+  const lang = normalizeLanguage(language);
+  const data = NPCAP_DIAGNOSTICS[canonical];
+  return {
+    code: canonical,
+    problems: data.problems.map(item => translate(item, lang)),
+    fixes: data.fixes.map(item => translate(item, lang))
+  };
+}
+export function npcapDiagnosticsHtml(code, language = 'ru', options = {}) {
+  const diag = npcapDiagnostics(code, language);
+  if (!diag) return '';
+  const lang = normalizeLanguage(language);
+  const heading = key => escName(translate(key, lang));
+  const block = '<div class="npcap-diagnostics" data-npcap-diagnostics="' + escName(diag.code) + '">' +
+    '<div class="npcap-diagnostics-col"><b>' + heading('Возможные проблемы') + '</b><ul>' +
+    diag.problems.map(item => '<li>' + escName(item) + '</li>').join('') + '</ul></div>' +
+    '<div class="npcap-diagnostics-col"><b>' + heading('Как исправить') + '</b><ul>' +
+    diag.fixes.map(item => '<li>' + escName(item) + '</li>').join('') + '</ul></div></div>';
+  if (!options.collapsible) return block;
+  return '<details class="npcap-diagnostics-details"' + (options.open !== false ? ' open' : '') + '>' +
+    '<summary>' + heading('Возможные проблемы') + ' · ' + heading('Как исправить') + '</summary>' + block + '</details>';
+}
 const backendLabel = backend => ({ npcap: 'Npcap' }[backend] || '');
 
 const statusText = data => {
@@ -112,7 +267,8 @@ export function captureStatus(data, lang, h) {
   if (status === 'error' && data?.error) {
     const message = errorText[data.error] || errorText.unexpected;
     html += '<div class="notice capture-error">' + message + (data.errorDetail ? ' <span class="capture-error-detail">' + escName(data.errorDetail) + '</span>' : '') +
-      (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapAction(data?.npcap) : '') + '</div>';
+      (NPCAP_ERROR_CODES.includes(data.error) ? ' ' + npcapAction(data?.npcap) : '') + '</div>' +
+      (NPCAP_DIAGNOSTIC_CODES.includes(data.error) ? npcapDiagnosticsHtml(data.error, 'ru', { collapsible: true, open: true }) : '');
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
     html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в настройках. Если используется VPN или zapret, попробуйте по очереди VPN/TUN и физический адаптер.</div>';
@@ -197,7 +353,8 @@ export function captureAdapterBody(ui = {}, h = {}) {
   const disabled = running || ui.busy ? ' disabled' : '';
   const error = ui.adaptersError
     ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
-      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>'
+      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' +
+      (NPCAP_DIAGNOSTIC_CODES.includes(ui.adaptersError) ? npcapDiagnosticsHtml(ui.adaptersError, 'ru', { collapsible: true, open: true }) : '')
     : '';
   return '<div class="panel-head"><div class="panel-title">' + I('route') + 'Захват трафика</div>' +
     '<div class="panel-tools">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div></div>' +
@@ -238,7 +395,8 @@ export function captureShell(view, data, lang, h, ui = {}) {
     '<button type="submit" class="btn">' + I('user') + 'Сохранить</button></form>' +
     '<div class="capture-start">' + startStop + '</div></div>' +
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
-      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' : '') +
+      (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' +
+      (NPCAP_DIAGNOSTIC_CODES.includes(ui.adaptersError) ? npcapDiagnosticsHtml(ui.adaptersError, 'ru', { collapsible: true, open: true }) : '') : '') +
     '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения.</div>' +
     (hasVpnAdapter(adapters) ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в настройках → «Захват трафика»: игровые пакеты могут идти мимо физического адаптера.</div>' : '') +
     '</div></section>' +

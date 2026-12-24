@@ -330,7 +330,7 @@ test('capture service exposes the helper backend for adapters and capture state'
   let captureProc = null;
   const { spawnImpl } = harness({
     onList: proc => {
-      proc.stdout.write(JSON.stringify({ ok: true, adapters: [wifi], error: '', backend: 'npcap' }));
+      proc.stdout.write(JSON.stringify({ ok: true, adapters: [wifi], error: '', backend: 'npcap', probe: { ok: true, checked: 1, adapter: 'RZ616 Wi-Fi 6E', linktype: 1 } }));
       proc.emit('close', 0);
     },
     onCapture: proc => {
@@ -343,11 +343,34 @@ test('capture service exposes the helper backend for adapters and capture state'
     const adapters = await service.adapters();
     assert.equal(adapters.ok, true);
     assert.equal(adapters.backend, 'npcap');
+    assert.deepEqual(adapters.probe, { ok: true, checked: 1, adapter: 'RZ616 Wi-Fi 6E', linktype: 1 });
     const state = await service.start('');
     assert.equal(state.status, 'running');
     assert.equal(state.backend, 'npcap');
     assert.equal(state.adapter.description, 'RZ616 Wi-Fi 6E');
     assert.deepEqual(captureProc.args, ['--capture', 'wifi']);
+  } finally {
+    service.destroy();
+  }
+});
+
+test('capture service propagates functional Npcap probe failures', async () => {
+  const failure = { ok: false, checked: 2, code: 'npcap_driver_not_running', adapter: 'RZ616 Wi-Fi 6E', linktype: 1 };
+  const { spawnImpl } = harness({
+    onList: proc => {
+      proc.stdout.write(JSON.stringify({ ok: false, adapters: [wifi], error: 'npcap_driver_not_running', message: 'NPF service is not running', backend: '', probe: failure }));
+      proc.emit('close', 0);
+    }
+  });
+  const service = createCaptureService({ helperPath: 'fake-helper.exe', itemIndex: {}, spawnImpl });
+  try {
+    const adapters = await service.adapters();
+    assert.equal(adapters.ok, false);
+    assert.equal(adapters.error, 'npcap_driver_not_running');
+    assert.equal(adapters.message, 'NPF service is not running');
+    assert.deepEqual(adapters.probe, failure);
+    assert.equal(adapters.recommended, '');
+    assert.equal(adapters.adapters.length, 1);
   } finally {
     service.destroy();
   }

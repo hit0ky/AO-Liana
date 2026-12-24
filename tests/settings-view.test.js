@@ -373,6 +373,42 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(badArch, /mascot-sad\.png/);
   assert.match(badArch, /несовместима/);
 
+  const workingProbe = npcapPanelBody({ state: 'working', probe: { ok: true, checked: 1, adapter: 'RZ616 Wi-Fi 6E <wifi>', linktype: 1 } }, { language: 'ru' }, h);
+  assert.match(workingProbe, /class="npcap-probe"/);
+  assert.match(workingProbe, /Проверено: адаптер RZ616 Wi-Fi 6E &lt;wifi&gt; — открыт, фильтр захвата применён\./);
+  const workingProbeEn = npcapPanelBody({ state: 'working', probe: { ok: true, checked: 1, adapter: 'RZ616 Wi-Fi 6E', linktype: 1 } }, { language: 'en' }, h);
+  assert.match(workingProbeEn, /Verified: adapter RZ616 Wi-Fi 6E — opened and the capture filter was applied\./);
+  assert.doesNotMatch(npcapPanelBody({ state: 'working' }, { language: 'ru' }, h), /class="npcap-probe"/);
+
+  const notRunning = npcapPanelBody({ state: 'missing', code: 'npcap_driver_not_running' }, { language: 'ru' }, h);
+  assert.match(notRunning, /mascot-sad\.png/);
+  assert.match(notRunning, /<b>Npcap не работает<\/b>/);
+  assert.doesNotMatch(notRunning, /Npcap не найден/);
+  assert.match(notRunning, /Драйвер Npcap установлен, но служба захвата не запущена\./);
+  assert.match(notRunning, /npcap-copy-error/);
+  assert.match(notRunning, /data-npcap-diagnostics="npcap_driver_not_running"/);
+  assert.match(notRunning, /<b>Возможные проблемы<\/b>/);
+  assert.match(notRunning, /<b>Как исправить<\/b>/);
+  assert.match(notRunning, /Npcap Packet Driver \(NPF\)/);
+  assert.match(notRunning, /data-action="npcap-install"/);
+  assert.match(notRunning, /data-action="npcap-check"/);
+  assert.match(notRunning, /npcap-unavailable/);
+
+  const notRunningEn = npcapPanelBody({ state: 'missing', code: 'npcap_access_denied' }, { language: 'en' }, h);
+  assert.match(notRunningEn, /<b>Npcap is not working<\/b>/);
+  assert.match(notRunningEn, /Windows does not allow opening the capture driver/);
+  assert.match(notRunningEn, /Possible problems/);
+  assert.match(notRunningEn, /How to fix/);
+  assert.match(notRunningEn, /administrators only/);
+  const notRunningDe = npcapPanelBody({ state: 'missing', code: 'npcap_no_adapters' }, { language: 'de' }, h);
+  assert.match(notRunningDe, /<b>Npcap funktioniert nicht<\/b>/);
+  assert.match(notRunningDe, /Mögliche Probleme/);
+  assert.match(notRunningDe, /So behebst du das Problem/);
+  const notRunningEs = npcapPanelBody({ state: 'missing', code: 'npcap_filter_failed' }, { language: 'es' }, h);
+  assert.match(notRunningEs, /<b>Npcap no funciona<\/b>/);
+  assert.match(notRunningEs, /Posibles problemas/);
+  assert.match(notRunningEs, /Cómo solucionarlo/);
+
   const error = npcapPanelBody({ state: 'error', code: 'helper_missing' }, { language: 'ru' }, h);
   assert.match(error, /mascot-sad\.png/);
   assert.match(error, /Не удалось проверить Npcap/);

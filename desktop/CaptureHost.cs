@@ -50,6 +50,29 @@ class CaptureHost
         public IntPtr dstaddr;
     }
 
+    class AdapterEntry
+    {
+        public string Name = "";
+        public string Description = "";
+        public uint Flags;
+        public bool Loopback;
+        public bool Up;
+        public bool Running;
+        public bool Wireless;
+        public bool DefaultRoute;
+        public int Index;
+    }
+
+    class ProbeResult
+    {
+        public bool Ok;
+        public string Code = "";
+        public string Message = "";
+        public string Adapter = "";
+        public int LinkType;
+        public int Checked;
+    }
+
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool SetDllDirectory(string lpPathName);
 
@@ -343,6 +366,187 @@ class CaptureHost
         return sb.ToString();
     }
 
+    static AdapterEntry ReadAdapterEntry(IntPtr device, int index)
+    {
+        pcap_if d = (pcap_if)Marshal.PtrToStructure(device, typeof(pcap_if));
+        AdapterEntry a = new AdapterEntry();
+        a.Index = index;
+        a.Name = PtrToString(d.name);
+        a.Description = PtrToString(d.description);
+        if (a.Description.Length == 0) a.Description = a.Name;
+        a.Flags = d.flags;
+        a.Loopback = (d.flags & 0x1) != 0;
+        a.Up = (d.flags & 0x2) != 0;
+        a.Running = (d.flags & 0x4) != 0;
+        a.Wireless = (d.flags & 0x8) != 0;
+        string routeId = DefaultRouteAdapterId();
+        a.DefaultRoute = routeId.Length > 0 && a.Name.IndexOf(routeId, StringComparison.OrdinalIgnoreCase) >= 0;
+        return a;
+    }
+
+    static bool TextHasAny(string text, params string[] needles)
+    {
+        for (int i = 0; i < needles.Length; i++)
+        {
+            if (text.IndexOf(needles[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+        return false;
+    }
+
+    static int ProbeScore(AdapterEntry a)
+    {
+        if (a.Loopback || !a.Up || !a.Running) return int.MinValue;
+        string text = (a.Description ?? "") + " " + (a.Name ?? "");
+        int score = 0;
+        if (a.DefaultRoute) score += 200;
+        if (a.Wireless) score += 30;
+        if (TextHasAny(text, "wi-fi", "wifi", "wireless", "wlan")) score += 20;
+        if (TextHasAny(text, "ethernet", "gbe", "realtek", "pcie")) score += 10;
+        if (TextHasAny(text, "wan miniport")) score -= 200;
+        if (TextHasAny(text, "bluetooth", "wi-fi direct", "wifi direct")) score -= 150;
+        if (TextHasAny(text, "virtual", "vpn", "tap", "tun", "hyper-v", "vmware", "virtualbox", "radmin", "wintun", "loopback")) score -= 40;
+        return score;
+    }
+
+    static string ClassifyProbeOpenError(string error)
+    {
+        string text = error ?? "";
+        if (TextHasAny(text, "access is denied", "0x80070005", "access denied", "permission denied", "not permitted"))
+            return "npcap_access_denied";
+        if (TextHasAny(text, "npf driver", "driver isn't running", "driver is not running", "not running", "service", "rpc", "1058", "1068", "1717", "not started", "cannot find the file specified"))
+            return "npcap_driver_not_running";
+        return "npcap_open_failed";
+    }
+
+    static int ProbePriority(string code)
+    {
+        if (code == "npcap_access_denied") return 5;
+        if (code == "npcap_driver_not_running") return 4;
+        if (code == "npcap_filter_failed") return 3;
+        if (code == "npcap_unsupported_adapter") return 2;
+        if (code == "npcap_open_failed") return 1;
+        return 0;
+    }
+
+    static string ProbeJson(ProbeResult probe)
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.Append("{\"ok\":").Append(probe.Ok ? "true" : "false");
+        sb.Append(",\"checked\":").Append(probe.Checked);
+        if (probe.Code.Length > 0) sb.Append(",\"code\":\"").Append(JsonEscape(probe.Code)).Append("\"");
+        if (probe.Adapter.Length > 0) sb.Append(",\"adapter\":\"").Append(JsonEscape(probe.Adapter)).Append("\"");
+        if (probe.Ok) sb.Append(",\"linktype\":").Append(probe.LinkType);
+        sb.Append("}");
+        return sb.ToString();
+    }
+
+    static ProbeResult ProbeNpcap(List<AdapterEntry> entries)
+    {
+        ProbeResult result = new ProbeResult();
+        List<AdapterEntry> candidates = new List<AdapterEntry>();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            AdapterEntry a = entries[i];
+            if (!a.Loopback && a.Up && a.Running) candidates.Add(a);
+        }
+        if (candidates.Count == 0)
+        {
+            result.Code = "npcap_no_adapters";
+            result.Message = "No active network adapters found for capture";
+            return result;
+        }
+        candidates.Sort(delegate(AdapterEntry left, AdapterEntry right)
+        {
+            return ProbeScore(right).CompareTo(ProbeScore(left));
+        });
+        int bestPriority = -1;
+        string bestMessage = "";
+        string bestAdapter = "";
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            AdapterEntry a = candidates[i];
+            result.Checked++;
+            StringBuilder errbuf = new StringBuilder(256);
+            IntPtr handle = pcap_open_live(a.Name, 65536, 0, 100, errbuf);
+            if (handle == IntPtr.Zero)
+            {
+                string openError = errbuf.ToString();
+                if (openError.Length == 0) openError = "Could not open adapter";
+                string code = ClassifyProbeOpenError(openError);
+                if (ProbePriority(code) > bestPriority)
+                {
+                    bestPriority = ProbePriority(code);
+                    result.Code = code;
+                    bestMessage = openError;
+                    bestAdapter = a.Description;
+                }
+                continue;
+            }
+            try
+            {
+                try { pcap_setbuff(handle, 16 * 1024 * 1024); } catch { }
+                int linkType = pcap_datalink(handle);
+                if (!IsSupportedLinkType(linkType))
+                {
+                    string code = "npcap_unsupported_adapter";
+                    if (ProbePriority(code) > bestPriority)
+                    {
+                        bestPriority = ProbePriority(code);
+                        result.Code = code;
+                        bestMessage = "Unsupported link type " + linkType + " on " + a.Description;
+                        bestAdapter = a.Description;
+                    }
+                    continue;
+                }
+                bpf_program fp = new bpf_program();
+                bool compiled = pcap_compile(handle, ref fp, AlbionUdpFilter, 1, 0xffffffff) == 0;
+                bool filterOk = true;
+                if (compiled)
+                {
+                    if (linkType == 1)
+                    {
+                        if (pcap_setfilter(handle, ref fp) != 0) filterOk = false;
+                    }
+                    else
+                    {
+                        try { pcap_setfilter(handle, ref fp); } catch { }
+                    }
+                    try { pcap_freecode(ref fp); } catch { }
+                }
+                else if (linkType == 1)
+                {
+                    filterOk = false;
+                }
+                if (!filterOk)
+                {
+                    string code = "npcap_filter_failed";
+                    if (ProbePriority(code) > bestPriority)
+                    {
+                        bestPriority = ProbePriority(code);
+                        result.Code = code;
+                        bestMessage = "Could not apply capture filter on " + a.Description;
+                        bestAdapter = a.Description;
+                    }
+                    continue;
+                }
+                result.Ok = true;
+                result.Code = "";
+                result.Message = "";
+                result.Adapter = a.Description;
+                result.LinkType = linkType;
+                return result;
+            }
+            finally
+            {
+                try { pcap_close(handle); } catch { }
+            }
+        }
+        result.Code = string.IsNullOrEmpty(result.Code) ? "npcap_open_failed" : result.Code;
+        result.Message = bestMessage.Length > 0 ? bestMessage : "Could not open any capture adapter";
+        result.Adapter = bestAdapter;
+        return result;
+    }
+
     static string NpcapStatus(out string message)
     {
         message = "";
@@ -395,16 +599,18 @@ class CaptureHost
         {
             string message = errbuf.ToString();
             if (message.Length == 0) message = "Npcap is unavailable";
-            WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"npcap_unavailable\",\"message\":\"" + JsonEscape(message) + "\"}");
+            WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"npcap_unavailable\",\"message\":\"" + JsonEscape(message) + "\",\"probe\":{\"ok\":false,\"code\":\"npcap_unavailable\",\"checked\":0}}");
             return 2;
         }
         List<string> items = new List<string>();
+        List<AdapterEntry> entries = new List<AdapterEntry>();
         int index = 0;
         try
         {
             for (IntPtr p = alldevs; p != IntPtr.Zero; p = Marshal.ReadIntPtr(p))
             {
                 items.Add(BuildAdapterJson(p, index));
+                entries.Add(ReadAdapterEntry(p, index));
                 index++;
             }
         }
@@ -412,7 +618,15 @@ class CaptureHost
         {
             pcap_freealldevs(alldevs);
         }
-        WriteStdoutJson("{\"ok\":true,\"adapters\":[" + string.Join(",", items.ToArray()) + "],\"error\":\"\",\"backend\":\"npcap\"}");
+        ProbeResult probe = ProbeNpcap(entries);
+        string adapterJson = "[" + string.Join(",", items.ToArray()) + "]";
+        if (!probe.Ok)
+        {
+            WriteStdoutJson("{\"ok\":false,\"adapters\":" + adapterJson + ",\"error\":\"" + JsonEscape(probe.Code) +
+                "\",\"message\":\"" + JsonEscape(probe.Message) + "\",\"backend\":\"npcap\",\"probe\":" + ProbeJson(probe) + "}");
+            return 2;
+        }
+        WriteStdoutJson("{\"ok\":true,\"adapters\":" + adapterJson + ",\"error\":\"\",\"backend\":\"npcap\",\"probe\":" + ProbeJson(probe) + "}");
         return 0;
     }
 
@@ -422,7 +636,8 @@ class CaptureHost
         string code = NpcapStatus(out message);
         if (code.Length > 0)
         {
-            WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"" + code + "\",\"message\":\"" + JsonEscape(message) + "\"}");
+            WriteStdoutJson("{\"ok\":false,\"adapters\":[],\"error\":\"" + code + "\",\"message\":\"" + JsonEscape(message) +
+                "\",\"probe\":{\"ok\":false,\"code\":\"" + JsonEscape(code) + "\",\"checked\":0}}");
             return 2;
         }
         return ListNpcapAdapters();

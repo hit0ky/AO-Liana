@@ -1,6 +1,6 @@
-- Калькулятор крафта теперь показывает, сколько материалов и серебра нужно купить с учётом возврата ресурсов.
-- При выборе предмета или тира Лиана сама выбирает лучший город для крафта и подсказывает его.
-- В строках материалов количество к покупке выделено отдельно, а количество до возврата и примерный возврат показаны рядом.
-- The crafting calculator now shows how many materials and how much silver you need to buy after resource returns.
-- When you pick an item or tier, Liana automatically selects the best crafting city and recommends it.
-- Material rows highlight the quantity to buy, with the amount before return and the estimated return shown next to it.
+- Npcap теперь проверяется по-настоящему: открывается активный сетевой адаптер и применяется фильтр захвата.
+- Если Npcap установлен, но не работает, показываются возможные проблемы и варианты исправления.
+- После успешной проверки в настройках видно, какой адаптер открыт и что фильтр захвата применён.
+- Npcap is now tested for real: AO Liana opens an active network adapter and applies the capture filter.
+- If Npcap is installed but not working, possible problems and how to fix them are shown.
+- After a successful check, Settings show which adapter was opened and that the capture filter was applied.

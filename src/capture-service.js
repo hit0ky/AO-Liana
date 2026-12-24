@@ -140,27 +140,27 @@ export function createCaptureService({
       try {
         proc = spawnImpl(helper(), ['--list'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) {
-        finish({ ok: false, adapters: [], error: 'helper_missing', message: e.message });
+        finish({ ok: false, adapters: [], error: 'helper_missing', message: e.message, probe: null });
         return;
       }
       const timer = setTimeout(() => {
         try { proc.kill(); } catch {}
-        finish({ ok: false, adapters: [], error: 'list_timeout', message: '' });
+        finish({ ok: false, adapters: [], error: 'list_timeout', message: '', probe: null });
       }, LIST_TIMEOUT_MS);
       timer.unref?.();
       proc.stdout?.on('data', chunk => { out += chunk.toString('utf8'); });
       proc.stderr?.on('data', () => {});
       proc.on('error', e => {
         clearTimeout(timer);
-        finish({ ok: false, adapters: [], error: e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', message: e.message });
+        finish({ ok: false, adapters: [], error: e.code === 'ENOENT' ? 'helper_missing' : 'helper_failed', message: e.message, probe: null });
       });
       proc.on('close', () => {
         clearTimeout(timer);
         try {
           const data = JSON.parse(out.trim());
-          finish({ ok: !!data.ok, adapters: Array.isArray(data.adapters) ? data.adapters : [], error: data.error || '', message: data.message || '', backend: data.backend || '' });
+          finish({ ok: !!data.ok, adapters: Array.isArray(data.adapters) ? data.adapters : [], error: data.error || '', message: data.message || '', backend: data.backend || '', probe: data.probe && typeof data.probe === 'object' ? data.probe : null });
         } catch {
-          finish({ ok: false, adapters: [], error: 'helper_failed', message: 'Invalid helper output' });
+          finish({ ok: false, adapters: [], error: 'helper_failed', message: 'Invalid helper output', probe: null });
         }
       });
     });
@@ -405,7 +405,7 @@ export function createCaptureService({
   async function adapters() {
     const result = await listAdapters(true);
     const recommended = result.ok ? pickAdapter(result.adapters) : null;
-    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', recommended: recommended ? recommended.name : '' };
+    return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', probe: result.probe || null, recommended: recommended ? recommended.name : '' };
   }
 
   function destroy() {
