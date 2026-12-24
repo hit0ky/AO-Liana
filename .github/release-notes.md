@@ -1,2 +1,4 @@
+- Исправлен запуск AO Liana после обновления 2.6.3: окно могло открываться пустым из-за отсутствующего в сборке модуля напоминаний об окончании эффектов.
 - Исправлен Alt+Tab из окна AO Liana: переключение теперь срабатывает с первого нажатия — оверлеи скрываются, пока активно окно программы.
+- Fixed AO Liana not starting after the 2.6.3 update: the window could open blank because the effect-expiry reminder module was missing from the build.
 - Fixed Alt+Tab from the AO Liana window: switching now works on the first press — overlays hide while the app window is active.
