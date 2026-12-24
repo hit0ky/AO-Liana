@@ -743,8 +743,11 @@ test('GearUP Booster adapters and hints are recognized', () => {
   const panel = captureAdapterBody({ adapters, adapterChoice: '' }, h);
   assert.match(panel, /GearUP Virtual Network Adapter · 10\.0\.0\.2 · основной маршрут · GearUP/);
   assert.match(panel, /capture-gearup-hint/);
-  assert.match(panel, /Переключите способ захвата на WinDivert/);
+  assert.match(panel, /выберите адаптер GearUP в списке ниже/);
   assert.match(panel, /Routing Mode/);
+  const available = captureAdapterBody({ adapters, adapterChoice: '', windivert: { ok: true, available: true } }, h);
+  assert.match(available, /Переключите способ захвата на WinDivert/);
+  assert.match(available, /Routing Mode/);
   const windivert = captureAdapterBody({ adapters, adapterChoice: '', backendMode: 'windivert', windivert: { ok: true, available: true } }, h);
   assert.match(windivert, /capture-gearup-hint/);
   assert.match(windivert, /Process Mode/);

@@ -1,4 +1,4 @@
-AO Liana 2.6.8 for Windows x64
+AO Liana 2.6.9 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.6.8:
-- The capture network adapter can now be changed while capture is running: capture restarts on the selected adapter automatically, and the manual choice is saved for overlay and autostart launches. WinDivert/zapret adapters are deprioritized by automatic selection.
+What's new in 2.6.9:
+- Added a WinDivert capture method: it intercepts game packets at the system level, so it sees traffic through zapret, VPN and WARP and does not depend on a network adapter. Added GearUP Booster support: the app detects it, accounts for it in automatic adapter selection and suggests Routing Mode and the GearUP adapter.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -158,7 +158,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.6.8 для Windows x64
+AO Liana 2.6.9 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -167,8 +167,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.6.8:
-- Сетевой адаптер для захвата теперь можно менять во время работы: захват сам перезапускается на выбранном адаптере, а ручной выбор сохраняется для оверлея и автозапуска. WinDivert/zapret-адаптеры реже выбираются автоматически.
+Что нового в 2.6.9:
+- Добавлен способ захвата WinDivert: он перехватывает игровые пакеты на системном уровне, поэтому видит трафик через zapret, VPN и WARP и не зависит от сетевого адаптера. Добавлена поддержка GearUP Booster: приложение распознаёт его, включается в авто-выбор адаптера и подсказывает режим Routing Mode и адаптер GearUP.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

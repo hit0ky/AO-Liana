@@ -405,7 +405,9 @@ export function captureAdapterBody(ui = {}, h = {}) {
   const gearupHint = gearup
     ? (backendMode === 'windivert'
       ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация): в Process Mode трафик игры упаковывается драйвером GearUP в туннель и может быть не виден пассивному захвату. Если пакеты не поступают, смените режим GearUP и перезапустите захват.</p>'
-      : '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. GearUP заворачивает игровые пакеты в свой туннель, поэтому через Npcap захват часто не видит Albion Online. Переключите способ захвата на WinDivert, а в GearUP включите режим Routing Mode (маршрутизация): в Process Mode игровые пакеты скрыты внутри туннеля GearUP.</p>')
+      : (windivertAvailable || backendMode === 'windivert'
+        ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. GearUP заворачивает игровые пакеты в свой туннель, поэтому через Npcap захват часто не видит Albion Online. Переключите способ захвата на WinDivert и включите в GearUP режим Routing Mode (маршрутизация). Если WinDivert не используется, в Routing Mode можно выбрать адаптер GearUP в списке ниже. В Process Mode игровые пакеты скрыты внутри туннеля GearUP.</p>'
+        : '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация) и выберите адаптер GearUP в списке ниже: через Npcap на физическом адаптере игровые пакеты не видны, а в Process Mode они скрыты внутри туннеля GearUP. Для захвата без привязки к адаптеру нужен WinDivert.</p>'))
     : '';
   return '<div class="panel-head"><div class="panel-title">' + I('route') + 'Захват трафика</div>' +
     '<div class="panel-tools">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div></div>' +
@@ -455,7 +457,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
       (NPCAP_DIAGNOSTIC_CODES.includes(ui.adaptersError) ? npcapDiagnosticsHtml(ui.adaptersError, 'ru', { collapsible: true, open: true }) : '') : '') +
     '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap или WinDivert: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения; WinDivert используется, если установлен zapret или трафик идёт через VPN.</div>' +
     (hasVpnAdapter(adapters) ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в настройках → «Захват трафика» или переключите способ захвата на WinDivert: игровые пакеты могут идти мимо физического адаптера.</div>' : '') +
-    (gearup ? '<div class="muted capture-note capture-gearup-note">Обнаружен GearUP Booster. Если захват не видит Albion Online, переключите способ захвата на WinDivert в настройках → «Захват трафика» и включите в GearUP режим Routing Mode (маршрутизация): в Process Mode игровые пакеты скрыты внутри туннеля GearUP.</div>' : '') +
+    (gearup ? '<div class="muted capture-note capture-gearup-note">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация) и выберите адаптер GearUP в настройках → «Захват трафика» или переключите способ захвата на WinDivert: в Process Mode игровые пакеты скрыты внутри туннеля GearUP.</div>' : '') +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }
