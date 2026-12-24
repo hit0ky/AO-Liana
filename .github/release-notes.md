@@ -1,6 +1,2 @@
-- Счётчик сообщества теперь суммирует скачивания Windows-сборок всех версий без повторного учёта одной версии.
-- Оверлей показывается только поверх Albion Online, окон AO Liana и во время его перемещения или настройки.
-- У плашки «Проверено» появилась подсказка со статусом каждого источника данных; клик проверяет данные снова.
-- The community counter now sums Windows downloads across all versions without double-counting a release.
-- The overlay is shown only over Albion Online, AO Liana windows and while moving or editing it.
-- Hovering the "Checked" pill shows a per-source data status tooltip; click it to check again.
+- Список «Что нового» в окне обновления теперь показывается только на выбранном языке интерфейса.
+- The "What's new" list in the update window now shows only the selected interface language.

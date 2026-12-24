@@ -1,4 +1,4 @@
-AO Liana 2.5.16 for Windows x64
+AO Liana 2.5.17 for Windows x64
 ================================
 
 ENGLISH
@@ -10,13 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.16:
-- The community counter now sums Windows downloads across all versions
-  without double-counting.
-- The overlay is shown only over Albion Online, AO Liana windows and while
-  moving or editing it.
-- Hovering the "Checked" pill shows a per-source data status tooltip; click
-  it to check again.
+What's new in 2.5.17:
+- The "What's new" list in the update window now shows only the selected
+  interface language.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -159,7 +155,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.16 для Windows x64
+AO Liana 2.5.17 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -168,13 +164,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.16:
-- Счётчик сообщества теперь суммирует скачивания Windows-сборок всех версий
-  без повторного учёта одной версии.
-- Оверлей показывается только поверх Albion Online, окон AO Liana и во время
-  его перемещения или настройки.
-- При наведении на плашку «Проверено» появляется подсказка со статусом каждого
-  источника данных; клик проверяет данные снова.
+Что нового в 2.5.17:
+- Список «Что нового» в окне обновления теперь показывается только на
+  выбранном языке интерфейса.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

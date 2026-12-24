@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGUAGES, normalizeLanguage, localeOf, translate, cityLabel } from '../src/i18n.js';
+import { LANGUAGES, normalizeLanguage, localeOf, translate, cityLabel, notesForLanguage } from '../src/i18n.js';
 
 test('language helpers normalize and map supported locales', () => {
   assert.deepEqual(LANGUAGES, ['ru', 'en', 'de', 'es']);
@@ -144,6 +144,29 @@ test('Black Market city label is translated in every language', () => {
   assert.equal(cityLabel('Black Market', 'de'), 'Schwarzmarkt');
   assert.equal(cityLabel('Black Market', 'es'), 'Mercado Negro');
   assert.equal(cityLabel('Caerleon', 'ru'), 'Caerleon');
+});
+
+test('release notes show only the selected interface language', () => {
+  const mixed = [
+    'Счётчик сообщества суммирует все версии.',
+    'Оверлей показывается только поверх Albion Online.',
+    'The community counter sums all versions.',
+    'The overlay is shown only over Albion Online.'
+  ];
+  assert.deepEqual(notesForLanguage(mixed, 'ru'), [
+    'Счётчик сообщества суммирует все версии.',
+    'Оверлей показывается только поверх Albion Online.'
+  ]);
+  for (const language of ['en', 'de', 'es']) {
+    assert.deepEqual(notesForLanguage(mixed, language), [
+      'The community counter sums all versions.',
+      'The overlay is shown only over Albion Online.'
+    ]);
+  }
+  assert.deepEqual(notesForLanguage(['English only'], 'ru'), ['English only']);
+  assert.deepEqual(notesForLanguage(['Только русский'], 'en'), ['Только русский']);
+  assert.deepEqual(notesForLanguage([], 'ru'), []);
+  assert.deepEqual(notesForLanguage(null, 'en'), []);
 });
 
 test('translate caches repeated strings and keeps surrounding whitespace', () => {

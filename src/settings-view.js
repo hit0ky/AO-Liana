@@ -1,4 +1,4 @@
-import { translate, normalizeLanguage, localeOf } from './i18n.js';
+import { translate, normalizeLanguage, localeOf, notesForLanguage } from './i18n.js';
 import { mascotImg } from './mascot.js';
 import { NPCAP_INSTALL_URL, npcapInstallErrorMessage, npcapCaptureErrorMessage } from './capture-view.js';
 
@@ -65,9 +65,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
   const releaseUrl = safeHref(update?.releaseUrl);
   const autoCheck = prefs.autoCheckUpdates !== false;
   const hasAsset = Boolean(update?.assetName);
-  const notes = Array.isArray(update?.releaseNotes)
-    ? update.releaseNotes.map(note => String(note ?? '').trim()).filter(Boolean).slice(0, 6)
-    : [];
+  const notes = notesForLanguage(update?.releaseNotes, language).slice(0, 6);
   const notesBlock = notes.length
     ? '<div class="update-notes"><b>' + esc(t('Что нового')) + '</b><ul>' + notes.map(note => '<li>' + esc(note) + '</li>').join('') + '</ul></div>'
     : '';

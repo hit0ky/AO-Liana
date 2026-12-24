@@ -1,4 +1,4 @@
-import { translate } from './i18n.js';
+import { translate, notesForLanguage } from './i18n.js';
 
 export const MASCOT_EMOTIONS = Object.freeze(['wave', 'happy', 'angry', 'party', 'sad', 'think', 'sleepy', 'sparkle']);
 
@@ -111,9 +111,7 @@ export function updateReminderBody(update = {}, language = 'ru') {
     : '';
   const manual = '<a class="btn' + (canAuto ? '' : ' primary') + '" href="' + escape(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' +
     escape(t(canAuto ? 'Открыть релиз на GitHub' : 'Скачать обновление')) + '</a>';
-  const notes = Array.isArray(update?.releaseNotes)
-    ? update.releaseNotes.map(note => String(note ?? '').trim()).filter(Boolean).slice(0, 4)
-    : [];
+  const notes = notesForLanguage(update?.releaseNotes, language).slice(0, 4);
   const notesHtml = notes.length
     ? '<div class="update-reminder-notes"><b>' + escape(t('Что нового')) + '</b><ul>' + notes.map(note => '<li>' + escape(note) + '</li>').join('') + '</ul></div>'
     : '';

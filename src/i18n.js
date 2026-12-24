@@ -1285,6 +1285,13 @@ export function translate(text, language) {
   return out;
 }
 const LOCALIZED_ATTRS = ['title', 'aria-label', 'placeholder'];
+export function notesForLanguage(notes, language = 'ru') {
+  const list = Array.isArray(notes) ? notes.map(note => String(note ?? '').trim()).filter(Boolean) : [];
+  if (!list.length) return [];
+  const wantCyrillic = normalizeLanguage(language, 'ru') === 'ru';
+  const matching = list.filter(note => CYRILLIC.test(note) === wantCyrillic);
+  return matching.length ? matching : list;
+}
 export function localize(root, language) {
   if (!dictionaries[language] || !root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
