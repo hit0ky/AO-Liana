@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.5.25 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.25/AO-Liana-2.5.25-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.5.26 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.26/AO-Liana-2.5.26-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.25:** Npcap is now tested for real: AO Liana opens an active adapter and applies the capture filter, shows the verified adapter, and lists possible problems and fixes if Npcap is installed but not working.
+**What's new in 2.5.26:** One-button Npcap setup: AO Liana downloads the official installer, verifies the signature and starts it with capture options already configured, shows a step-by-step guide, and starts capture automatically after the check.
 
 ## Features
 
@@ -33,10 +33,19 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.5.25-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.25/AO-Liana-2.5.25-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.5.26-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.26/AO-Liana-2.5.26-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
-3. Capture features need **Npcap**; installing it is optional. Install manually from [npcap.com](https://npcap.com/) in WinPcap API-compatible mode without the administrators-only restriction, or use **Settings → Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. If the download is blocked by a VPN, proxy or network filter, use **Install from file**. Auto-install starts only after your action; without Npcap the rest of the app works.
+3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
+
+### Npcap installation
+
+1. **Settings → Npcap → Install Npcap**.
+2. Confirm the Windows UAC prompt.
+3. In the Npcap installer click **I Agree → Install → Finish** — options are locked to WinPcap compatibility, non-admin capture, without loopback/Wi-Fi extras.
+4. AO Liana verifies that capture really works and starts it automatically.
+
+The free Npcap installer cannot be silent (official `/S` is OEM-only), so the installer window always appears. Without internet or a blocked `npcap.com`, download the installer from [npcap.com](https://npcap.com/) and use **Install from file**.
 
 ## Data and legacy folder
 
@@ -68,15 +77,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.25** release archives:
+For the **v2.5.26** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.25-Windows-x64.zip` | 39261578 bytes | `ec73ae51ff68813db39d021f5182e68a95d332a68b8dd89d5d80dd377fab17ae` |
-| `AO-Liana-2.5.25-Source.zip` | 3130784 bytes | `8967ff3ebb84582e377417a37ab8254c15ca6c50c1177df737a03cc71ac66019` |
+| `AO-Liana-2.5.26-Windows-x64.zip` | pending | `pending` |
+| `AO-Liana-2.5.26-Source.zip` | pending | `pending` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.25-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.26-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -97,9 +106,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.5.25 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.25/AO-Liana-2.5.25-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.5.26 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.26/AO-Liana-2.5.26-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.25:** Npcap теперь проверяется по-настоящему: AO Liana открывает активный адаптер и применяет фильтр захвата, показывает проверенный адаптер, а если Npcap установлен, но не работает — возможные проблемы и способы исправления.
+**Что нового в 2.5.26:** Установка Npcap одной кнопкой: AO Liana скачивает официальный установщик, проверяет подпись и запускает его с уже настроенными параметрами захвата, показывает пошаговый гайд, а после проверки захват запускается автоматически.
 
 ## Возможности
 
@@ -124,10 +133,19 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.5.25-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.25/AO-Liana-2.5.25-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.5.26-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.26/AO-Liana-2.5.26-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
-3. Для функций с захватом нужен **Npcap**; его установка опциональна. Установите вручную с [npcap.com](https://npcap.com/) в режиме WinPcap API-compatible без ограничения доступа только для администраторов или используйте **«Настройки → Npcap»**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»**. Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
+3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
+
+### Установка Npcap
+
+1. **«Настройки → Npcap → Установить Npcap»**.
+2. Подтвердите запрос Windows UAC.
+3. В установщике Npcap нажмите **«I Agree» → «Install» → «Finish»** — параметры уже зафиксированы: совместимость с WinPcap, захват без прав администратора, без лишних компонентов loopback/Wi-Fi.
+4. AO Liana проверит, что захват реально работает, и запустит его автоматически.
+
+Бесплатный установщик Npcap не умеет работать в тихом режиме (официальный `/S` только для OEM), поэтому окно установщика всегда появляется. Без интернета или при блокировке `npcap.com` скачайте установщик с [npcap.com](https://npcap.com/) и используйте **«Установить из файла»**.
 
 ## Данные и legacy-папка
 
@@ -159,15 +177,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.25**:
+Для архивов релиза **v2.5.26**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.25-Windows-x64.zip` | 39261578 bytes | `ec73ae51ff68813db39d021f5182e68a95d332a68b8dd89d5d80dd377fab17ae` |
-| `AO-Liana-2.5.25-Source.zip` | 3130784 bytes | `8967ff3ebb84582e377417a37ab8254c15ca6c50c1177df737a03cc71ac66019` |
+| `AO-Liana-2.5.26-Windows-x64.zip` | pending | `pending` |
+| `AO-Liana-2.5.26-Source.zip` | pending | `pending` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.25-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.26-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

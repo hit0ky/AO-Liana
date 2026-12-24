@@ -79,7 +79,7 @@ try {
     Write-Result @{ ok = $true; status = 'verified'; exitCode = 0; message = '' }
     exit 0
   }
-  $process = Start-Process -FilePath $SetupPath -ArgumentList '/winpcap_mode=enforced /admin_only=disabled' -Verb RunAs -PassThru -Wait
+  $process = Start-Process -FilePath $SetupPath -ArgumentList '/winpcap_mode=enforced /admin_only=disabled /loopback_support=disabled /dot11_support=disabled /force' -Verb RunAs -PassThru -Wait
   $code = $process.ExitCode
   if ($code -eq 0 -or $code -eq 3010) {
     $reboot = ($code -eq 3010)

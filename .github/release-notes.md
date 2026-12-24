@@ -1,6 +1,6 @@
-- Npcap теперь проверяется по-настоящему: открывается активный сетевой адаптер и применяется фильтр захвата.
-- Если Npcap установлен, но не работает, показываются возможные проблемы и варианты исправления.
-- После успешной проверки в настройках видно, какой адаптер открыт и что фильтр захвата применён.
-- Npcap is now tested for real: AO Liana opens an active network adapter and applies the capture filter.
-- If Npcap is installed but not working, possible problems and how to fix them are shown.
-- After a successful check, Settings show which adapter was opened and that the capture filter was applied.
+- Кнопка «Установить Npcap» скачивает официальный установщик, проверяет подпись и запускает его с уже настроенными параметрами захвата.
+- В настройках появился пошаговый гайд по установке, а после проверки захват запускается автоматически.
+- Добавлен /force и отключены ненужные компоненты, чтобы установщик не задавал лишних вопросов.
+- The "Install Npcap" button downloads the official installer, verifies the signature and starts it with capture options already configured.
+- Settings now show a step-by-step installation guide, and capture starts automatically after Npcap is verified.
+- Added /force and disabled unneeded components so the installer skips extra questions.

@@ -21,9 +21,12 @@ test('Npcap download resolution uses the newest official installer version', () 
   });
 });
 
-test('Npcap install flags enable WinPcap compatibility and allow non-admin capture', () => {
+test('Npcap install flags enable WinPcap compatibility, allow non-admin capture and skip extra prompts', () => {
   assert.match(NPCAP_INSTALL_FLAGS, /\/winpcap_mode=enforced/);
   assert.match(NPCAP_INSTALL_FLAGS, /\/admin_only=disabled/);
+  assert.match(NPCAP_INSTALL_FLAGS, /\/loopback_support=disabled/);
+  assert.match(NPCAP_INSTALL_FLAGS, /\/dot11_support=disabled/);
+  assert.match(NPCAP_INSTALL_FLAGS, /\/force/);
 });
 
 test('Npcap installer downloads, verifies, installs and detects Npcap automatically', async () => {

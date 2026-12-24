@@ -250,6 +250,13 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     ? '<div class="npcap-unavailable"><b>' + esc(t('Без Npcap не будут работать:')) + '</b><ul>' +
       unavailableItems.map(item => '<li>' + esc(t(item)) + '</li>').join('') + '</ul></div>'
     : '';
+  const guideHtml = !busy && rawState === 'missing' && canInstall
+    ? '<div class="npcap-guide"><b>' + esc(t('Установка Npcap')) + '</b><ol>' +
+      '<li>' + esc(t('Нажмите «Установить Npcap».')) + '</li>' +
+      '<li>' + esc(t('Подтвердите UAC и нажмите «I Agree» → «Install» → «Finish» — параметры уже настроены.')) + '</li>' +
+      '<li>' + esc(t('Захват запустится автоматически после проверки Npcap.')) + '</li>' +
+      '</ol></div>'
+    : '';
 
   if (busy) {
     if (installStatus === 'downloading') {
@@ -258,7 +265,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
       progressHtml = progressBar('Загрузка установщика Npcap…');
     } else {
       headline = t('Идёт установка Npcap…');
-      detail = t('Установите Npcap в открывшемся окне: подтвердите запрос UAC и следуйте шагам установщика. Захват запустится автоматически.');
+      detail = t('Установите Npcap в открывшемся окне: подтвердите запрос UAC и нажмите «I Agree» → «Install» → «Finish». Параметры уже настроены, захват запустится автоматически.');
       progressHtml = progressBar('Идёт установка Npcap…');
     }
     actions = checkButton(true);
@@ -312,6 +319,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
       '</div>' +
       diagnosticsHtml +
       probeHtml +
+      guideHtml +
       unavailableHtml +
       progressHtml +
       '<div class="npcap-actions">' + actions + '</div>' +

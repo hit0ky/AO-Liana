@@ -11,7 +11,7 @@ const moduleRoot = path.dirname(fileURLToPath(import.meta.url));
 export const NPCAP_HOMEPAGE = 'https://npcap.com/';
 export const NPCAP_DEFAULT_VERSION = '1.90';
 export const NPCAP_DOWNLOAD_BASE = 'https://npcap.com/dist/';
-export const NPCAP_INSTALL_FLAGS = '/winpcap_mode=enforced /admin_only=disabled';
+export const NPCAP_INSTALL_FLAGS = '/winpcap_mode=enforced /admin_only=disabled /loopback_support=disabled /dot11_support=disabled /force';
 
 function compareVersions(a, b) {
   const left = String(a).split('.').map(Number);

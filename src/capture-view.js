@@ -43,7 +43,7 @@ export function npcapBanner(code, state = {}) {
   if (!codeActive && !stateActive) return '';
   let message;
   if (status === 'downloading') message = 'Загрузка установщика Npcap… Подождите, это займёт несколько секунд.';
-  else if (status === 'installing') message = 'Установите Npcap в открывшемся окне: подтвердите запрос UAC и следуйте шагам установщика. Захват запустится автоматически.';
+  else if (status === 'installing') message = 'Установите Npcap в открывшемся окне: подтвердите запрос UAC и нажмите «I Agree» → «Install» → «Finish». Параметры уже настроены, захват запустится автоматически.';
   else if (status === 'error') message = installErrorText[state.error] || installErrorText.install_failed;
   else if (status === 'cancelled') message = installErrorText.cancelled;
   else if (status === 'installed') message = 'Npcap установлен. Запускаем захват…';
