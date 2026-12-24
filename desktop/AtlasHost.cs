@@ -40,20 +40,9 @@ internal static class NativeInput
 
 internal static class OverlayForeground
 {
-    private static uint selfPid;
     private static IntPtr cachedWindow;
     private static uint cachedPid;
     private static bool cachedAllowed;
-
-    private static uint SelfPid()
-    {
-        if (selfPid == 0)
-        {
-            try { using (Process current = Process.GetCurrentProcess()) selfPid = (uint)current.Id; }
-            catch { }
-        }
-        return selfPid;
-    }
 
     public static bool Allowed(bool settings)
     {
@@ -63,7 +52,6 @@ internal static class OverlayForeground
         uint pid;
         NativeInput.GetWindowThreadProcessId(foreground, out pid);
         if (pid == 0) return false;
-        if (pid == SelfPid()) return true;
         if (foreground == cachedWindow && pid == cachedPid) return cachedAllowed;
         bool allowed = false;
         try
@@ -1315,6 +1303,15 @@ internal sealed class AtlasWindow : Form
         }
     }
 
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        if (closing) return;
+        OverlayWindow activeOverlay = overlay;
+        if (activeOverlay != null && !activeOverlay.IsDisposed) activeOverlay.OnAppActivated();
+        if (lootOverlay != null && !lootOverlay.IsDisposed) lootOverlay.OnAppActivated();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (e.CloseReason == CloseReason.UserClosing && !exiting)
@@ -2090,6 +2087,7 @@ internal sealed class OverlayWindow : Form
     private const string RenderHostClass = "Chrome_RenderWidgetHostHWND";
     private const int GwlExStyle = -20;
     private const int WsExTransparent = 0x00000020;
+    private const int WmMouseActivate = 0x0021;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
@@ -2106,6 +2104,12 @@ internal sealed class OverlayWindow : Form
             cp.ExStyle |= 0x00000080 | 0x08000000;
             return cp;
         }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmMouseActivate) { m.Result = (IntPtr)3; return; }
+        base.WndProc(ref m);
     }
 
     public OverlayWindow(CoreWebView2Environment environment)
@@ -2198,6 +2202,19 @@ internal sealed class OverlayWindow : Form
             ApplyClickThrough(true);
             if (Visible) Hide();
         }
+    }
+
+    // Overlays must not stay visible (or keep their WebViews alive on screen) while the main window is active,
+    // otherwise they show up as unactivatable windows and swallow the first Alt+Tab press.
+    public void OnAppActivated()
+    {
+        if (IsDisposed || !active || moveMode) return;
+        foregroundAllowed = false;
+        hoverHot = false;
+        hoverTimer.Stop();
+        StopAnimation();
+        ApplyClickThrough(true);
+        if (Visible) Hide();
     }
 
     private void ApplyOpacity()
@@ -2848,6 +2865,15 @@ internal sealed class LootOverlayWindow : Form
         if (editMode) EnterEdit();
         else if (lootVisible) ShowLoot();
         else EnsureWarm();
+    }
+
+    public void OnAppActivated()
+    {
+        if (IsDisposed || closingForm || !active || editMode) return;
+        foregroundAllowed = false;
+        if (Visible) Hide();
+        if (Math.Abs(Opacity) > 0.001) Opacity = 0;
+        ApplyPassThrough(false, true);
     }
 
     private bool ForegroundAllowed()
