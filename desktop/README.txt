@@ -1,4 +1,4 @@
-AO Liana 2.6.7 for Windows x64
+AO Liana 2.6.8 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.6.7:
-- Top-bar stat cards now have fixed widths: when fame and other values appear, the row no longer shifts or jumps.
+What's new in 2.6.8:
+- The capture network adapter can now be changed while capture is running: capture restarts on the selected adapter automatically, and the manual choice is saved for overlay and autostart launches. WinDivert/zapret adapters are deprioritized by automatic selection.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -158,7 +158,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.6.7 для Windows x64
+AO Liana 2.6.8 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -167,8 +167,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.6.7:
-- Карточки статистики в верхней панели получили фиксированную ширину: при появлении фейма и других значений ряд больше не сдвигается и не прыгает.
+Что нового в 2.6.8:
+- Сетевой адаптер для захвата теперь можно менять во время работы: захват сам перезапускается на выбранном адаптере, а ручной выбор сохраняется для оверлея и автозапуска. WinDivert/zapret-адаптеры реже выбираются автоматически.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

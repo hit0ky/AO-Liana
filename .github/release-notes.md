@@ -1,2 +1,2 @@
-- Карточки статистики в верхней панели получили фиксированную ширину: при появлении фейма и других значений ряд больше не сдвигается и не прыгает.
-- Top-bar stat cards now have fixed widths: when fame and other values appear, the row no longer shifts or jumps.
+- Сетевой адаптер для захвата теперь можно менять прямо во время работы: захват сам перезапустится на выбранном адаптере, а ручной выбор сохраняется и используется при включении оверлея и автозапуске. WinDivert/zapret-адаптеры реже выбираются автоматически.
+- The capture network adapter can now be changed while capture is running: capture restarts on the selected adapter automatically, and the manual choice is saved and used when the overlay or autostart launches capture. WinDivert/zapret adapters are deprioritized by automatic selection.
