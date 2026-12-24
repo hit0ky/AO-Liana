@@ -1,4 +1,4 @@
-AO Liana 2.5.20 for Windows x64
+AO Liana 2.5.21 for Windows x64
 ================================
 
 ENGLISH
@@ -10,9 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.5.20:
-- The Discord invite is now discovered and validated automatically through
-  Discord's public server widget and invite API, without manual edits.
+What's new in 2.5.21:
+- The sidebar Discord card now links to both hit0ky.'s profile and the
+  AO Liana Discord server, with copy buttons for the nickname and invite.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -33,10 +33,11 @@ Automatic update checks at startup and every 30 minutes can be turned off in
 Settings -> Updates; manual checks stay available. Updates require SHA-256
 and are verified before extraction and installation. A running download,
 checksum check or extraction can be cancelled in Settings -> Updates.
-The sidebar Discord card opens the AO Liana Discord server; the current invite
-is discovered automatically through Discord's public server widget, validated
-via the Discord API and refreshed on startup and every 30 minutes, and the
-button below copies the current link. No telemetry is sent.
+The sidebar Discord card has links to hit0ky.'s Discord profile and the
+AO Liana Discord server; the current invite is discovered automatically
+through Discord's public server widget, validated via the Discord API and
+refreshed on startup and every 30 minutes. The buttons below copy the
+nickname and the current invite link. No telemetry is sent.
 Release archives are built by GitHub Actions from a v* tag, with SHA256SUMS.txt
 attached to workflow-built releases. Verify downloads with
 Get-FileHash -Algorithm SHA256; the build is unsigned, see SECURITY.md.
@@ -150,14 +151,15 @@ unavailable.
 The live session stat counters (PvE fame, fame credits, Might, Favor) are
 always shown in the app's top bar.
 
-The sidebar Discord card opens the AO Liana Discord server in the browser; the
-small button below it copies the current invite link to the clipboard.
+The sidebar Discord card opens hit0ky.'s Discord profile and the AO Liana Discord
+server in the browser; the small buttons below copy the hit0ky. nickname and
+the current invite link to the clipboard.
 
 --------------------------------
 
 РУССКИЙ
 
-AO Liana 2.5.20 для Windows x64
+AO Liana 2.5.21 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -166,9 +168,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.5.20:
-- Приглашение в Discord теперь автоматически находится и проверяется через
-  публичный виджет сервера и API Discord, без ручных правок.
+Что нового в 2.5.21:
+- Карточка Discord в боковой панели теперь содержит ссылки и на профиль hit0ky.,
+  и на Discord-сервер AO Liana, а также кнопки копирования ника и приглашения.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -190,10 +192,11 @@ AvalonAtlas — legacy-название папки от ранних верси�
 Обновления требуют SHA-256 и проверяются до распаковки и установки.
 Начавшуюся загрузку, проверку контрольной суммы или распаковку можно
 отменить в разделе «Настройки → Обновления».
-Карточка Discord в боковой панели открывает Discord-сервер AO Liana; актуальное
-приглашение автоматически находится через публичный виджет сервера Discord,
-проверяется через API Discord и обновляется при запуске и раз в 30 минут,
-а кнопка под ней копирует текущую ссылку. Телеметрия не отправляется.
+Карточка Discord в боковой панели содержит ссылки на профиль hit0ky. и на
+Discord-сервер AO Liana; актуальное приглашение автоматически находится через
+публичный виджет сервера Discord, проверяется через API Discord и обновляется
+при запуске и раз в 30 минут. Кнопки под ссылками копируют ник и текущую
+ссылку-приглашение. Телеметрия не отправляется.
 Релизные архивы собираются через GitHub Actions из тега v*; к сборкам
 прикрепляется SHA256SUMS.txt. Проверяйте скачанное через
 Get-FileHash -Algorithm SHA256; сборка не подписана, см. SECURITY.md.
@@ -306,5 +309,6 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 Живые счётчики статистики за сессию (слава PvE, свободка, могущество,
 благосклонность) всегда видны в верхней панели приложения.
 
-Карточка Discord в боковой панели открывает Discord-сервер AO Liana в браузере,
-а маленькая кнопка под ней копирует текущую ссылку-приглашение в буфер обмена.
+Карточка Discord в боковой панели открывает профиль hit0ky. и Discord-сервер
+AO Liana в браузере, а маленькие кнопки под ними копируют ник hit0ky. и текущую
+ссылку-приглашение в буфер обмена.

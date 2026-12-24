@@ -1,2 +1,2 @@
-- Приглашение в Discord теперь автоматически находится через публичный виджет сервера и проверяется через API Discord — ссылка в боковой панели обновляется без ручных правок.
-- The Discord invite is now discovered automatically through the public server widget and validated via the Discord API, so the sidebar link updates without manual edits.
+- В карточке Discord в боковой панели снова есть ссылка на профиль hit0ky. — теперь вместе со ссылкой на Discord-сервер AO Liana и кнопками копирования ника и приглашения.
+- The sidebar Discord card now includes the hit0ky. profile link again, alongside the AO Liana Discord server link, with buttons to copy the nickname and invite.

@@ -158,9 +158,11 @@ function shell(body){
   app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
     '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
     '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
+    '<a class="discord-id" id="discord-account-link" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
+    '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.20 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.21 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -2062,6 +2064,10 @@ function go(action){
   if(action.startsWith('delete-craft-')){
     const id=action.slice(13),saved=craftSaves.find(s=>s.id===id);
     if(saved){pendingCraftDelete=id;modal('Удалить расчёт','<p>'+esc(saved.name)+'</p>'+actions('Удалить'),'delete-craft');}
+    return;
+  }
+  if(action==='copy-discord-nick'){
+    copyToClipboard('hit0ky.').then(ok=>toast(ok?'Ник скопирован: hit0ky.':'Не удалось скопировать ник'));
     return;
   }
   if(action==='copy-discord'){

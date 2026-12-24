@@ -434,6 +434,7 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .discord-copy{display:block;width:100%;margin-top:5px;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:10px;line-height:1.25;text-align:center;cursor:pointer;transition:color .15s,background .15s}
 .discord-copy:hover{color:var(--gold2);background:#22192e}
 .discord-copy:active{background:#2a1c3c}
+.discord-copy+.discord-id{margin-top:8px}
 /* Overlay settings */
 .overlay-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .overlay-check{gap:8px;font-weight:500;color:var(--text);min-width:0}
