@@ -322,9 +322,16 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(working, /mascot-happy\.png/);
   assert.match(working, /Npcap работает/);
   assert.match(working, /data-action="npcap-check"/);
+  assert.match(working, /data-action="npcap-uninstall"/);
+  assert.match(working, /Удалить Npcap/);
+  assert.match(working, /data-icon="trash"/);
   assert.doesNotMatch(working, /data-action="npcap-check" disabled/);
   assert.doesNotMatch(working, /data-action="npcap-install"/);
   assert.doesNotMatch(working, /npcap-unavailable/);
+
+  const manualWorking = npcapPanelBody({ state: 'working', canInstall: false }, { language: 'ru' }, h);
+  assert.doesNotMatch(manualWorking, /data-action="npcap-uninstall"/);
+  assert.match(manualWorking, /data-action="npcap-check"/);
 
   const missing = npcapPanelBody({ state: 'missing', code: 'npcap_missing' }, { language: 'ru' }, h);
   assert.match(missing, /mascot-think\.png/);
@@ -339,6 +346,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(missing, /data-icon="download"/);
   assert.match(missing, /data-action="npcap-install"/);
   assert.match(missing, /data-action="npcap-install-file"/);
+  assert.doesNotMatch(missing, /data-action="npcap-uninstall"/);
   assert.match(missing, /id="npcap-file"/);
   assert.match(missing, /Установить из файла/);
   assert.match(missing, /href="https:\/\/npcap\.com\/"/);
@@ -372,6 +380,30 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(installing, /update-progress indeterminate/);
   assert.doesNotMatch(installing, /data-action="npcap-install"/);
 
+  const uninstalling = npcapPanelBody({ state: 'installing', installer: { status: 'uninstalling' } }, { language: 'ru' }, h);
+  assert.match(uninstalling, /Удаление Npcap…/);
+  assert.match(uninstalling, /Подтвердите запрос UAC/);
+  assert.match(uninstalling, /После удаления Npcap можно установить заново/);
+  assert.match(uninstalling, /update-progress indeterminate/);
+  assert.match(uninstalling, /data-action="npcap-check" disabled/);
+  assert.doesNotMatch(uninstalling, /data-action="npcap-install"/);
+  assert.doesNotMatch(uninstalling, /data-action="npcap-uninstall"/);
+
+  const uninstallFailed = npcapPanelBody({ state: 'working', installer: { status: 'error', error: 'uninstall_failed' } }, { language: 'ru' }, h);
+  assert.match(uninstallFailed, /mascot-sad\.png/);
+  assert.match(uninstallFailed, /Не удалось удалить Npcap/);
+  assert.match(uninstallFailed, /npcap-copy-error/);
+  assert.match(uninstallFailed, /data-action="npcap-uninstall"/);
+  const uninstallCancelled = npcapPanelBody({ state: 'working', installer: { status: 'cancelled', error: 'uninstall_cancelled' } }, { language: 'ru' }, h);
+  assert.match(uninstallCancelled, /Удаление Npcap отменено\. Npcap остался установлен\./);
+  assert.match(uninstallCancelled, /data-action="npcap-uninstall"/);
+  const uninstalled = npcapPanelBody({ state: 'missing', code: 'npcap_missing', installer: { status: 'uninstalled' } }, { language: 'ru' }, h);
+  assert.match(uninstalled, /Npcap не найден/);
+  assert.match(uninstalled, /data-action="npcap-install"/);
+  assert.match(uninstalled, /data-action="npcap-install-file"/);
+  assert.doesNotMatch(uninstalled, /npcap-copy-error/);
+  assert.doesNotMatch(uninstalled, /data-action="npcap-uninstall"/);
+
   const failed = npcapPanelBody({ state: 'missing', code: 'npcap_missing', installer: { status: 'error', error: 'verify_failed' } }, { language: 'ru' }, h);
   assert.match(failed, /mascot-sad\.png/);
   assert.match(failed, /Npcap не найден/);
@@ -401,6 +433,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(notRunning, /<b>Как исправить<\/b>/);
   assert.match(notRunning, /Npcap Packet Driver \(NPF\)/);
   assert.match(notRunning, /data-action="npcap-install"/);
+  assert.match(notRunning, /data-action="npcap-uninstall"/);
   assert.match(notRunning, /data-action="npcap-check"/);
   assert.match(notRunning, /npcap-unavailable/);
 
@@ -433,8 +466,13 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
 
   const en = npcapPanelBody({ state: 'working' }, { language: 'en' }, h);
   assert.match(en, /Npcap is working/);
+  assert.match(en, /Uninstall Npcap/);
+  assert.match(en, /Uninstall Npcap to install it again/);
   assert.doesNotMatch(en, /Npcap работает/);
   assert.doesNotMatch(en, /npcap-unavailable/);
+  const enUninstalling = npcapPanelBody({ state: 'installing', installer: { status: 'uninstalling' } }, { language: 'en' }, h);
+  assert.match(enUninstalling, /Uninstalling Npcap…/);
+  assert.match(enUninstalling, /Confirm the UAC prompt/);
   const enMissing = npcapPanelBody({ state: 'missing', code: 'npcap_missing' }, { language: 'en' }, h);
   assert.match(enMissing, /Without Npcap, these features will not work:/);
   assert.match(enMissing, /Npcap installation/);

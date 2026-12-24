@@ -6,7 +6,7 @@ import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries,
 import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
-import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage } from './capture-view.js';
+import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage, npcapInstallErrorMessage } from './capture-view.js';
 import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
@@ -162,7 +162,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.26 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.27 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -190,7 +190,7 @@ function npcapUiState(){
   const installStatus=installer?.status||'';
   const canInstall=capture.npcapInstallAvailable!==false;
   const code=npcapErrorCode();
-  const busy=capture.installBusy||['downloading','installing'].includes(installStatus);
+  const busy=capture.installBusy||['downloading','installing','uninstalling'].includes(installStatus);
   const probe=capture.adaptersProbe||null;
   const base={installer,code,canInstall,probe,message:capture.adaptersMessage||''};
   if(busy)return {...base,state:'installing'};
@@ -1168,11 +1168,18 @@ async function pollCapture(){
     updateTopStats();
     const prevNpcap=prev?.npcap,nextNpcap=next.npcap;
     const npcapChanged=(prevNpcap?.status||'')!==(nextNpcap?.status||'')||(prevNpcap?.error||'')!==(nextNpcap?.error||'');
-    const npcapBusy=nextNpcap&&['downloading','installing'].includes(nextNpcap.status);
+    const npcapBusy=nextNpcap&&['downloading','installing','uninstalling'].includes(nextNpcap.status);
     if(npcapBusy)npcapDismissed=false;
-    if(npcapChanged&&nextNpcap?.status==='installed'&&prevNpcap?.status&&prevNpcap.status!=='installed'){
+    if(npcapChanged&&prevNpcap&&nextNpcap?.status==='installed'&&prevNpcap.status&&prevNpcap.status!=='installed'){
       capture.adaptersError='';capture.needsFullRender=true;void refreshCaptureAdapters(true,false);
     }
+    if(npcapChanged&&prevNpcap&&nextNpcap?.status==='uninstalled'&&prevNpcap.status!=='uninstalled'){
+      capture.adapters=null;capture.adaptersError='';capture.adaptersMessage='';capture.adaptersProbe=null;capture.needsFullRender=true;
+      toast('Npcap удалён. Его можно установить снова одной кнопкой или из файла.');
+      void refreshCaptureAdapters(true,false);
+    }
+    if(npcapChanged&&prevNpcap&&nextNpcap?.status==='cancelled'&&nextNpcap.error==='uninstall_cancelled'&&prevNpcap.error!=='uninstall_cancelled')toast(npcapInstallErrorMessage('uninstall_cancelled','ru'));
+    if(npcapChanged&&prevNpcap&&nextNpcap?.status==='error'&&['uninstall_failed','uninstaller_missing','not_removed'].includes(nextNpcap.error)&&prevNpcap.error!==nextNpcap.error)toast(npcapInstallErrorMessage(nextNpcap.error,'ru'));
     if(npcapChanged){updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();}
     if(!capture.identityDirty&&next.identity?.auto&&next.identity.name&&capture.identityDraft!==next.identity.name)capture.identityDraft=next.identity.name;
     const changed=!prev||prev.status!==next.status||(prev.adapter?.name||'')!==(next.adapter?.name||'')||npcapChanged;
@@ -1262,6 +1269,28 @@ async function npcapInstallFromFile(file){
   capture.installBusy=false;
   updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
   if(view==='loot'||view==='dps')renderCapture();
+}
+async function npcapUninstall(){
+  if(capture.installBusy)return;
+  capture.installBusy=true;npcapDismissed=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
+  let launched=false;
+  try{
+    const res=await apiPost('/api/capture/uninstall-npcap',{});
+    if(res.npcap)capture.npcap=res.npcap;
+    if(typeof res.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=res.npcapInstallAvailable;
+    if(res.npcap?.status==='uninstalling'){launched=true;toast('Удаление Npcap… Подтвердите запрос UAC.');}
+  }catch(e){
+    const code=String(e?.message||'');
+    if(code==='helper_missing'){capture.npcapInstallAvailable=false;capture.adaptersError='helper_missing';toast('Не найден модуль захвата. Переустановите приложение.');}
+    else if(code==='busy'){toast('Операция с Npcap уже выполняется');}
+    else toast('Не удалось запустить удаление Npcap');
+  }
+  capture.installBusy=false;
+  updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();
+  if(view==='loot'||view==='dps')renderCapture();
+  if(launched)void pollCapture();
 }
 async function captureStop(){
   if(capture.busy)return;
@@ -1996,6 +2025,7 @@ function go(action){
   if(action==='npcap-dismiss'){npcapDismissed=true;updateNpcapNotice();return;}
   if(action==='npcap-install'){void npcapInstall();return;}
   if(action==='npcap-install-file'){($('#npcap-file')||$('#npcap-file-global'))?.click();return;}
+  if(action==='npcap-uninstall'){void npcapUninstall();return;}
   if(action==='npcap-check'){void npcapCheckNow();return;}
   if(action==='npcap-remind-later'){closeModal();return;}
   if(action==='npcap-remind-install'){closeModal();void npcapInstall();return;}

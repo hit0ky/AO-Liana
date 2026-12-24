@@ -220,13 +220,14 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   const canInstall = npcap?.canInstall !== false;
   const rawState = npcap?.state || 'checking';
   const code = String(npcap?.code || '');
-  const busy = rawState === 'installing' || ['downloading', 'installing'].includes(installStatus);
+  const busy = rawState === 'installing' || ['downloading', 'installing', 'uninstalling'].includes(installStatus);
   const progressBar = label => '<div class="update-progress indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(t(label)) + '"><i></i></div>';
   const checkButton = disabled => '<button class="btn" type="button" data-action="npcap-check"' + (disabled ? ' disabled' : '') + '>' +
     I('refresh') + '<span>' + esc(t('Проверить снова')) + '</span></button>';
   const manualLink = '<a class="btn" href="' + NPCAP_INSTALL_URL + '" target="_blank" rel="noopener noreferrer">' + esc(t('Скачать вручную')) + '</a>';
   const installButton = '<button class="btn primary" type="button" data-action="npcap-install">' + I('download') + '<span>' + esc(t('Установить Npcap')) + '</span></button>';
   const fileButton = '<button class="btn" type="button" data-action="npcap-install-file">' + I('upload') + '<span>' + esc(t('Установить из файла')) + '</span></button>';
+  const uninstallButton = '<button class="btn danger" type="button" data-action="npcap-uninstall" title="' + esc(t('Удалить Npcap, чтобы установить заново')) + '">' + I('trash') + '<span>' + esc(t('Удалить Npcap')) + '</span></button>';
   const fileInput = canInstall ? '<input type="file" id="npcap-file" accept=".exe,application/x-msdownload,application/octet-stream" hidden>' : '';
   const fileHint = canInstall
     ? '<p class="muted settings-hint">' + esc(t('Если автоматическая загрузка не работает из-за VPN, прокси или блокировки npcap.com, скачайте установщик npcap-*.exe вручную через браузер и нажмите «Установить из файла». Цифровая подпись установщика проверяется перед запуском.')) + '</p>'
@@ -263,6 +264,10 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
       headline = t('Загрузка установщика Npcap…');
       detail = t('Загрузка установщика Npcap… Подождите, это займёт несколько секунд.');
       progressHtml = progressBar('Загрузка установщика Npcap…');
+    } else if (installStatus === 'uninstalling') {
+      headline = t('Удаление Npcap…');
+      detail = t('Удаление Npcap… Подтвердите запрос UAC. После удаления Npcap можно установить заново одной кнопкой или из файла.');
+      progressHtml = progressBar('Удаление Npcap…');
     } else {
       headline = t('Идёт установка Npcap…');
       detail = t('Установите Npcap в открывшемся окне: подтвердите запрос UAC и нажмите «I Agree» → «Install» → «Finish». Параметры уже настроены, захват запустится автоматически.');
@@ -270,22 +275,32 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     }
     actions = checkButton(true);
   } else if (rawState === 'working') {
-    emotion = 'happy';
+    const uninstallFailed = installStatus === 'error' && ['uninstall_failed', 'uninstaller_missing', 'not_removed'].includes(installer.error);
+    const uninstallCancelled = installStatus === 'cancelled' && installer.error === 'uninstall_cancelled';
+    emotion = uninstallFailed ? 'sad' : 'happy';
     headline = t('Npcap работает');
-    detail = t('Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.');
+    if (uninstallFailed) {
+      detail = npcapInstallErrorMessage(installer.error, language);
+      detailError = true;
+    } else if (uninstallCancelled) {
+      detail = npcapInstallErrorMessage('uninstall_cancelled', language);
+    } else {
+      detail = t('Npcap работает: пассивный захват готов, лут-логер, DPS-метр, история трейдов и оверлей получают данные из игры.');
+    }
     if (npcap?.probe?.ok && npcap.probe.adapter) {
       probeHtml = '<p class="npcap-probe">' + esc(t('Проверено: адаптер') + ' ' + String(npcap.probe.adapter) + ' — ' + t('открыт, фильтр захвата применён.')) + '</p>';
     }
-    actions = checkButton(false);
+    actions = checkButton(false) + (canInstall ? uninstallButton : '');
   } else if (rawState === 'missing') {
-    const broken = installStatus === 'error' || installStatus === 'cancelled' || code === 'npcap_bad_arch' || code === 'npcap_unavailable' || functional;
+    const installedBroken = functional || code === 'npcap_bad_arch' || code === 'npcap_unavailable';
+    const broken = installStatus === 'error' || installStatus === 'cancelled' || installedBroken;
     emotion = broken ? 'sad' : 'think';
     headline = functional ? t('Npcap не работает') : t('Npcap не найден');
     if (installStatus === 'error') {
       detail = npcapInstallErrorMessage(installer.error, language);
       detailError = true;
     } else if (installStatus === 'cancelled') {
-      detail = npcapInstallErrorMessage('cancelled', language);
+      detail = npcapInstallErrorMessage(installer.error || 'cancelled', language);
       detailError = true;
     } else if (functional) {
       detail = npcapCaptureErrorMessage(code, language);
@@ -297,7 +312,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     } else {
       detail = t('Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.');
     }
-    actions = (canInstall ? installButton + fileButton : '') + manualLink + checkButton(false);
+    actions = (canInstall ? installButton + fileButton + (installedBroken ? uninstallButton : '') : '') + manualLink + checkButton(false);
   } else if (rawState === 'error') {
     emotion = 'sad';
     headline = t('Не удалось проверить Npcap');

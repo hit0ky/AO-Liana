@@ -113,6 +113,14 @@ test('npcapBanner renders automatic install actions, progress and errors', () =>
   assert.match(installed, /src="\/assets\/mascot-happy\.png"/);
   assert.doesNotMatch(installed, /data-action="npcap-install"/);
   assert.match(npcapBanner('', { status: 'error', error: 'verify_failed' }), /src="\/assets\/mascot-sad\.png"/);
+  const uninstalling = npcapBanner('', { status: 'uninstalling' });
+  assert.match(uninstalling, /Удаление Npcap… Подтвердите запрос UAC\./);
+  assert.equal(uninstalling.includes('data-action="npcap-install"'), false);
+  assert.equal(uninstalling.includes('data-action="npcap-uninstall"'), false);
+  const uninstallCancelled = npcapBanner('', { status: 'cancelled', error: 'uninstall_cancelled' });
+  assert.match(uninstallCancelled, /Удаление Npcap отменено\. Npcap остался установлен\./);
+  const uninstallFailed = npcapBanner('', { status: 'error', error: 'not_removed' });
+  assert.match(uninstallFailed, /Npcap не удалился/);
 });
 
 test('npcap error messages are localized for settings', () => {
@@ -120,6 +128,10 @@ test('npcap error messages are localized for settings', () => {
   assert.match(npcapInstallErrorMessage('cancelled', 'de'), /abgebrochen/);
   assert.match(npcapInstallErrorMessage('unknown', 'es'), /instalación de Npcap no se completó/);
   assert.match(npcapInstallErrorMessage('verify_failed'), /цифровую подпись/);
+  assert.match(npcapInstallErrorMessage('uninstall_failed', 'en'), /Could not uninstall Npcap/);
+  assert.match(npcapInstallErrorMessage('uninstaller_missing', 'de'), /Npcap-Deinstaller/);
+  assert.match(npcapInstallErrorMessage('not_removed', 'es'), /Npcap no se desinstaló/);
+  assert.match(npcapInstallErrorMessage('uninstall_cancelled'), /Удаление Npcap отменено/);
   assert.equal(npcapCaptureErrorMessage('helper_missing', 'en'), 'The capture module capture-host.exe was not found. Reinstall the application.');
   assert.equal(npcapCaptureErrorMessage('helper_missing', 'ru'), 'Не найден модуль захвата capture-host.exe. Переустановите приложение.');
   assert.match(npcapCaptureErrorMessage('unknown', 'de'), /Erfassungsmodul/);

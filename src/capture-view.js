@@ -14,13 +14,17 @@ export const NPCAP_INSTALL_URL = 'https://npcap.com/';
 export const NPCAP_FUNCTIONAL_CODES = ['npcap_no_adapters', 'npcap_access_denied', 'npcap_driver_not_running', 'npcap_open_failed', 'npcap_filter_failed', 'npcap_unsupported_adapter'];
 export const NPCAP_INSTALL_CODES = ['npcap_missing', 'npcap_bad_arch', 'npcap_unavailable'];
 export const NPCAP_ERROR_CODES = [...NPCAP_INSTALL_CODES, ...NPCAP_FUNCTIONAL_CODES];
-const NPCAP_BUSY_STATUSES = ['downloading', 'installing'];
+const NPCAP_BUSY_STATUSES = ['downloading', 'installing', 'uninstalling'];
 const installErrorText = {
   download_failed: 'Не удалось скачать установщик Npcap. Проверьте подключение к интернету или скачайте его вручную с npcap.com.',
   verify_failed: 'Не удалось проверить цифровую подпись установщика Npcap. Скачайте установщик вручную с npcap.com.',
   install_failed: 'Установка Npcap не завершилась. Запустите установку ещё раз или скачайте установщик вручную с npcap.com.',
   not_detected: 'Npcap установлен, но пока не обнаружен. Перезапустите AO Liana или компьютер; если не поможет, установите Npcap заново.',
   cancelled: 'Установка Npcap отменена. Вы можете повторить установку или скачать установщик вручную.',
+  uninstall_failed: 'Не удалось удалить Npcap. Запустите удаление ещё раз или удалите Npcap через «Установка и удаление программ».',
+  uninstaller_missing: 'Установщик удаления Npcap не найден. Удалите Npcap через «Установка и удаление программ».',
+  not_removed: 'Npcap не удалился. Перезапустите компьютер или удалите Npcap через «Установка и удаление программ».',
+  uninstall_cancelled: 'Удаление Npcap отменено. Npcap остался установлен.',
   helper_missing: 'Не найден модуль захвата capture-host.exe. Переустановите приложение.'
 };
 export const npcapInstallErrorMessage = (code, language = 'ru') =>
@@ -30,7 +34,7 @@ export const npcapInstallLink = () =>
 export function npcapAction(state) {
   const status = state?.status || '';
   if (NPCAP_BUSY_STATUSES.includes(status)) {
-    return '<span class="npcap-progress">' + (status === 'downloading' ? 'Загрузка установщика Npcap…' : 'Идёт установка Npcap…') + '</span>';
+    return '<span class="npcap-progress">' + (status === 'downloading' ? 'Загрузка установщика Npcap…' : status === 'uninstalling' ? 'Удаление Npcap…' : 'Идёт установка Npcap…') + '</span>';
   }
   return '<button class="btn primary npcap-install-btn" type="button" data-action="npcap-install">Установить Npcap</button> ' +
     '<button class="btn npcap-install-file-btn" type="button" data-action="npcap-install-file">Установить из файла</button> ' +
@@ -39,13 +43,14 @@ export function npcapAction(state) {
 export function npcapBanner(code, state = {}) {
   const status = state?.status || '';
   const codeActive = NPCAP_ERROR_CODES.includes(code);
-  const stateActive = ['downloading', 'installing', 'error', 'cancelled'].includes(status) || (status === 'installed' && codeActive);
+  const stateActive = ['downloading', 'installing', 'uninstalling', 'error', 'cancelled'].includes(status) || (status === 'installed' && codeActive);
   if (!codeActive && !stateActive) return '';
   let message;
   if (status === 'downloading') message = 'Загрузка установщика Npcap… Подождите, это займёт несколько секунд.';
   else if (status === 'installing') message = 'Установите Npcap в открывшемся окне: подтвердите запрос UAC и нажмите «I Agree» → «Install» → «Finish». Параметры уже настроены, захват запустится автоматически.';
+  else if (status === 'uninstalling') message = 'Удаление Npcap… Подтвердите запрос UAC. После удаления Npcap можно установить заново одной кнопкой или из файла.';
   else if (status === 'error') message = installErrorText[state.error] || installErrorText.install_failed;
-  else if (status === 'cancelled') message = installErrorText.cancelled;
+  else if (status === 'cancelled') message = installErrorText[state.error] || installErrorText.cancelled;
   else if (status === 'installed') message = 'Npcap установлен. Запускаем захват…';
   else if (code === 'npcap_bad_arch') message = 'Библиотека Npcap несовместима с этой версией приложения. Переустановите Npcap и перезапустите AO Liana.';
   else if (code === 'npcap_unavailable') message = 'Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.';
@@ -55,7 +60,7 @@ export function npcapBanner(code, state = {}) {
     '<button class="btn icon-btn npcap-dismiss" type="button" data-action="npcap-dismiss" title="Скрыть" aria-label="Скрыть">' +
     '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button>';
   const mascot = status === 'installed' ? 'happy' : (status === 'error' || status === 'cancelled') ? 'sad' : 'think';
-  const diagnostics = codeActive && !['downloading', 'installing', 'installed'].includes(status) && NPCAP_DIAGNOSTIC_CODES.includes(code)
+  const diagnostics = codeActive && !['downloading', 'installing', 'uninstalling', 'installed'].includes(status) && NPCAP_DIAGNOSTIC_CODES.includes(code)
     ? npcapDiagnosticsHtml(code, 'ru', { collapsible: true, open: true })
     : '';
   return '<div class="npcap-banner" role="status"><span class="npcap-banner-mascot" aria-hidden="true">' + mascotImg(mascot) + '</span>' +

@@ -60,6 +60,11 @@ test('capture API validates requests and exposes state', async () => {
     const cannotInstallBody = await cannotInstall.json();
     assert.equal(cannotInstallBody.error, 'helper_missing');
     assert.equal(cannotInstallBody.npcap.status, 'idle');
+    const cannotUninstall = await post('/api/capture/uninstall-npcap', {});
+    assert.equal(cannotUninstall.status, 409);
+    const cannotUninstallBody = await cannotUninstall.json();
+    assert.equal(cannotUninstallBody.error, 'helper_missing');
+    assert.equal(cannotUninstallBody.npcap.status, 'idle');
     const cannotUpload = await fetch(address + '/api/capture/install-npcap-file', {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },

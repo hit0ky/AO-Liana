@@ -48,7 +48,8 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 - Installation is **optional and user-initiated** from the app UI or the launch reminder. You can always install Npcap manually from the official site [npcap.com](https://npcap.com/) ("Install Npcap in WinPcap API-compatible Mode").
 - Auto-install fetches the official homepage `https://npcap.com/` to discover the current installer name, then downloads `https://npcap.com/dist/npcap-<version>.exe` (fallback `1.90`) and requires a minimum file size.
-- Before running anything, `src/npcap-install.ps1` verifies the Windows Authenticode signature with `Get-AuthenticodeSignature`: status must be valid and the signer subject must match `Nmap Software LLC`. It then launches the installer with UAC (`Start-Process ... -Verb RunAs`) and `/winpcap_mode=enforced /admin_only=disabled`, so the app (which runs as a standard user) can capture without running as administrator.
+- Before running anything, `src/npcap-install.ps1` verifies the Windows Authenticode signature with `Get-AuthenticodeSignature`: status must be valid and the signer subject must match `Nmap Software LLC`. It then launches the installer with UAC (`Start-Process ... -Verb RunAs`) and `/winpcap_mode=enforced /admin_only=disabled /loopback_support=disabled /dot11_support=disabled /force`, so the app (which runs as a standard user) can capture without running as administrator.
+- Uninstall is user-initiated from the same panel: the app stops capture and runs the official Npcap uninstaller (`QuietUninstallString` from the `NpcapInst` uninstall registry key, or `Uninstall.exe` in the Npcap folder) elevated with `/S` through UAC, then waits until the uninstall entry is gone.
 - The installer is not pinned by an independent SHA-256 in the app; trust relies on HTTPS `npcap.com` plus the Authenticode signature check.
 
 ## Auto-update / Автообновление

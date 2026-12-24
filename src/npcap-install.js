@@ -124,6 +124,14 @@ export function runNpcapDownload(scriptPath, url, dest, { spawnImpl = spawn, tim
   });
 }
 
+export function runNpcapUninstall(scriptPath, { spawnImpl = spawn, timeoutMs = 5 * 60 * 1000 } = {}) {
+  return runNpcapPowerShell(scriptPath, ['-Uninstall'], {
+    spawnImpl,
+    timeoutMs,
+    timeoutError: 'Npcap uninstall timed out'
+  });
+}
+
 export function createNpcapInstaller({
   dataDir = '',
   scriptPath = path.join(moduleRoot, 'npcap-install.ps1'),
@@ -132,6 +140,7 @@ export function createNpcapInstaller({
   download: customDownload = null,
   downloadSystem = (url, dest) => runNpcapDownload(scriptPath, url, dest),
   launchScript = ({ scriptPath: targetScript, setupPath: targetSetup }) => runNpcapScript(targetScript, targetSetup),
+  launchUninstall = ({ scriptPath: targetScript }) => runNpcapUninstall(targetScript),
   checkInstalled = async () => false,
   onInstalled = null,
   checkAttempts = 3,
@@ -156,7 +165,7 @@ export function createNpcapInstaller({
   });
   let state = { status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, rebootRequired: false, updatedAt: 0 };
   let job = null;
-  const busy = () => state.status === 'downloading' || state.status === 'installing';
+  const busy = () => state.status === 'downloading' || state.status === 'installing' || state.status === 'uninstalling';
   const snapshot = () => ({ ...state, busy: busy() });
   const set = patch => { state = { ...state, ...patch, updatedAt: Date.now() }; };
 
@@ -235,6 +244,32 @@ export function createNpcapInstaller({
     }
   }
 
+  async function runUninstall() {
+    set({ status: 'uninstalling', error: '', message: '', version: '', url: '', source: '', exitCode: 0, rebootRequired: false });
+    try {
+      let result;
+      try {
+        result = await launchUninstall({ scriptPath });
+      } catch (error) {
+        throw Object.assign(new Error(error?.message || 'Npcap uninstall failed'), { code: error?.code === 'cancelled' ? 'uninstall_cancelled' : 'uninstall_failed' });
+      }
+      if (result?.status === 'cancelled' || result?.status === 'uac_cancelled') {
+        set({ status: 'cancelled', error: 'uninstall_cancelled', message: result?.message || '', exitCode: result?.exitCode || 0 });
+        return snapshot();
+      }
+      if (!result?.ok) {
+        const code = ['uninstaller_missing', 'not_removed', 'uninstall_failed'].includes(result?.status) ? result.status : 'uninstall_failed';
+        set({ status: 'error', error: code, message: result?.message || '', exitCode: result?.exitCode || 0 });
+        return snapshot();
+      }
+      set({ status: 'uninstalled', error: '', message: '', exitCode: 0, rebootRequired: !!result?.rebootRequired });
+      return snapshot();
+    } catch (error) {
+      set({ status: 'error', error: error?.code || 'uninstall_failed', message: error?.message || '', exitCode: 0 });
+      return snapshot();
+    }
+  }
+
   function begin(runner) {
     if (job) return snapshot();
     job = runner()
@@ -266,6 +301,16 @@ export function createNpcapInstaller({
     return snapshot();
   }
 
+  function startUninstall() {
+    return begin(runUninstall);
+  }
+
+  async function uninstall() {
+    startUninstall();
+    await job;
+    return snapshot();
+  }
+
   function reset() {
     if (job) return snapshot();
     set({ status: 'idle', error: '', message: '', version: '', url: '', source: '', exitCode: 0, rebootRequired: false });
@@ -278,5 +323,5 @@ export function createNpcapInstaller({
 
   function destroy() {}
 
-  return { start, install, startPrepared, installPrepared, wait, reset, destroy, state: snapshot, get setupPath() { return setupPath; }, get scriptPath() { return scriptPath; } };
+  return { start, install, startPrepared, installPrepared, startUninstall, uninstall, wait, reset, destroy, state: snapshot, get setupPath() { return setupPath; }, get scriptPath() { return scriptPath; } };
 }

@@ -1,6 +1,6 @@
+- Кнопка «Удалить Npcap» в настройках удаляет Npcap в любой момент: захват останавливается, запускается официальный деинсталлятор с UAC.
+- После удаления Npcap можно снова установить одной кнопкой «Установить Npcap» или из файла.
 - Кнопка «Установить Npcap» скачивает официальный установщик, проверяет подпись и запускает его с уже настроенными параметрами захвата.
-- В настройках появился пошаговый гайд по установке, а после проверки захват запускается автоматически.
-- Добавлен /force и отключены ненужные компоненты, чтобы установщик не задавал лишних вопросов.
+- The "Uninstall Npcap" button in Settings removes Npcap at any time: capture stops and the official uninstaller runs with UAC.
+- After uninstalling, Npcap can be installed again with one button ("Install Npcap") or from a file.
 - The "Install Npcap" button downloads the official installer, verifies the signature and starts it with capture options already configured.
-- Settings now show a step-by-step installation guide, and capture starts automatically after Npcap is verified.
-- Added /force and disabled unneeded components so the installer skips extra questions.

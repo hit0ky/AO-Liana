@@ -341,7 +341,15 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/capture/npcap') return send(res, 200, withNpcap({ error: '' }));
       if (req.method === 'POST' && url.pathname === '/api/capture/install-npcap') {
         if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state(), npcapInstallAvailable: false });
+        if (npcapInstaller.state().busy) return send(res, 409, { error: 'busy', npcap: npcapInstaller.state(), npcapInstallAvailable: true });
         npcapInstaller.start();
+        return send(res, 200, withNpcap(capture.state()));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/capture/uninstall-npcap') {
+        if (!canInstallNpcap()) return send(res, 409, { error: 'helper_missing', npcap: npcapInstaller.state(), npcapInstallAvailable: false });
+        if (npcapInstaller.state().busy) return send(res, 409, { error: 'busy', npcap: npcapInstaller.state(), npcapInstallAvailable: true });
+        try { capture.stop(); } catch {}
+        npcapInstaller.startUninstall();
         return send(res, 200, withNpcap(capture.state()));
       }
       if (req.method === 'POST' && url.pathname === '/api/capture/start') return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : '')));

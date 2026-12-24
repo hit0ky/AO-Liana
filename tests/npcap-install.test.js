@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, runNpcapDownload, NPCAP_DEFAULT_VERSION, NPCAP_INSTALL_FLAGS } from '../src/npcap-install.js';
+import { createNpcapInstaller, pickNpcapVersion, resolveNpcapDownload, runNpcapDownload, runNpcapUninstall, NPCAP_DEFAULT_VERSION, NPCAP_INSTALL_FLAGS } from '../src/npcap-install.js';
 
 test('Npcap download resolution uses the newest official installer version', () => {
   assert.equal(pickNpcapVersion(''), NPCAP_DEFAULT_VERSION);
@@ -276,4 +276,111 @@ test('Npcap installer installs a manually selected installer file without downlo
   assert.equal(state.source, 'file');
   assert.equal(state.version, '');
   assert.deepEqual(events, ['launch', 'check', 'installed']);
+});
+
+test('Npcap installer uninstalls through the script and allows installing again', async () => {
+  const events = [];
+  let checks = 0;
+  const installer = createNpcapInstaller({
+    dataDir: 'test-data',
+    fetchHomepage: async () => 'npcap-1.90.exe',
+    download: async () => 200000,
+    launchUninstall: async args => {
+      events.push('uninstall:' + args.scriptPath);
+      return { ok: true, status: 'uninstalled', exitCode: 0 };
+    },
+    launchScript: async () => {
+      events.push('install');
+      return { ok: true, status: 'installed', exitCode: 0 };
+    },
+    checkInstalled: async () => { checks++; return checks > 1; },
+    checkAttempts: 1,
+    checkDelayMs: 0
+  });
+  const removed = await installer.uninstall();
+  assert.equal(removed.status, 'uninstalled');
+  assert.equal(removed.error, '');
+  assert.equal(removed.busy, false);
+  assert.equal(removed.exitCode, 0);
+  const reinstalled = await installer.install();
+  assert.equal(reinstalled.status, 'installed');
+  assert.equal(reinstalled.error, '');
+  assert.deepEqual(events, ['uninstall:' + installer.scriptPath, 'install']);
+});
+
+test('Npcap installer reports uninstall cancellation, missing uninstaller and incomplete removal', async () => {
+  const base = { dataDir: 'test-data', checkInstalled: async () => false };
+  const cancelled = createNpcapInstaller({
+    ...base,
+    launchUninstall: async () => ({ ok: false, status: 'cancelled', exitCode: 1223, message: 'Canceled' })
+  });
+  const cancelledState = await cancelled.uninstall();
+  assert.equal(cancelledState.status, 'cancelled');
+  assert.equal(cancelledState.error, 'uninstall_cancelled');
+  assert.equal(cancelledState.busy, false);
+
+  for (const [resultStatus, expectedError] of [['uninstaller_missing', 'uninstaller_missing'], ['not_removed', 'not_removed'], ['weird', 'uninstall_failed']]) {
+    const failed = createNpcapInstaller({
+      ...base,
+      launchUninstall: async () => ({ ok: false, status: resultStatus, exitCode: 4, message: 'failed' })
+    });
+    const failedState = await failed.uninstall();
+    assert.equal(failedState.status, 'error');
+    assert.equal(failedState.error, expectedError);
+    assert.equal(failedState.message, 'failed');
+  }
+
+  const thrown = createNpcapInstaller({
+    ...base,
+    launchUninstall: async () => { throw new Error('powershell missing'); }
+  });
+  const thrownState = await thrown.uninstall();
+  assert.equal(thrownState.status, 'error');
+  assert.equal(thrownState.error, 'uninstall_failed');
+  assert.equal(thrownState.message, 'powershell missing');
+});
+
+test('Npcap uninstall exposes progress while running, ignores duplicates and supports reboot results', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let launches = 0;
+  const installer = createNpcapInstaller({
+    dataDir: 'test-data',
+    launchUninstall: async () => { launches++; await gate; return { ok: true, status: 'uninstalled', exitCode: 3010, rebootRequired: true }; }
+  });
+  const first = installer.startUninstall();
+  assert.equal(first.status, 'uninstalling');
+  assert.equal(first.busy, true);
+  const second = installer.startUninstall();
+  assert.equal(second.status, 'uninstalling');
+  assert.equal(second.busy, true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(launches, 1);
+  release();
+  const done = await installer.wait();
+  assert.equal(done.status, 'uninstalled');
+  assert.equal(done.rebootRequired, true);
+  assert.equal(done.busy, false);
+  assert.equal(launches, 1);
+});
+
+test('Npcap uninstall script passes the uninstall switch to PowerShell', async () => {
+  const spawned = [];
+  const spawnImpl = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    spawned.push({ cmd, args });
+    setImmediate(() => {
+      child.stdout.emit('data', 'AO-LIANA-NPCAP:{"ok":true,"status":"uninstalled","exitCode":0}\n');
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  const result = await runNpcapUninstall('C:/script.ps1', { spawnImpl });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'uninstalled');
+  assert.equal(spawned[0].cmd, 'powershell.exe');
+  assert.deepEqual(spawned[0].args.slice(-1), ['-Uninstall']);
 });
