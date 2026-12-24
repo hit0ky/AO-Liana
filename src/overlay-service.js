@@ -48,6 +48,7 @@ function sanitize(patch, base) {
   if (typeof patch.configured === 'boolean') next.configured = patch.configured;
   if (typeof patch.collapsed === 'boolean') next.collapsed = patch.collapsed;
   if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden;
+  if (typeof patch.buffAlerts === 'boolean') next.buffAlerts = patch.buffAlerts;
   if (typeof patch.corner === 'string' && OVERLAY_CORNERS.includes(patch.corner)) next.corner = patch.corner;
   if (Array.isArray(patch.widgets)) next.widgets = OVERLAY_WIDGETS.filter(id => patch.widgets.includes(id));
   if (patch.x === null || typeof patch.x === 'number') next.x = coord(patch.x);

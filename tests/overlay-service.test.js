@@ -51,6 +51,13 @@ test('overlay service sanitizes updates and emits show/hide signals', () => {
     assert.equal(signals[signals.length - 1], 'show:bl::');
     signals.length = 0;
 
+    assert.equal(service.get().buffAlerts, true);
+    assert.equal(service.update({ buffAlerts: false }).buffAlerts, false);
+    assert.equal(service.update({ buffAlerts: 'no' }).buffAlerts, false);
+    assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).buffAlerts, false);
+    assert.equal(service.update({ buffAlerts: true }).buffAlerts, true);
+    signals.length = 0;
+
     const placed = service.update({ x: 320.4, y: -12.6 });
     assert.equal(placed.x, 320);
     assert.equal(placed.y, -13);

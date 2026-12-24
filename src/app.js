@@ -11,6 +11,7 @@ import { tradeHistoryBody } from './trade-view.js';
 import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml, mascotImg } from './mascot.js';
+import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-alert.js';
 import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS } from './meta-view.js';
 import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, ROUTE_TIMER_WARN_MS } from './route-view.js';
 const $ = (s, root = document) => root.querySelector(s);
@@ -134,6 +135,44 @@ const regions = {eu:'Европа',west:'Америка',east:'Азия'};
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
 const saleCities = [...cities,'Black Market'];
 function toast(s){const el=$('#toast');el.textContent=translate(s,language);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
+let buffAlertSetting=true,buffAlertTimer=null,buffAlertQueue=[],buffAlertCurrent=null;
+const buffAlertSeen=new Set();
+function hideBuffAlert(){
+  const el=$('#buff-alert');if(!el)return;
+  clearTimeout(buffAlertTimer);buffAlertTimer=null;buffAlertCurrent=null;
+  el.classList.remove('show');el.hidden=true;el.innerHTML='';
+}
+function setBuffAlertSetting(config){
+  buffAlertSetting=!config||config.buffAlerts!==false;
+  if(!buffAlertSetting){buffAlertQueue=[];hideBuffAlert();}
+}
+async function refreshBuffAlertSetting(){try{setBuffAlertSetting(await json('/api/overlay/config'));}catch{}}
+function showNextBuffAlert(){
+  const el=$('#buff-alert');if(!el)return;
+  const alert=buffAlertQueue.shift();
+  if(!alert){hideBuffAlert();return;}
+  buffAlertCurrent=alert;
+  el.innerHTML=buffAlertHtml(alert,language);
+  el.hidden=false;
+  requestAnimationFrame(()=>{if(buffAlertCurrent===alert)el.classList.add('show');});
+  clearTimeout(buffAlertTimer);
+  buffAlertTimer=setTimeout(()=>{
+    if(buffAlertCurrent!==alert)return;
+    el.classList.remove('show');
+    buffAlertTimer=setTimeout(()=>{if(buffAlertCurrent===alert)showNextBuffAlert();},220);
+  },buffAlertDisplayMs(alert));
+}
+function checkBuffAlerts(buffs){
+  if(!buffAlertSetting)return;
+  const alerts=collectBuffAlerts(buffs,Date.now(),buffAlertSeen);
+  if(!alerts.length)return;
+  for(const alert of alerts){
+    if(buffAlertCurrent&&alert.key===buffAlertCurrent.key)continue;
+    if(buffAlertQueue.some(item=>item.key===alert.key))continue;
+    buffAlertQueue.push(alert);
+  }
+  if(!buffAlertCurrent)showNextBuffAlert();
+}
 function copyToClipboard(text){
   const fallback=()=>{try{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}};
   if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text).then(()=>true,()=>fallback());
@@ -1174,6 +1213,7 @@ async function pollCapture(){
     if(next.npcap)capture.npcap=next.npcap;
     if(typeof next.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=next.npcapInstallAvailable;
     updateTopStats();
+    checkBuffAlerts(next.buffs);
     const prevNpcap=prev?.npcap,nextNpcap=next.npcap;
     const npcapChanged=(prevNpcap?.status||'')!==(nextNpcap?.status||'')||(prevNpcap?.error||'')!==(nextNpcap?.error||'');
     const npcapBusy=nextNpcap&&['downloading','installing','uninstalling'].includes(nextNpcap.status);
@@ -1348,6 +1388,7 @@ async function ensureOverlay(){
   try{
     const [cfg,mv,le,cs]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/capture/state').catch(()=>null)]);
     overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.lootEdit=le?.active===true;overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);overlayState.error='';
+    setBuffAlertSetting(cfg);
   }
   catch{overlayState.error='Не удалось загрузить настройки оверлея';}
   overlayState.loading=false;
@@ -1384,6 +1425,7 @@ async function toggleOverlayCollapsed(){
 async function saveOverlay(patch,silent=false,noRender=false){
   try{
     overlayState.config=await apiPost('/api/overlay/config',patch);overlayState.error='';
+    setBuffAlertSetting(overlayState.config);
     if(!overlayState.config.enabled)overlayState.move=false;
     if(!overlayState.config.loot?.enabled)overlayState.lootEdit=false;
     if(view==='overlay'&&!noRender)renderOverlay();
@@ -1474,7 +1516,8 @@ function renderOverlay(){
         :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
     overlayOpacityControl('overlay-opacity',c.opacity)+
-    '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label></div>'+
+    '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
+    '<p class="muted overlay-alert-note">Лиана подскажет, когда эффект или еда скоро закончатся.</p>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
     '</div></section>'+
@@ -2293,6 +2336,11 @@ document.addEventListener('change',e=>{
     void saveOverlay({hidden:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Скрытие включено':'Скрытие выключено');});
     return;
   }
+  if(t.dataset.overlayBuffAlerts!==undefined){
+    const c=overlayState.config;if(!c)return;
+    void saveOverlay({buffAlerts:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Напоминания об окончании эффектов включены':'Напоминания об окончании эффектов выключены');});
+    return;
+  }
   if(t.dataset.overlayWidget!==undefined){
     const c=overlayState.config;if(!c)return;
     const set=new Set(c.widgets||[]);if(t.checked)set.add(t.dataset.overlayWidget);else set.delete(t.dataset.overlayWidget);
@@ -2505,6 +2553,7 @@ async function init(){
     if(!$('#modal-root')?.children.length&&!welcomeSeen())showWelcomeModal();
     maybeShowReminders();
     startCapturePolling();void pollCapture();
+    void refreshBuffAlertSetting();
     startTradesPolling();void refreshTrades();
     void loadRoutePlanner(true);
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
@@ -2512,6 +2561,7 @@ async function init(){
 function resumeLivePolling(){
   refreshTradesNow();
   if(capture.timer)void pollCapture();
+  void refreshBuffAlertSetting();
   void refreshDiscordLink();
 }
 document.addEventListener('visibilitychange',()=>{
@@ -2539,6 +2589,7 @@ setInterval(()=>{
     const nextCaptureShape=overlayCaptureShape(cs);
     const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config)||nextCaptureShape!==overlayState.captureShape;
     overlayState.config=cfg;
+    setBuffAlertSetting(cfg);
     overlayState.move=nextMove;
     overlayState.lootEdit=nextLootEdit;
     overlayState.capture=cs;

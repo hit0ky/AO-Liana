@@ -112,6 +112,7 @@ const files = new Map([
   ['/trade-view.js', ['trade-view.js', 'text/javascript; charset=utf-8']],
   ['/kill-view.js', ['kill-view.js', 'text/javascript; charset=utf-8']],
   ['/mascot.js', ['mascot.js', 'text/javascript; charset=utf-8']],
+  ['/buff-alert.js', ['buff-alert.js', 'text/javascript; charset=utf-8']],
   ['/settings-view.js', ['settings-view.js', 'text/javascript; charset=utf-8']],
   ['/meta-view.js', ['meta-view.js', 'text/javascript; charset=utf-8']],
   ['/route-view.js', ['route-view.js', 'text/javascript; charset=utf-8']],

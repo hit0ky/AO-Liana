@@ -326,6 +326,7 @@ test('server start always disables overlays while keeping saved settings', async
     configured: true,
     collapsed: true,
     hidden: true,
+    buffAlerts: false,
     corner: 'bl',
     widgets: ['pveFame', 'portal'],
     x: 640,

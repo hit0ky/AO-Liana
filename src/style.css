@@ -1423,3 +1423,19 @@ html[data-theme="light"] .route-check-badge{background:#e3f7ee;border-color:#8bc
   .route-notifications{right:12px;bottom:64px}
 }
 @media(prefers-reduced-motion:reduce){.route-note{animation:none!important}.route-progress-track i{transition:none!important}}
+.overlay-alert-note{margin:0;font-size:11.5px;line-height:1.45}
+.buff-alert{position:fixed;left:18px;bottom:18px;z-index:19;max-width:min(380px,calc(100vw - 36px));pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease}
+.buff-alert.show{opacity:.88;transform:translateY(0)}
+.buff-alert[hidden]{display:none}
+.buff-alert-card{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border:1px solid var(--teal-line);border-radius:16px;background:linear-gradient(135deg,#2a1c3c,#15101c);box-shadow:0 10px 30px #0008}
+.buff-alert-card.food{border-color:#8a6d2f}
+.buff-alert-mascot{width:74px;height:74px;flex:none;border-radius:14px;border:1px solid var(--mood-border,#2f7a85);background:radial-gradient(ellipse at 50% 35%,#10262b,var(--panel) 85%);display:grid;place-items:center;padding:4px;overflow:hidden;opacity:.9}
+.buff-alert-mascot .mascot-img{width:100%;height:100%;object-fit:contain;filter:none;animation:mascot-tilt 3s ease-in-out infinite}
+.buff-alert-copy{display:grid;gap:3px;min-width:0}
+.buff-alert-copy b{font-size:13px;color:var(--text)}
+.buff-alert-copy>span{font-size:11.5px;line-height:1.4;color:var(--muted)}
+.buff-alert-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;color:var(--gold2);font-weight:700}
+.buff-alert-name{padding:1px 7px;border:1px solid var(--line);border-radius:99px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.buff-alert-time{color:var(--teal2)}
+html[data-theme="light"] .buff-alert-card{background:#fff;border-color:var(--teal-line);box-shadow:0 10px 28px #23334d33}
+@media(prefers-reduced-motion:reduce){.buff-alert,.buff-alert-mascot .mascot-img{transition:none!important;animation:none!important}}
