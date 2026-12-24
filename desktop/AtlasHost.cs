@@ -37,6 +37,50 @@ internal static class NativeInput
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr param);
 }
 
+internal static class OverlayForeground
+{
+    private static uint selfPid;
+    private static IntPtr cachedWindow;
+    private static uint cachedPid;
+    private static bool cachedAllowed;
+
+    private static uint SelfPid()
+    {
+        if (selfPid == 0)
+        {
+            try { using (Process current = Process.GetCurrentProcess()) selfPid = (uint)current.Id; }
+            catch { }
+        }
+        return selfPid;
+    }
+
+    public static bool Allowed(bool settings)
+    {
+        if (settings) return true;
+        IntPtr foreground = NativeInput.GetForegroundWindow();
+        if (foreground == IntPtr.Zero) return false;
+        uint pid;
+        NativeInput.GetWindowThreadProcessId(foreground, out pid);
+        if (pid == 0) return false;
+        if (pid == SelfPid()) return true;
+        if (foreground == cachedWindow && pid == cachedPid) return cachedAllowed;
+        bool allowed = false;
+        try
+        {
+            using (Process process = Process.GetProcessById((int)pid))
+            {
+                string name = process.ProcessName.ToLowerInvariant();
+                allowed = name.Contains("albion") && !name.Contains("liana");
+            }
+        }
+        catch { }
+        cachedWindow = foreground;
+        cachedPid = pid;
+        cachedAllowed = allowed;
+        return allowed;
+    }
+}
+
 internal struct OcrWord
 {
     public int Line;
@@ -1990,6 +2034,7 @@ internal sealed class OverlayWindow : Form
     private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
     private readonly Stopwatch animClock = new Stopwatch();
     private readonly System.Windows.Forms.Timer hoverTimer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer();
     private string corner = "tr";
     private int panelHeight = 170;
     private int? savedX;
@@ -2019,6 +2064,7 @@ internal sealed class OverlayWindow : Form
     private readonly object boundsGate = new object();
     private Rectangle boundsSnapshot;
     private volatile bool active;
+    private bool foregroundAllowed = true;
     private const int PanelWidth = 296;
     private const int Gap = 12;
     private const int HotspotWidth = 68;
@@ -2065,6 +2111,8 @@ internal sealed class OverlayWindow : Form
         animTimer.Tick += delegate { OnAnimTick(); };
         hoverTimer.Interval = 90;
         hoverTimer.Tick += delegate { OnHoverTick(); };
+        foregroundTimer.Interval = 120;
+        foregroundTimer.Tick += delegate { OnForegroundTick(); };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -2098,17 +2146,44 @@ internal sealed class OverlayWindow : Form
             savedY = y;
         }
         Place();
-        if (!Visible) Show();
         active = true;
-        hoverHot = !moveMode && CursorOverToggle();
-        SyncClickThrough();
-        ApplyOpacity();
-        hoverTimer.Start();
+        if (!foregroundTimer.Enabled) foregroundTimer.Start();
+        UpdateForegroundVisibility(true);
         PostScale();
-        if (!initialized)
+    }
+
+    private void OnForegroundTick()
+    {
+        if (IsDisposed || !active) return;
+        UpdateForegroundVisibility(false);
+    }
+
+    private void UpdateForegroundVisibility(bool force)
+    {
+        if (IsDisposed) return;
+        bool allowed = OverlayForeground.Allowed(moveMode);
+        if (!force && allowed == foregroundAllowed) return;
+        foregroundAllowed = allowed;
+        if (allowed)
         {
-            initialized = true;
-            BeginInit();
+            if (!Visible) Show();
+            hoverHot = !moveMode && CursorOverToggle();
+            SyncClickThrough();
+            ApplyOpacity();
+            hoverTimer.Start();
+            if (!initialized)
+            {
+                initialized = true;
+                BeginInit();
+            }
+        }
+        else
+        {
+            hoverHot = false;
+            hoverTimer.Stop();
+            StopAnimation();
+            ApplyClickThrough(true);
+            if (Visible) Hide();
         }
     }
 
@@ -2150,6 +2225,7 @@ internal sealed class OverlayWindow : Form
         resizing = false;
         hoverHot = false;
         hoverTimer.Stop();
+        foregroundTimer.Stop();
         StopAnimation();
         ApplyClickThrough(true);
         if (!IsDisposed && Visible) Hide();
@@ -2166,6 +2242,7 @@ internal sealed class OverlayWindow : Form
     {
         active = false;
         hoverTimer.Stop();
+        foregroundTimer.Stop();
         animTimer.Stop();
         base.OnFormClosed(e);
     }
@@ -2556,6 +2633,7 @@ internal sealed class LootOverlayWindow : Form
     private readonly System.Windows.Forms.Timer guardTimer = new System.Windows.Forms.Timer();
     private readonly System.Windows.Forms.Timer retryTimer = new System.Windows.Forms.Timer();
     private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer();
     private readonly Stopwatch animClock = new Stopwatch();
     private readonly List<string> queue = new List<string>();
     private string corner = "br";
@@ -2588,6 +2666,7 @@ internal sealed class LootOverlayWindow : Form
     private bool active;
     private bool lootVisible;
     private bool closingForm;
+    private bool foregroundAllowed = true;
     private const int PanelWidth = 320;
     private const int Gap = 12;
     private const int HideDelayMs = 3000;
@@ -2646,6 +2725,8 @@ internal sealed class LootOverlayWindow : Form
         retryTimer.Tick += delegate { OnRetryTick(); };
         animTimer.Interval = 15;
         animTimer.Tick += delegate { OnAnimTick(); };
+        foregroundTimer.Interval = 120;
+        foregroundTimer.Tick += delegate { OnForegroundTick(); };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -2735,11 +2816,38 @@ internal sealed class LootOverlayWindow : Form
         if (pageReady && (editChanged || cornerChanged || positionChanged || optionsChanged || editMode)) PostEdit(editMode);
         PostScale();
         if (!guardTimer.Enabled) guardTimer.Start();
+        if (!foregroundTimer.Enabled) foregroundTimer.Start();
+    }
+
+    private void OnForegroundTick()
+    {
+        if (IsDisposed || closingForm || !active) return;
+        bool allowed = OverlayForeground.Allowed(editMode);
+        if (allowed == foregroundAllowed) return;
+        foregroundAllowed = allowed;
+        if (!allowed)
+        {
+            if (Visible) Hide();
+            if (Math.Abs(Opacity) > 0.001) Opacity = 0;
+            ApplyPassThrough(false, true);
+            return;
+        }
+        if (editMode) EnterEdit();
+        else if (lootVisible) ShowLoot();
+        else EnsureWarm();
+    }
+
+    private bool ForegroundAllowed()
+    {
+        bool allowed = OverlayForeground.Allowed(editMode);
+        foregroundAllowed = allowed;
+        return allowed;
     }
 
     private void EnterEdit()
     {
         if (!active || IsDisposed || closingForm) return;
+        foregroundAllowed = true;
         hideTimer.Stop();
         if (!initialized)
         {
@@ -2799,6 +2907,8 @@ internal sealed class LootOverlayWindow : Form
         hideTimer.Stop();
         retryTimer.Stop();
         guardTimer.Stop();
+        foregroundTimer.Stop();
+        foregroundAllowed = true;
         lootVisible = false;
         queue.Clear();
         if (IsDisposed) return;
@@ -2818,10 +2928,12 @@ internal sealed class LootOverlayWindow : Form
         persistPending = false;
         hideTimer.Stop();
         guardTimer.Stop();
+        foregroundTimer.Stop();
         retryTimer.Stop();
         animTimer.Stop();
         hideTimer.Dispose();
         guardTimer.Dispose();
+        foregroundTimer.Dispose();
         retryTimer.Dispose();
         animTimer.Dispose();
         queue.Clear();
@@ -2835,6 +2947,11 @@ internal sealed class LootOverlayWindow : Form
         {
             initialized = true;
             BeginInit();
+        }
+        if (!ForegroundAllowed())
+        {
+            if (Visible) Hide();
+            return;
         }
         if (!Visible)
         {
@@ -2951,6 +3068,12 @@ internal sealed class LootOverlayWindow : Form
         if (IsDisposed || closingForm) return;
         lootVisible = true;
         Place();
+        if (!ForegroundAllowed())
+        {
+            if (Visible) Hide();
+            if (Math.Abs(Opacity) > 0.001) Opacity = 0;
+            return;
+        }
         if (!Visible) Show();
         double targetOpacity = editMode ? BrightOpacity() : activeOpacity;
         if (Math.Abs(Opacity - targetOpacity) > 0.001) Opacity = targetOpacity;

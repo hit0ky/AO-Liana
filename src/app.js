@@ -104,6 +104,7 @@ let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:
 const ROUTE_ERRORS={'invalid-name':'Введите название маршрута','invalid-zone':'Зона не найдена в базе Авалона','duplicate-zone':'Этот портал уже есть в маршруте','routes-limit':'Достигнут лимит маршрутов','stops-limit':'В маршруте уже 20 порталов','route-not-found':'Маршрут не найден','stop-not-found':'Портал не найден'};
 let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
+const syncSourceRows=[['zones','Зоны Авалона'],['recipes','Рецепты и материалы'],['names','Названия предметов'],['bonuses','Бонусы городов и налоги'],['catalog','Каталог предметов и фокус'],['servers','Серверы Albion']];
 let lastAutoPriceKey='',priceRequest=0,craftBestSalePending=false,bestSaleToken=0,craftHighlightKeys=new Set(),craftHighlightTimer=0;
 let eventFilter='all';
 let killDetails=new Map(),killDetailRequests=new Map();
@@ -159,7 +160,7 @@ function shell(body){
     '<div class="sidebar-bottom"><div class="side-card user-counter" id="user-counter"></div><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
     '<a class="discord-id" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button></div>'+
-    '<div class="side-foot">AO Liana · v2.5.15 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.5.16 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>';
   pendingViewEnter=false;
   localize(app,language);
@@ -271,16 +272,40 @@ function updateTopStats(){
   if(el===lastTopStatsEl&&html===lastTopStats)return;
   lastTopStatsEl=el;lastTopStats=html;lastTopStatsKey=key;el.innerHTML=html;
 }
+function syncSourceState(key,sources,busy){
+  const unavailable=()=>({kind:'bad',label:'недоступно'});
+  if(sources.local==='unavailable')return unavailable();
+  if(key==='servers'){
+    const values=['eu','west','east'].map(k=>sources[k]),bad=values.filter(v=>v==='unavailable').length;
+    if(bad===values.length)return unavailable();
+    if(bad)return {kind:'warn',label:'Частично'};
+    if(values.every(v=>v==='current'||v==='updated'))return values.includes('updated')?{kind:'updated',label:'обновлено'}:{kind:'ok',label:'актуально'};
+    return busy?{kind:'busy',label:'проверяется…'}:{kind:'muted',label:'—'};
+  }
+  const value=sources[key];
+  if(value==='updated')return {kind:'updated',label:'обновлено'};
+  if(value==='current')return {kind:'ok',label:'актуально'};
+  if(value==='unavailable')return unavailable();
+  return busy?{kind:'busy',label:'проверяется…'}:{kind:'muted',label:'—'};
+}
 function updateSyncIndicator(){
   const el=$('#sync-status');if(!el)return;
-  const values=Object.values(syncState.sources||{}),failed=values.filter(v=>v==='unavailable').length;
+  const sources=syncState.sources||{};
+  const values=Object.values(sources),failed=values.filter(v=>v==='unavailable').length;
   const busy=syncState.running||!syncState.lastCheck;
   const time=syncState.lastCheck?new Date(syncState.lastCheck).toLocaleTimeString(localeOf(language),{hour:'2-digit',minute:'2-digit'}):'';
   const label=busy?'Проверка данных…':failed===values.length&&failed?'Нет связи':failed?'Частично · '+time:'Проверено · '+time;
+  const rows=syncSourceRows.map(([key,name])=>{
+    const state=syncSourceState(key,sources,busy);
+    return '<span class="sync-tip-row '+state.kind+'"><i></i><span>'+esc(translate(name,language))+'</span><b>'+esc(translate(state.label,language))+'</b></span>';
+  }).join('');
   el.className='sync-status '+(busy?'busy':failed?'partial':'ok');
-  el.innerHTML='<i></i><span>'+esc(translate(label,language))+'</span>';
-  el.title=translate('Проверить данные сейчас',language);
-  el.setAttribute('aria-label',el.title);
+  el.innerHTML='<i></i><span class="sync-label">'+esc(translate(label,language))+'</span>'+
+    '<span class="sync-tip" role="tooltip"><span class="sync-tip-head">'+esc(translate(label,language))+'</span>'+
+    '<span class="sync-tip-list">'+rows+'</span>'+
+    '<span class="sync-tip-foot">'+esc(translate('Нажмите, чтобы проверить снова',language))+'</span></span>';
+  el.removeAttribute('title');
+  el.setAttribute('aria-label',translate('Проверить данные сейчас',language));
 }
 function canRefreshView(){
   return !$('#modal-root')?.children.length&&!document.activeElement?.matches('input,select,textarea');
@@ -1809,8 +1834,8 @@ function updateUserCounter(){
   const value=count===null?'—':count.toLocaleString(localeOf(language));
   el.innerHTML='<div class="eyebrow">'+esc(translate('Пользователи',language))+'</div>'+
     '<strong>'+esc(value)+'</strong>'+
-    '<small>'+esc(translate('оценка по скачиваниям одной версии · раз в 10 минут',language))+'</small>';
-  el.title=translate('Оценка числа пользователей по максимуму скачиваний Windows-сборки одной версии AO Liana на GitHub. Обновляется раз в 10 минут.',language);
+    '<small>'+esc(translate('оценка по скачиваниям всех версий · раз в 10 минут',language))+'</small>';
+  el.title=translate('Оценка числа пользователей по скачиваниям Windows-сборок всех версий AO Liana на GitHub без повторного учёта одной версии. Обновляется раз в 10 минут.',language);
   el.setAttribute('aria-label',translate('Пользователи',language)+': '+value);
 }
 async function refreshUserCounter(){

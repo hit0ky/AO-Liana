@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.5.15 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.15/AO-Liana-2.5.15-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.5.16 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.16/AO-Liana-2.5.16-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.5.15:** Npcap capture now works behind VPN, proxy and blocks: Npcap installed into `System32\Npcap` is detected, the installer downloads through the Windows system proxy, and Settings has an «Install from file» button for a manually downloaded installer. VPN/TUN adapters are shown in the list and auto-selection prefers the default-route adapter.
+**What's new in 2.5.16:** the community counter now sums Windows downloads across all versions without double-counting, the overlay is shown only over Albion Online, AO Liana windows and while it is being moved or edited, and hovering the «Checked» pill opens a per-source data status tooltip (click it to check again).
 
 ## Features
 
@@ -20,10 +20,10 @@ A Windows desktop companion for **Albion Online**.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
 - **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset (Npcap only; installing Npcap is optional and the app can download and launch the official installer with UAC).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
-- **Overlay** — always-on-top portal and stat card with OCR zone detection, temporary buff and debuff timers that keep their end time across location changes, plus a separate picked-up items overlay; disabled on every launch, settings are kept.
+- **Overlay** — portal and stat card shown only over Albion Online, AO Liana windows or while moving/editing it, with OCR zone detection, temporary buff and debuff timers that keep their end time across location changes, plus a separate picked-up items overlay; disabled on every launch, settings are kept.
 - **Settings** — available from the top bar in every section; interface language (Русский, English, Deutsch, Español), server region, dark or light theme, window resolution, autostart with Albion Online and tray; the Npcap panel checks capture support, shows which features are unavailable when Npcap is not working, and can optionally install Npcap automatically (manual installation from npcap.com also works).
 - **In-app updates** — checks GitHub Releases on startup and every 30 minutes (automatic checks can be disabled in Settings; manual checks are always available); when a new version is available, Liana reminds you on launch, shows what's new and offers to download it, then verifies SHA-256 and installs it right inside AO Liana with a restart. If the GitHub API is rate-limited, Liana switches to the release Atom feed and direct GitHub download links; if a check still fails, Settings → Updates offers manual download. A running download, checksum check or extraction can be cancelled from Settings → Updates.
-- **Community counter** — sidebar user counter based on public GitHub download counts of Windows builds, refreshed every 10 minutes; no telemetry or user identifiers are sent.
+- **Community counter** — sidebar user counter based on public GitHub download counts of Windows builds across all versions (no double-counting), refreshed every 10 minutes; no telemetry or user identifiers are sent.
 - **Liana mascot** — greets you on launch, reminds you about Npcap and updates, and reacts to kills, deaths, battle balance and crafting calculations.
 - **Uninstall** — removes program files, autostart and all app data including history, settings and cache (`%LOCALAPPDATA%\AvalonAtlas`) from desktop Settings.
 
@@ -33,7 +33,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.5.15-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.15/AO-Liana-2.5.15-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.5.16-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.16/AO-Liana-2.5.16-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**, and installing it is optional. You can install it manually from the official [npcap.com](https://npcap.com/) website ("Install Npcap in WinPcap API-compatible Mode"), or click the install button in **Settings → Npcap**: AO Liana downloads the official installer from `npcap.com/dist`, verifies its Authenticode signature from Nmap Software LLC and launches it with UAC (WinPcap API-compatible mode is selected automatically). Auto-install runs only after your action; without Npcap the rest of the app still works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -68,15 +68,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.5.15** release archives:
+For the **v2.5.16** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.15-Windows-x64.zip` | 39243883 bytes | `9e0e1c22a75e725d77da5634897b9a3a385e02bba00d42f55bdda1536152a542` |
-| `AO-Liana-2.5.15-Source.zip` | 3107681 bytes | `395c7c9cfda9402f5ed27d5ce8f13596267b6832943d29af3d6ebadff41a4f5a` |
+| `AO-Liana-2.5.16-Windows-x64.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
+| `AO-Liana-2.5.16-Source.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.15-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.16-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -97,9 +97,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.5.15 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.15/AO-Liana-2.5.15-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.5.16 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.16/AO-Liana-2.5.16-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.5.15:** захват через Npcap снова работает за VPN, прокси и блокировками: Npcap из папки `System32\Npcap` теперь находится, установщик скачивается через системный прокси Windows, а в настройках появилась кнопка «Установить из файла» для вручную скачанного установщика. VPN/TUN-адаптеры показываются в списке, и авто-выбор отдаёт приоритет адаптеру основного маршрута.
+**Что нового в 2.5.16:** счётчик сообщества теперь суммирует скачивания Windows-сборок всех версий без повторного учёта, оверлей показывается только поверх Albion Online, окон AO Liana и во время перемещения или настройки, а при наведении на плашку «Проверено» появляется подсказка со статусом каждого источника данных (клик проверяет данные снова).
 
 ## Возможности
 
@@ -111,10 +111,10 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
 - **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса (только Npcap; установка Npcap опциональна, приложение может само скачать и запустить официальный установщик с запросом UAC).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
-- **Оверлей** — карточка портала и статистики поверх окон с OCR-распознаванием зоны, таймеры временных баффов и дебаффов, сохраняющие время окончания при смене локации, и отдельный оверлей подбираемых предметов; при каждом запуске выключен, настройки сохраняются.
+- **Оверлей** — карточка портала и статистики, показываемая только поверх Albion Online, окон AO Liana или во время перемещения и настройки, с OCR-распознаванием зоны, таймерами временных баффов и дебаффов, сохраняющими время окончания при смене локации, и отдельным оверлеем подбираемых предметов; при каждом запуске выключен, настройки сохраняются.
 - **Настройки** — доступны в верхней панели из любого раздела; язык интерфейса (Русский, English, Deutsch, Español), регион сервера, тёмная или светлая тема, разрешение окна, автозапуск с Albion Online и трей; раздел Npcap проверяет поддержку захвата, показывает, какие функции недоступны без Npcap, и при желании устанавливает Npcap автоматически (можно установить вручную с npcap.com).
 - **Обновления** — проверка релизов GitHub при запуске и раз в 30 минут (автопроверку можно отключить в настройках, ручная проверка доступна всегда); если новая версия доступна, Лиана напоминает о ней при запуске, показывает список изменений и предлагает скачать, после чего версия скачивается, проверяется по SHA-256 и устанавливается прямо в AO Liana с перезапуском. Если API GitHub ограничил запросы, Лиана переключается на Atom-фид релизов и прямые ссылки на скачивание; если проверка всё равно не удалась, в разделе «Настройки → Обновления» есть кнопка «Скачать вручную». Начавшуюся загрузку, проверку контрольной суммы или распаковку можно отменить в разделе «Настройки → Обновления».
-- **Счётчик пользователей** — счётчик в боковой панели по публичному числу скачиваний Windows-сборок на GitHub, обновляется раз в 10 минут; телеметрия и идентификаторы пользователей не отправляются.
+- **Счётчик пользователей** — счётчик в боковой панели по публичному числу скачиваний Windows-сборок всех версий на GitHub (без повторного учёта), обновляется раз в 10 минут; телеметрия и идентификаторы пользователей не отправляются.
 - **Маскот Лиана** — встречает при запуске, напоминает об Npcap и обновлениях и реагирует на убийства, смерти, баланс боёв и расчёт крафта.
 - **Удаление** — удаляет файлы программы, автозапуск и все данные приложения, включая историю, настройки и кэш (`%LOCALAPPDATA%\AvalonAtlas`), из настольных настроек.
 
@@ -124,7 +124,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.5.15-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.15/AO-Liana-2.5.15-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.5.16-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.5.16/AO-Liana-2.5.16-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**, и его установка опциональна. Установите его вручную с официального сайта [npcap.com](https://npcap.com/) («Install Npcap in WinPcap API-compatible Mode») или нажмите кнопку установки в разделе **Настройки → Npcap**: AO Liana скачает официальный установщик с `npcap.com/dist`, проверит его подпись Authenticode от Nmap Software LLC и запустит с запросом UAC (режим WinPcap API-compatible включается автоматически). Автоустановка запускается только после вашего действия; без Npcap остальные функции приложения работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -159,15 +159,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.5.15**:
+Для архивов релиза **v2.5.16**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.5.15-Windows-x64.zip` | 39243883 байт | `9e0e1c22a75e725d77da5634897b9a3a385e02bba00d42f55bdda1536152a542` |
-| `AO-Liana-2.5.15-Source.zip` | 3107681 байт | `395c7c9cfda9402f5ed27d5ce8f13596267b6832943d29af3d6ebadff41a4f5a` |
+| `AO-Liana-2.5.16-Windows-x64.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
+| `AO-Liana-2.5.16-Source.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.15-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.5.16-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

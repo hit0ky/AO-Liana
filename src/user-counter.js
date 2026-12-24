@@ -21,22 +21,36 @@ function allowedUrl(value) {
   return '';
 }
 
+function versionKey(name) {
+  const match = String(name || '').match(/^AO-Liana-(.+)-Windows-x64\.zip$/i);
+  return (match ? match[1] : String(name || '')).toLowerCase();
+}
+
 export function estimateWindowsUsers(releases) {
   if (!Array.isArray(releases)) throw new Error('Некорректный ответ GitHub');
-  let peak = 0;
+  const seenReleases = new Set();
+  const downloadsByVersion = new Map();
   for (const release of releases) {
     if (!release || typeof release !== 'object' || release.draft === true || release.prerelease === true) continue;
+    const releaseKey = String(release.tag_name || release.id || '').toLowerCase();
+    if (releaseKey) {
+      if (seenReleases.has(releaseKey)) continue;
+      seenReleases.add(releaseKey);
+    }
     const assets = Array.isArray(release.assets) ? release.assets : [];
-    let downloads = 0;
     for (const asset of assets) {
       if (!asset || typeof asset !== 'object') continue;
-      if (!WINDOWS_ASSET_PATTERN.test(String(asset.name || ''))) continue;
+      const name = String(asset.name || '');
+      if (!WINDOWS_ASSET_PATTERN.test(name)) continue;
       const count = Number(asset.download_count);
-      if (Number.isFinite(count) && count > 0) downloads += Math.floor(count);
+      if (!Number.isFinite(count) || count <= 0) continue;
+      const key = versionKey(name);
+      downloadsByVersion.set(key, Math.max(downloadsByVersion.get(key) || 0, Math.floor(count)));
     }
-    if (downloads > peak) peak = downloads;
   }
-  return peak;
+  let total = 0;
+  for (const count of downloadsByVersion.values()) total += count;
+  return total;
 }
 
 export function createUserCounter(options = {}) {

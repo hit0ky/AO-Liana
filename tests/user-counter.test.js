@@ -25,13 +25,14 @@ function release(downloads, extra = []) {
   };
 }
 
-test('estimateWindowsUsers takes the most downloaded published Windows release', () => {
+test('estimateWindowsUsers sums unique Windows releases without double-counting versions', () => {
   const releases = [
     { draft: true, assets: [{ name: 'AO-Liana-9.9.9-Windows-x64.zip', download_count: 1000 }] },
     { prerelease: true, assets: [{ name: 'AO-Liana-9.9.8-Windows-x64.zip', download_count: 500 }] },
     {
       assets: [
         { name: 'AO-Liana-2.5.6-Windows-x64.zip', download_count: 12 },
+        { name: 'AO-Liana-2.5.6-Windows-x64.zip', download_count: 5 },
         { name: 'AO-Liana-2.5.5-Windows-x64.zip', download_count: '8' },
         { name: 'AO-Liana-2.5.6-Source.zip', download_count: 999 },
         { name: 'AO-Liana-2.5.6-Windows-x64.zip.sha256', download_count: 999 },
@@ -41,11 +42,12 @@ test('estimateWindowsUsers takes the most downloaded published Windows release',
         null
       ]
     },
-    { assets: [{ name: 'AO-Liana-2.5.2-Windows-x64.zip', download_count: 14 }] },
+    { tag_name: 'v2.5.2', assets: [{ name: 'AO-Liana-2.5.2-Windows-x64.zip', download_count: 14 }] },
+    { tag_name: 'v2.5.2', assets: [{ name: 'AO-Liana-2.5.2-Windows-x64.zip', download_count: 14 }] },
     { assets: null },
     null
   ];
-  assert.equal(estimateWindowsUsers(releases), 20);
+  assert.equal(estimateWindowsUsers(releases), 34);
   assert.equal(estimateWindowsUsers([]), 0);
   assert.throws(() => estimateWindowsUsers({}), /GitHub/);
   assert.throws(() => estimateWindowsUsers(null), /GitHub/);

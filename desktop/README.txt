@@ -1,4 +1,4 @@
-AO Liana 2.5.15 for Windows x64
+AO Liana 2.5.16 for Windows x64
 ================================
 
 ENGLISH
@@ -10,12 +10,13 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord — hit0ky (or copy the nickname from the sidebar card).
 
-What's new in 2.5.15:
-- Npcap capture now works behind VPN, proxy and blocks: Npcap installed into
-  System32\Npcap is detected and the installer downloads through the system
-  proxy; a manually downloaded npcap-*.exe can be installed from Settings.
-- VPN/TUN adapters are shown in the adapter list and auto-selection prefers
-  the default-route adapter.
+What's new in 2.5.16:
+- The community counter now sums Windows downloads across all versions
+  without double-counting.
+- The overlay is shown only over Albion Online, AO Liana windows and while
+  moving or editing it.
+- Hovering the "Checked" pill shows a per-source data status tooltip; click
+  it to check again.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -158,7 +159,7 @@ button below it copies the hit0ky. nickname to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.5.15 для Windows x64
+AO Liana 2.5.16 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -167,13 +168,13 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord — hit0ky (или скопируйте ник из карточки в боковой панели).
 
-Что нового в 2.5.15:
-- Захват через Npcap снова работает за VPN, прокси и блокировками: Npcap
-  из папки System32\Npcap теперь находится, установщик скачивается через
-  системный прокси, а в настройках можно установить вручную скачанный
-  npcap-*.exe кнопкой «Установить из файла».
-- VPN/TUN-адаптеры показываются в списке, и авто-выбор отдаёт приоритет
-  адаптеру основного маршрута.
+Что нового в 2.5.16:
+- Счётчик сообщества теперь суммирует скачивания Windows-сборок всех версий
+  без повторного учёта одной версии.
+- Оверлей показывается только поверх Albion Online, окон AO Liana и во время
+  его перемещения или настройки.
+- При наведении на плашку «Проверено» появляется подсказка со статусом каждого
+  источника данных; клик проверяет данные снова.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

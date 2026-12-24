@@ -1,6 +1,6 @@
-- Исправлена работа Npcap за VPN, прокси и блокировками: захват снова находит Npcap из папки System32\Npcap, а установщик скачивается через системный прокси Windows.
-- Если npcap.com недоступен, установщик можно скачать вручную и установить кнопкой «Установить из файла» в настройках.
-- В списке адаптеров появились VPN/TUN-адаптеры, а авто-выбор отдаёт приоритет адаптеру основного маршрута.
-- Fixed Npcap behind VPN, proxy and blocks: capture now finds Npcap installed into System32\Npcap, and the installer downloads through the Windows system proxy.
-- If npcap.com is blocked, download the installer manually and install it with the new "Install from file" button in Settings.
-- VPN/TUN adapters now appear in the adapter list, and auto-selection prefers the default-route adapter.
+- Счётчик сообщества теперь суммирует скачивания Windows-сборок всех версий без повторного учёта одной версии.
+- Оверлей показывается только поверх Albion Online, окон AO Liana и во время его перемещения или настройки.
+- У плашки «Проверено» появилась подсказка со статусом каждого источника данных; клик проверяет данные снова.
+- The community counter now sums Windows downloads across all versions without double-counting a release.
+- The overlay is shown only over Albion Online, AO Liana windows and while moving or editing it.
+- Hovering the "Checked" pill shows a per-source data status tooltip; click it to check again.
