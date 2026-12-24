@@ -2116,7 +2116,7 @@ function go(action){
     return;
   }
   if(action==='capture-copy-dps'){
-    const text=dpsChatText(capture.data,language,captureHelpers());
+    const text=dpsChatText(capture.data,language,capture.dpsSort);
     if(!text)return;
     void copyToClipboard(text).then(ok=>toast(ok?'Результаты боя скопированы':'Не удалось скопировать результаты'));
     return;

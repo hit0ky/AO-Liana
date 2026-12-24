@@ -379,7 +379,7 @@ test('captureLive renders one continuous party-only meter without bind buttons',
   assert.doesNotMatch(empty, /История боёв/);
 });
 
-test('dpsChatText builds a party-only fight summary for chats', () => {
+test('dpsChatText builds a simplified party-only chat summary', () => {
   const data = {
     dps: {
       encounter: {
@@ -393,18 +393,19 @@ test('dpsChatText builds a party-only fight summary for chats', () => {
       }
     }
   };
-  const ru = dpsChatText(data, 'ru', h);
+  const ru = dpsChatText(data, 'ru');
   assert.equal(ru, [
-    'Длительность боя: 01:00 · Всего урона: 330 · Общий DPS: 5,5 · Исцеление: 80 · Игроков в бою: 3',
-    '1. Hero — 250 (75.8%, DPS 250) · Исцеление: 80 (HPS 80) · Sword',
-    '2. Ally — 80 (24.2%, DPS 80)',
-    '3. #4 — 0 (0.0%, DPS 0)'
+    '1. Hero: 75,76%',
+    '2. Ally: 24,24%',
+    '3. #4: 0,00%'
   ].join('\n'));
   assert.doesNotMatch(ru, /Outsider/);
-  const en = dpsChatText(data, 'en', h);
-  assert.match(en, /^Fight duration: 01:00 · Total damage: 330 · Overall DPS: 5\.5 · Healing: 80 · Players in fight: 3\n/);
-  assert.match(en, /1\. Hero — 250 \(75\.8%, DPS 250\) · Healing: 80 \(HPS 80\) · Sword/);
-  assert.equal(dpsChatText({ dps: { encounter: null } }, 'ru', h), '');
+  const en = dpsChatText(data, 'en');
+  assert.equal(en, '1. Hero: 75.76%\n2. Ally: 24.24%\n3. #4: 0.00%');
+  assert.equal(dpsChatText(data, 'en', 'dps'), '1. Hero: 250.00 DPS\n2. Ally: 80.00 DPS\n3. #4: 0.00 DPS');
+  assert.equal(dpsChatText(data, 'en', 'healing'), '1. Hero: 100.00%\n2. Ally: 0.00%\n3. #4: 0.00%');
+  assert.equal(dpsChatText(data, 'en', 'hps'), '1. Hero: 80.00 HPS\n2. Ally: 0.00 HPS\n3. #4: 0.00 HPS');
+  assert.equal(dpsChatText({ dps: { encounter: null } }, 'ru'), '');
 });
 
 test('weaponType maps weapon item ids to StatisticsAnalysis-style weapon colors', () => {

@@ -781,33 +781,21 @@ function dpsLive(data, lang, h, ui = {}) {
   return html;
 }
 
-export function dpsChatText(data, lang, h) {
+export function dpsChatText(data, lang, sort = 'damage') {
   const enc = data?.dps?.encounter;
   const rows = (enc?.rows || []).filter(row => row.isLocal || row.isParty);
   if (!rows.length) return '';
-  const sorted = rows.slice().sort((a, b) => (b.damage || 0) - (a.damage || 0) || (b.dps || 0) - (a.dps || 0));
-  const seconds = Math.max(1, (enc.elapsedMs || 0) / 1000);
-  const totalDps = (enc.totalDamage || 0) / seconds;
-  const shareOf = dpsShares(sorted, enc, 'damage');
-  const t = value => translate(value, lang);
-  const header = [
-    t('Длительность боя') + ': ' + duration(enc.elapsedMs),
-    t('Всего урона') + ': ' + numFmt(enc.totalDamage || 0, lang),
-    t('Общий DPS') + ': ' + numFmt(totalDps, lang, 1)
-  ];
-  if ((enc.totalHealing || 0) > 0) header.push(t('Исцеление') + ': ' + numFmt(enc.totalHealing, lang));
-  header.push(t('Игроков в бою:') + ' ' + sorted.length);
-  const lines = sorted.map((row, index) => {
+  const key = DPS_SORTS.includes(sort) ? sort : 'damage';
+  const sorted = rows.slice().sort((a, b) => dpsMetric(b, key) - dpsMetric(a, key) || (b.damage || 0) - (a.damage || 0));
+  const shareOf = dpsShares(sorted, enc, key);
+  const fixed = value => Number(value || 0).toLocaleString(locale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return sorted.map((row, index) => {
     const name = isUnknownName(row.name) ? '#' + (row.id ?? '') : String(row.name);
-    const stats = numFmt(row.damage || 0, lang) + ' (' + (shareOf(row) * 100).toFixed(1) + '%, DPS ' + numFmt(row.dps || 0, lang, 1) + ')';
-    const extra = [];
-    if ((row.healing || 0) > 0) {
-      extra.push(t('Исцеление') + ': ' + numFmt(row.healing, lang) + ' (HPS ' + numFmt(row.hps || 0, lang, 1) + ')');
-    }
-    if (row.weaponId) extra.push(itemName(row.weaponId, h));
-    return (index + 1) + '. ' + name + ' — ' + stats + (extra.length ? ' · ' + extra.join(' · ') : '');
-  });
-  return [header.join(' · '), ...lines].join('\n');
+    let value;
+    if (key === 'damage' || key === 'healing') value = fixed(shareOf(row) * 100) + '%';
+    else value = fixed(dpsMetric(row, key)) + (key === 'hps' ? ' HPS' : ' DPS');
+    return (index + 1) + '. ' + name + ': ' + value;
+  }).join('\n');
 }
 
 export function lootCsv(data, lang, h) {
