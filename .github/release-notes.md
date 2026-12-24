@@ -1,2 +1,2 @@
-- Счётчик времени отслеживания в верхней панели стал компактным: иконка и время без подписи, подпись видна в подсказке при наведении.
-- The tracking-time counter in the top bar is now compact: just the clock icon and time, with the label in the hover tooltip.
+- В разделе «Настройки» блок «Обновления» перенесён выше блока Npcap.
+- In Settings, the Updates block now appears above the Npcap block.

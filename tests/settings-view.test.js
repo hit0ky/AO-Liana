@@ -521,6 +521,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(settings, /VPN\/TUN/);
   assert.match(settings, /основной маршрут/);
   assert.match(settings, /id="update-panel"/);
+  assert.ok(settings.indexOf('id="update-panel"') < settings.indexOf('id="npcap-panel"'));
 });
 
 test('desktop settings include uninstall panel with custom helpers', () => {
