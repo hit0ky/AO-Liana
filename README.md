@@ -83,8 +83,8 @@ For the **v2.6.1** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.6.1-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.6.1-Source.zip` | pending | `pending` |
+| `AO-Liana-2.6.1-Windows-x64.zip` | `d633611b2ce2ddfe26367fc397c76a91113f492bb896b82eafab209cd74f2cad` | `d633611b2ce2ddfe26367fc397c76a91113f492bb896b82eafab209cd74f2cad` |
+| `AO-Liana-2.6.1-Source.zip` | `a379e05e5a9290a1adfc58430b82f48c4abbb5c1522977a20c2f6f3e6dce89f3` | `a379e05e5a9290a1adfc58430b82f48c4abbb5c1522977a20c2f6f3e6dce89f3` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.6.1-Windows-x64.zip
@@ -185,8 +185,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.6.1-Windows-x64.zip` | pending | `pending` |
-| `AO-Liana-2.6.1-Source.zip` | pending | `pending` |
+| `AO-Liana-2.6.1-Windows-x64.zip` | `d633611b2ce2ddfe26367fc397c76a91113f492bb896b82eafab209cd74f2cad` | `d633611b2ce2ddfe26367fc397c76a91113f492bb896b82eafab209cd74f2cad` |
+| `AO-Liana-2.6.1-Source.zip` | `a379e05e5a9290a1adfc58430b82f48c4abbb5c1522977a20c2f6f3e6dce89f3` | `a379e05e5a9290a1adfc58430b82f48c4abbb5c1522977a20c2f6f3e6dce89f3` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.6.1-Windows-x64.zip
