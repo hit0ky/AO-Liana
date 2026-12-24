@@ -244,7 +244,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   const unavailableItems = [
     'Лут-логер и DPS-метр',
     'История трейдов',
-    'Живая статистика и таймеры баффов в оверлее',
+    'Живая статистика и таймеры эффектов в оверлее',
     'Оверлей подбираемых предметов'
   ];
   const unavailableHtml = !busy && (rawState === 'missing' || rawState === 'error')
@@ -310,7 +310,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     } else if (code === 'npcap_unavailable') {
       detail = t('Npcap установлен, но недоступен. Переустановите Npcap и перезапустите AO Liana.');
     } else {
-      detail = t('Для лут-логера, DPS-метра, истории трейдов, баффов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.');
+      detail = t('Для лут-логера, DPS-метра, истории трейдов, эффектов и статистики в оверлее нужен Npcap. Установите его прямо отсюда: откроется установщик с запросом UAC.');
     }
     actions = (canInstall ? installButton + fileButton + (installedBroken ? uninstallButton : '') : '') + manualLink + checkButton(false);
   } else if (rawState === 'error') {

@@ -99,8 +99,8 @@ export function overlayBody(state, config, zone, lang = 'ru') {
     const buffs = Array.isArray(state?.buffs) ? state.buffs.filter(buff => buff && typeof buff.name === 'string' && buff.name) : [];
     const content = buffs.length
       ? '<div class="ov-buffs">' + buffs.map(buffTile).join('') + '</div>'
-      : '<div class="ov-muted">' + esc(t('Нет активных баффов')) + '</div>';
-    html.push(block('buffs', t('Баффы'), content));
+      : '<div class="ov-muted">' + esc(t('Нет активных эффектов')) + '</div>';
+    html.push(block('buffs', t('Эффекты'), content));
   }
 
   if (widgets.includes('portal')) {

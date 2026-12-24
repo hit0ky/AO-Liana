@@ -354,7 +354,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(missing, /Скачать вручную/);
   assert.match(missing, /data-action="npcap-check"/);
   assert.match(missing, /не читает память игры/);
-  assert.match(missing, /class="npcap-unavailable"><b>Без Npcap не будут работать:<\/b><ul><li>Лут-логер и DPS-метр<\/li><li>История трейдов<\/li><li>Живая статистика и таймеры баффов в оверлее<\/li><li>Оверлей подбираемых предметов<\/li><\/ul><\/div>/);
+  assert.match(missing, /class="npcap-unavailable"><b>Без Npcap не будут работать:<\/b><ul><li>Лут-логер и DPS-метр<\/li><li>История трейдов<\/li><li>Живая статистика и таймеры эффектов в оверлее<\/li><li>Оверлей подбираемых предметов<\/li><\/ul><\/div>/);
   assert.doesNotMatch(checking, /npcap-unavailable/);
 
   const manualOnly = npcapPanelBody({ state: 'missing', code: 'npcap_missing', canInstall: false }, { language: 'ru' }, h);
@@ -461,7 +461,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(error, /npcap-unavailable/);
   assert.match(error, /Лут-логер и DPS-метр/);
   assert.match(error, /История трейдов/);
-  assert.match(error, /Живая статистика и таймеры баффов в оверлее/);
+  assert.match(error, /Живая статистика и таймеры эффектов в оверлее/);
   assert.match(error, /Оверлей подбираемых предметов/);
 
   const en = npcapPanelBody({ state: 'working' }, { language: 'en' }, h);
@@ -481,7 +481,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(enMissing, /Capture starts automatically after Npcap is verified\./);
   assert.match(enMissing, /Loot logger and DPS meter/);
   assert.match(enMissing, /Trade history/);
-  assert.match(enMissing, /Live stats and buff timers in the overlay/);
+  assert.match(enMissing, /Live stats and effect timers in the overlay/);
   assert.match(enMissing, /Picked-up items overlay/);
   const de = npcapPanelBody({ state: 'missing', code: 'npcap_missing' }, { language: 'de' }, h);
   assert.match(de, /Npcap nicht gefunden/);
@@ -491,7 +491,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(de, /Ohne Npcap funktionieren diese Funktionen nicht:/);
   assert.match(de, /Loot-Logger und DPS-Meter/);
   assert.match(de, /Handelsverlauf/);
-  assert.match(de, /Live-Statistiken und Buff-Timer im Overlay/);
+  assert.match(de, /Live-Statistiken und Effekt-Timer im Overlay/);
   assert.match(de, /Overlay für aufgesammelte Gegenstände/);
   const es = npcapPanelBody({ state: 'missing', code: 'npcap_missing' }, { language: 'es' }, h);
   assert.match(es, /No se encontró Npcap/);
@@ -501,7 +501,7 @@ test('npcap panel renders status mascot, install and recheck actions', () => {
   assert.match(es, /Sin Npcap no funcionarán estas funciones:/);
   assert.match(es, /Registro de botín y medidor DPS/);
   assert.match(es, /Historial de intercambios/);
-  assert.match(es, /Estadísticas en vivo y temporizadores de buffs en el overlay/);
+  assert.match(es, /Estadísticas en vivo y temporizadores de efectos en el overlay/);
   assert.match(es, /Overlay de objetos recogidos/);
 
   const settings = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {

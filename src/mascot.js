@@ -77,7 +77,7 @@ export function npcapReminderBody(language = 'ru') {
     '<div class="mascot-stage mascot-stage-think npcap-reminder-stage">' + mascotImg('think', { className: 'mascot-hero' }) + '</div>' +
     '<div class="npcap-reminder-copy">' +
       '<h3>' + escape(t('Лиана напоминает: нужен Npcap')) + '</h3>' +
-      '<p>' + escape(t('Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, баффы и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.')) + '</p>' +
+      '<p>' + escape(t('Без рабочего Npcap не смогут работать лут-логер, DPS-метр, история трейдов, эффекты и живая статистика в оверлее. AO Liana сама скачает официальный установщик и откроет его с запросом UAC.')) + '</p>' +
       '<p class="muted">' + escape(t('Установить Npcap можно сейчас или позже в разделе «Настройки». Вручную установщик доступен на npcap.com.')) + '</p>' +
     '</div>' +
     '<div class="npcap-reminder-actions">' +

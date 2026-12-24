@@ -125,7 +125,7 @@ let npcapDismissed=false;
 let npcapReminderPending=false,npcapReminderShown=false,npcapLaunchChecked=false,appReady=false;
 let updateReminderPending=false,updateReminderShown=false,updateLaunchChecked=false;
 let uninstallState={busy:false,error:'',timer:null};
-const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Баффы'],['portal','portal','Портал']];
+const overlayWidgets=[['pveFame','sword','Слава PvE'],['fameCredits','spark','Свободка'],['might','might','Могущество'],['favor','favor','Благосклонность'],['buffs','buffs','Эффекты'],['portal','portal','Портал']];
 try{capture.identityDraft=localStorage.getItem('avalon-identity-name')||'';capture.adapterChoice=localStorage.getItem('avalon-capture-adapter')||'';}catch{}
 try{const ui=JSON.parse(localStorage.getItem('avalon-dps-ui')||'{}');if(['meter','top','self'].includes(ui.tab))capture.dpsTab=ui.tab;if(['damage','dps','healing','hps'].includes(ui.sort))capture.dpsSort=ui.sort;}catch{}
 try{routeState.notificationsEnabled=localStorage.getItem('avalon-route-notifications')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';}catch{}
@@ -223,11 +223,11 @@ function overlayNpcapWarning(widgets=[]){
   const missing=ui.code==='npcap_missing';
   const functional=NPCAP_FUNCTIONAL_CODES.includes(ui.code);
   const detail=translate(missing
-    ?'Пока Npcap не установлен, таймеры баффов в оверлее недоступны. Установите Npcap прямо отсюда.'
-    :functional?npcapCaptureErrorMessage(ui.code,'ru'):'Npcap недоступен, поэтому таймеры баффов в оверлее сейчас не работают.',language);
+    ?'Пока Npcap не установлен, таймеры эффектов в оверлее недоступны. Установите Npcap прямо отсюда.'
+    :functional?npcapCaptureErrorMessage(ui.code,'ru'):'Npcap недоступен, поэтому таймеры эффектов в оверлее сейчас не работают.',language);
   return '<div class="overlay-npcap-warning" role="status">'+
     '<div class="overlay-npcap-copy"><span class="npcap-banner-mascot" aria-hidden="true">'+mascotImg('think')+'</span>'+
-    '<div><b>'+esc(translate('Баффам нужен Npcap',language))+'</b><span>'+esc(detail)+'</span></div></div>'+
+    '<div><b>'+esc(translate('Эффектам нужен Npcap',language))+'</b><span>'+esc(detail)+'</span></div></div>'+
     '<div class="overlay-npcap-actions">'+
     (canInstall?button('Установить Npcap','download','npcap-install','primary small'):'')+
     '<a class="btn small" href="'+NPCAP_INSTALL_URL+'" target="_blank" rel="noopener noreferrer">'+esc(translate('Скачать вручную',language))+'</a>'+
@@ -1448,7 +1448,7 @@ function overlayOpacityControl(attr,value){
 }
 function renderOverlay(){
   const c=overlayState.config;
-  const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика, баффы и портал без альт-таба.');
+  const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика, эффекты и портал без альт-таба.');
   if(!c){
     shell(head+(overlayState.error?'<div class="notice">'+esc(overlayState.error)+'</div>':'<div class="empty">Загрузка…</div>'));
     return;

@@ -142,7 +142,7 @@ test('overlay renders active buffs with icons, stacks, timer and warning state',
     ]
   };
   const html = overlayBody(state, { ...DEFAULT_OVERLAY, widgets: ['buffs'] }, null, 'ru');
-  assert.match(html, /Баффы/);
+  assert.match(html, /Эффекты/);
   assert.match(html, /class="ov-buffs"/);
   assert.match(html, /src="\/spell-image\/SPRINT"/);
   assert.match(html, /<i>S<\/i>/);
@@ -158,16 +158,16 @@ test('overlay renders active buffs with icons, stacks, timer and warning state',
   assert.match(html, /class="ov-buff debuff" data-buff-id="2944"/);
   assert.match(html, /src="\/spell-image\/RENDINGCOMBO_ROOT"/);
   assert.match(html, /0:15/);
-  assert.equal(html.includes('Нет активных баффов'), false);
+  assert.equal(html.includes('Нет активных эффектов'), false);
 });
 
 test('overlay shows buff empty state, translates and escapes names', () => {
   const empty = overlayBody({ status: 'running', buffs: [] }, { widgets: ['buffs'] }, null, 'ru');
-  assert.match(empty, /Баффы/);
-  assert.match(empty, /Нет активных баффов/);
+  assert.match(empty, /Эффекты/);
+  assert.match(empty, /Нет активных эффектов/);
   const english = overlayBody({ status: 'running', buffs: [] }, { widgets: ['buffs'] }, null, 'en');
-  assert.match(english, /Buffs/);
-  assert.match(english, /No active buffs/);
+  assert.match(english, /Effects/);
+  assert.match(english, /No active effects/);
   const escaped = overlayBody({ buffs: [{ id: '1"><x>', name: 'BAD"><img src=x>', stacks: 2, durationMs: 20000, remainingMs: 20000 }] }, { widgets: ['buffs'] }, null, 'en');
   assert.match(escaped, /data-buff-id="1&quot;&gt;&lt;x&gt;"/);
   assert.match(escaped, /BAD%22%3E%3Cimg%20src%3Dx%3E/);

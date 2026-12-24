@@ -49,7 +49,7 @@ test('npcap reminder uses the mascot and translates in all languages', () => {
   const ru = npcapReminderBody('ru');
   assert.match(ru, /src="\/assets\/mascot-think\.png"/);
   assert.match(ru, /Лиана напоминает: нужен Npcap/);
-  assert.match(ru, /лут-логер, DPS-метр, история трейдов, баффы/);
+  assert.match(ru, /лут-логер, DPS-метр, история трейдов, эффекты/);
   assert.match(ru, /data-action="npcap-remind-install"/);
   assert.match(ru, /data-action="npcap-remind-later"/);
   assert.match(ru, /href="https:\/\/npcap\.com\/"/);
