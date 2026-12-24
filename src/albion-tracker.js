@@ -520,7 +520,7 @@ export class AlbionTracker {
         alliance: this.local.alliance || ''
       };
     }
-    return { version: 1, savedAt: now, entities, guids, weapons, gears, party, local };
+    return { version: 2, savedAt: now, entities, guids, weapons, gears, party, local };
   }
 
   importNames(data) {
@@ -565,7 +565,8 @@ export class AlbionTracker {
         if (entity) entity.fromCache = true;
       }
       const party = data.party && typeof data.party === 'object' ? data.party : null;
-      if (party) {
+      // Version 1 caches could contain players from other parties leaked by silver splits.
+      if (party && Number(data.version) >= 2) {
         for (const rawGuid of Array.isArray(party.guids) ? party.guids : []) {
           const guid = guidHex(rawGuid);
           if (guid) this.partyGuids.add(guid);
@@ -1563,16 +1564,13 @@ export class AlbionTracker {
     this.bindByGuidOrName(entity);
   }
 
-  // Party silver shares reference the initiating player while naming each receiver;
-  // a silver event whose initiator is not the looter can only come from a party split.
+  // Nearby parties' silver splits are broadcast too, so only trust events initiated
+  // by the local player or a currently known party member.
   learnPartyFromSilverShare(objectId, looter, isSilver) {
     if (!isSilver || !objectId || objectId === '0') return;
     const name = cleanName(looter);
     if (!name || isMobName(name) || sameName(name, this.local.name)) return;
-    const existing = this.entities.get(objectId);
-    const fromInitiator = existing && existing.kind === 'player' && existing.name && !sameName(existing.name, name);
-    const fromLocal = !!this.local.objectId && objectId === this.local.objectId;
-    if (!fromInitiator && !fromLocal) return;
+    if (!this.isLocalOrParty(objectId)) return;
     let changed = false;
     if (!this.partyNames.has(name)) {
       this.partyNames.add(name);

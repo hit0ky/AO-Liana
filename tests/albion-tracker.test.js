@@ -321,6 +321,7 @@ test('filters guid-shaped names from the persisted name cache', () => {
   const placeholder = 'c52e90d4-5501-4e28-8ec5-7bb231c06d64';
   const guidKey = guid(0x22).toString('hex');
   tracker.importNames({
+    version: 2,
     entities: { 100: { name: placeholder, kind: 'player' }, 200: { name: 'Ally', kind: 'player' } },
     guids: { [guidKey]: placeholder },
     party: { guids: [guidKey], names: [placeholder, 'Ally'] }
@@ -329,6 +330,21 @@ test('filters guid-shaped names from the persisted name cache', () => {
   assert.deepEqual(snap.party, ['Ally']);
   assert.equal(tracker.entities.get('100'), undefined);
   assert.equal(tracker.guidNames.get(guidKey), undefined);
+});
+
+test('ignores stale party rosters from legacy cache versions', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const jamalGuid = guid(0x55);
+  tracker.importNames({
+    version: 1,
+    entities: { 200: { name: 'jamal1235', kind: 'player', guid: jamalGuid.toString('hex') } },
+    guids: { [jamalGuid.toString('hex')]: 'jamal1235' },
+    party: { guids: [jamalGuid.toString('hex')], names: ['jamal1235'] }
+  });
+  const snap = tracker.snapshot({ now: 1 });
+  assert.equal(snap.partyKnown, false);
+  assert.deepEqual(snap.party, []);
+  assert.equal(tracker.entityName('200'), 'jamal1235');
 });
 
 test('learns looter nicknames and party members from OtherGrabbedLoot events', () => {
@@ -354,6 +370,33 @@ test('learns looter nicknames and party members from OtherGrabbedLoot events', (
     ['62817', 'Healer', false, true, 'player'],
     ['62882', 'Local', true, false, 'player']
   ]);
+});
+
+test('ignores silver splits initiated by players outside the party', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 300, 1: 'Stranger', 7: guid(0x55) }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'jamal1235', 7: guid(0x66) }, 11));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 300, 2: 'jamal1235', 3: true, 5: 1000 }, 100));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 300, 2: 'OtherMate', 3: true, 5: 500 }, 101));
+  let snap = tracker.snapshot({ now: 200 });
+  assert.equal(snap.partyKnown, false);
+  assert.equal(snap.party.includes('jamal1235'), false);
+
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -50, 6: 200 }, 150));
+  snap = tracker.snapshot({ now: 300 });
+  assert.equal(snap.dps.encounter, null);
+  assert.equal(tracker.meterRowInfo(tracker.meter.rows.get('200')).isParty, false);
+});
+
+test('trusts silver splits initiated by a known party member', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const allyGuid = guid(0x22);
+  tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid]), 9: ['Ally'] }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'Ally', 7: allyGuid }, 11));
+  tracker.handleMessage(ev(EVENTS.OTHER_GRABBED_LOOT, { 0: 200, 2: 'NewMate', 3: true, 5: 500 }, 100));
+  assert.ok(tracker.snapshot({ now: 200 }).party.includes('NewMate'));
 });
 
 test('party on cluster join merges member guids and resolves cached nicknames', () => {
