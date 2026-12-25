@@ -633,28 +633,21 @@ test('captureLive self tab shows the linked player summary or a bind prompt', ()
   assert.match(unbound, /dps-tabs/);
 });
 
-test('capture views show live player stats counters with icons in loot and dps views', () => {
+test('capture views do not repeat player stats counters in loot and dps views', () => {
   const data = {
+    trackingMs: 125000,
     stats: { pveFame: 15025, fameCredits: 995, might: 6.3, favor: 16.6, lastAt: 1234 },
     loot: { totalEvents: 0, rows: [], totals: [] },
     dps: { encounter: null }
   };
   for (const view of ['loot', 'dps']) {
     const html = captureLive(view, data, 'ru', h);
-    assert.match(html, /player-stats-panel/);
-    assert.match(html, /data-action="capture-reset-stats"/);
-    assert.match(html, /data-action="capture-reset-tracking"/);
-    assert.match(html, /Сбросить отсчёт/);
-    assert.match(html, /stats-cols-4/);
-    assert.match(html, /<i>sword<\/i>.*?<b>15\s025<\/b><span>Слава PvE<\/span>/);
-    assert.match(html, /<i>spark<\/i>.*?<b>995<\/b><span>Свободка<\/span>/);
-    assert.match(html, /<i>might<\/i>.*?<b>6,3<\/b><span>Могущество<\/span>/);
-    assert.match(html, /<i>favor<\/i>.*?<b>16,6<\/b><span>Благосклонность<\/span>/);
+    assert.doesNotMatch(html, /player-stats-panel/);
+    assert.doesNotMatch(html, /Статистика игрока/);
+    assert.doesNotMatch(html, /data-tracking-elapsed/);
+    assert.doesNotMatch(html, /capture-reset-stats/);
+    assert.doesNotMatch(html, /capture-reset-tracking/);
   }
-  const empty = captureLive('loot', { loot: { totalEvents: 0, rows: [], totals: [] } }, 'ru', h);
-  assert.match(empty, /Статистика игрока/);
-  assert.match(empty, /<b>0<\/b><span>Слава PvE<\/span>/);
-  assert.doesNotMatch(empty, /Серебро/);
 });
 
 test('topStats renders header fame counters without the portal', () => {
@@ -680,7 +673,7 @@ test('topStats renders header fame counters without the portal', () => {
   assert.match(empty, /Favor/);
 });
 
-test('topStats and player stats show tracking time', () => {
+test('topStats shows tracking time without repeating stats in capture views', () => {
   assert.equal(formatTracking(0), '00:00:00');
   assert.equal(formatTracking(3723000), '01:02:03');
   assert.equal(formatTracking(90061000), '25:01:01');
@@ -696,9 +689,8 @@ test('topStats and player stats show tracking time', () => {
     stats: { pveFame: 0, fameCredits: 0, might: 0, favor: 0 },
     loot: { totalEvents: 0, rows: [], totals: [] }
   }, 'ru', h);
-  assert.match(live, /capture-tracking/);
-  assert.match(live, /Время отслеживания: <b data-tracking-elapsed>00:02:05<\/b>/);
-  assert.match(live, /время идёт только при активном захвате/);
+  assert.doesNotMatch(live, /capture-tracking/);
+  assert.doesNotMatch(live, /Время отслеживания/);
 });
 
 test('captureAdapterBody exposes the WinDivert capture method and its hints', () => {

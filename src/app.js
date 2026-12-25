@@ -252,7 +252,7 @@ function markViewEnter(){
   pendingViewEnter=true;viewEnterView=view;viewEnterUntil=performance.now()+320;
 }
 function shell(body){
-  const nav=[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты'],['stats','chart','Статистика игроков','Игроки'],['craft','craft','Калькулятор','Крафт'],['split','chest','Лут-сплитер','Сплит'],['loot','diamond','Лут-логер','Лут'],['dps','target','DPS-метр','DPS'],['trades','trade','История трейдов','Трейды'],['builds','swords','Билды и мета','Билды'],['overlay','overlay','Оверлей','Оверлей']];
+  const nav=[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты'],['stats','chart','Статистика игроков','Игроки'],['craft','craft','Калькулятор','Крафт'],['split','chest','Лут-сплитер','Сплит'],['loot','diamond','Лут-логер','Лут-логер'],['dps','target','DPS-метр','DPS'],['trades','trade','История трейдов','Трейды'],['builds','swords','Билды и мета','Билды'],['overlay','overlay','Оверлей','Оверлей']];
   const navView=view==='compare'?'stats':view;
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
     '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+

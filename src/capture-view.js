@@ -499,27 +499,6 @@ function itemName(id, h) {
   try { return h.itemLabel(id) || id; } catch { return id; }
 }
 
-function statBox(I, icon, value, label) {
-  return '<div class="stat-box stat-icon-box"><span class="stat-icon">' + I(icon) + '</span><div><b>' + value +
-    '</b><span>' + label + '</span></div></div>';
-}
-
-function playerStatsPanel(data, lang, h) {
-  const { I } = h;
-  const stats = data?.stats || {};
-  const might = (stats.might || 0) < 1000 ? numFmt(stats.might, lang, 1) : numFmt(stats.might, lang);
-  const favor = (stats.favor || 0) < 1000 ? numFmt(stats.favor, lang, 1) : numFmt(stats.favor, lang);
-  return '<section class="panel player-stats-panel"><div class="panel-head"><div class="panel-title">' + I('spark') + 'Статистика игрока</div>' +
-    '<div class="panel-tools">' + h.button('Сбросить отсчёт', 'refresh', 'capture-reset-tracking', 'small') + h.button('Сбросить', 'trash', 'capture-reset-stats', 'small') + '</div></div>' +
-    '<div class="panel-body"><div class="stat-grid stats-cols-4">' +
-    statBox(I, 'sword', numFmt(stats.pveFame, lang), 'Слава PvE') +
-    statBox(I, 'spark', numFmt(stats.fameCredits, lang), 'Свободка') +
-    statBox(I, 'might', might, 'Могущество') +
-    statBox(I, 'favor', favor, 'Благосклонность') +
-    '</div><div class="capture-tracking">' + I('clock') + '<span>Время отслеживания: <b data-tracking-elapsed>' + formatTracking(data?.trackingMs) + '</b></span></div>' +
-    '<div class="muted capture-note">Статистика за всё время; время идёт только при активном захвате.</div></div></section>';
-}
-
 function lootLive(data, lang, h) {
   const { I, itemImage } = h;
   const loot = data.loot || { rows: [], totalEvents: 0, totals: [] };
@@ -532,7 +511,7 @@ function lootLive(data, lang, h) {
     metric(I, 'chest', numFmt(itemCount, lang), 'Предметов') +
     metric(I, 'layers', numFmt(totals.length, lang), 'Видов предметов') +
     metric(I, 'clock', numFmt(loot.totalEvents, lang), 'Событий лута') +
-    '</div>' + playerStatsPanel(data, lang, h);
+    '</div>';
   if (totals.length) {
     html += '<section class="panel capture-summary"><div class="panel-head"><div class="panel-title">' + I('layers') + 'Сводка по предметам</div></div>' +
       '<div class="panel-body"><div class="capture-totals">' + totals.slice(0, 16).map(item => {
@@ -802,7 +781,7 @@ function dpsLive(data, lang, h, ui = {}) {
     metric(I, 'swords', numFmt(enc?.totalDamage || 0, lang), 'Всего урона') +
     metric(I, 'target', numFmt(totalDps, lang, 1), 'Общий DPS') +
     metric(I, 'heart', numFmt(enc?.totalHealing || 0, lang), 'Исцеление') +
-    '</div>' + playerStatsPanel(data, lang, h);
+    '</div>';
   if (rosterVisible) {
     html += '<div class="dps-roster"><span class="dps-roster-label">Группа</span><div class="dps-roster-list">' +
       party.map(name => '<span class="dps-roster-chip' + (samePlayer(name, identityName) ? ' local' : '') + '">' +
