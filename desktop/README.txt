@@ -1,4 +1,4 @@
-AO Liana 2.7.0 for Windows x64
+AO Liana 2.7.1 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.0:
-- Fixed zapret compatibility and adapter switching: WinDivert finds WinDivert.dll next to a running zapret/Flowseal, reports startup errors correctly and receives packets before spoofing; the chosen adapter survives auto-start and stays selectable, UAC prompts no longer repeat endlessly, and fragmented UDP packets are reassembled.
+What's new in 2.7.1:
+- Liana buff reminders now trigger only for food, Scroll of Fame and dragon fame buffs 5 minutes before expiry; in the desktop overlay the reminder appears as a separate window above all apps for a few seconds, and buff names are shown in the selected interface language.
+- The DPS meter now tracks only the current party: former members and their damage are removed, and pre-join damage is not counted.
+- The overlay stays visible over Albion Online and the AO Liana window and hides over other apps.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -158,7 +160,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.0 для Windows x64
+AO Liana 2.7.1 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -167,8 +169,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.0:
-- Исправлена работа с zapret и смена адаптера: WinDivert находит WinDivert.dll рядом с запущенным zapret/Flowseal, корректно показывает ошибки запуска и получает пакеты до подмены; выбранный адаптер сохраняется при автозапуске и остаётся доступен для смены, а запросы UAC больше не повторяются бесконечно; добавлена сборка фрагментированных UDP-пакетов.
+Что нового в 2.7.1:
+- Напоминания Лианы теперь работают только для еды, свитка славы и баффа фейма от драконов и срабатывают за 5 минут до окончания; на десктопе напоминание появляется отдельным окном поверх всех приложений на несколько секунд, а названия баффов показываются на выбранном языке интерфейса.
+- DPS-метр теперь считает только текущую группу: бывшие участники и их урон удаляются, урон до вступления в пати не засчитывается.
+- Оверлей остаётся видимым поверх Albion Online и окна AO Liana и скрывается над остальными приложениями.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

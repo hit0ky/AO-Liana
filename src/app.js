@@ -77,6 +77,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;'
 let language='en';
 try{language=normalizeLanguage(localStorage.getItem('avalon-language'));}catch{}
 document.documentElement.lang=language;
+syncClientLanguage();
+syncClientState();
 let theme=DEFAULT_THEME;
 try{const saved=localStorage.getItem('avalon-window-theme');if(THEMES.some(item=>item.id===saved))theme=saved;}catch{}
 function applyTheme(next,save=true){
@@ -135,7 +137,7 @@ const regions = {eu:'Европа',west:'Америка',east:'Азия'};
 const cities = ['Caerleon','Bridgewatch','Fort Sterling','Lymhurst','Martlock','Thetford','Brecilien'];
 const saleCities = [...cities,'Black Market'];
 function toast(s){const el=$('#toast');el.textContent=translate(s,language);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
-let buffAlertSetting=true,buffAlertTimer=null,buffAlertQueue=[],buffAlertCurrent=null;
+let buffAlertSetting=true,buffAlertTimer=null,buffAlertQueue=[],buffAlertCurrent=null,buffAlertDesktop=false;
 const buffAlertSeen=new Set();
 function hideBuffAlert(){
   const el=$('#buff-alert');if(!el)return;
@@ -163,7 +165,7 @@ function showNextBuffAlert(){
   },buffAlertDisplayMs(alert));
 }
 function checkBuffAlerts(buffs){
-  if(!buffAlertSetting)return;
+  if(!buffAlertSetting||buffAlertDesktop)return;
   const alerts=collectBuffAlerts(buffs,Date.now(),buffAlertSeen);
   if(!alerts.length)return;
   for(const alert of alerts){
@@ -201,7 +203,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.7.0 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.7.1 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -435,10 +437,17 @@ function showWelcomeModal(animate=true){
   modal('AO Liana',welcomeMascotBody(language),'','welcome-modal',false,animate);
   setTimeout(()=>$('#modal-root [data-welcome-language].active')?.focus(),0);
 }
+function syncClientLanguage(){
+  fetch('/api/client/language',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language})}).catch(()=>{});
+}
+function syncClientState(){
+  fetch('/api/client/state').then(r=>r.ok?r.json():null).then(d=>{if(d&&d.desktop===true)buffAlertDesktop=true;}).catch(()=>{});
+}
 function setLanguage(next){
   language=normalizeLanguage(next);
   document.documentElement.lang=language;
   try{localStorage.setItem('avalon-language',language);}catch{}
+  syncClientLanguage();
 }
 function closeModal(){
   if(uninstallState.busy||welcomeOpen)return;
@@ -1612,7 +1621,7 @@ function renderOverlay(){
       :'<p class="muted">Оверлей выключен.</p>')+
     overlayOpacityControl('overlay-opacity',c.opacity)+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
-    '<p class="muted overlay-alert-note">Лиана подскажет, когда эффект или еда скоро закончатся.</p>'+
+    '<p class="muted overlay-alert-note">Лиана напомнит за 5 минут до конца еды, свитка славы и баффа дракона.</p>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
     '</div></section>'+

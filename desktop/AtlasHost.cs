@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -40,6 +41,7 @@ internal static class NativeInput
 
 internal static class OverlayForeground
 {
+    private static readonly uint OwnPid = (uint)Process.GetCurrentProcess().Id;
     private static IntPtr cachedWindow;
     private static uint cachedPid;
     private static bool cachedAllowed;
@@ -53,25 +55,28 @@ internal static class OverlayForeground
         NativeInput.GetWindowThreadProcessId(foreground, out pid);
         if (pid == 0) return false;
         if (foreground == cachedWindow && pid == cachedPid) return cachedAllowed;
-        bool allowed = false;
-        try
-        {
-            using (Process process = Process.GetProcessById((int)pid))
-            {
-                string name = process.ProcessName.ToLowerInvariant();
-                allowed = name.Contains("albion") && !name.Contains("liana");
-            }
-        }
-        catch
+        bool allowed = pid == OwnPid;
+        if (!allowed)
         {
             try
             {
-                StringBuilder title = new StringBuilder(256);
-                NativeInput.GetWindowText(foreground, title, title.Capacity);
-                string text = title.ToString().ToLowerInvariant();
-                allowed = text.Contains("albion online") && !text.Contains("liana");
+                using (Process process = Process.GetProcessById((int)pid))
+                {
+                    string name = process.ProcessName.ToLowerInvariant();
+                    allowed = name.Contains("albion") && !name.Contains("liana");
+                }
             }
-            catch { }
+            catch
+            {
+                try
+                {
+                    StringBuilder title = new StringBuilder(256);
+                    NativeInput.GetWindowText(foreground, title, title.Capacity);
+                    string text = title.ToString().ToLowerInvariant();
+                    allowed = (text.Contains("albion online") && !text.Contains("liana")) || text.Contains("ao liana");
+                }
+                catch { }
+            }
         }
         cachedWindow = foreground;
         cachedPid = pid;
@@ -1216,6 +1221,7 @@ internal sealed class AtlasWindow : Form
     private CoreWebView2Environment environment;
     private volatile OverlayWindow overlay;
     private LootOverlayWindow lootOverlay;
+    private BuffAlertWindow buffAlert;
     private bool lootOverlayEnabled;
     private string lootOverlayCorner = "br";
     private int? lootOverlayX;
@@ -1351,6 +1357,7 @@ internal sealed class AtlasWindow : Form
         if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
         if (overlay != null) { try { overlay.Close(); } catch { } }
         if (lootOverlay != null) { try { lootOverlay.Close(); } catch { } lootOverlay = null; }
+        if (buffAlert != null) { try { buffAlert.Close(); } catch { } buffAlert = null; }
         pendingLootRows.Clear();
         StopServer();
         base.OnFormClosing(e);
@@ -1818,6 +1825,13 @@ internal sealed class AtlasWindow : Form
                 string updateSignal = e.Data.Substring(updateIndex + updateMarker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleUpdateSignal), updateSignal); } catch { }
             }
+            const string alertMarker = "AO-ALERT:";
+            int alertIndex = e.Data.IndexOf(alertMarker, StringComparison.Ordinal);
+            if (alertIndex >= 0)
+            {
+                string alertSignal = e.Data.Substring(alertIndex + alertMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleBuffAlert), alertSignal); } catch { }
+            }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
         {
@@ -1833,6 +1847,36 @@ internal sealed class AtlasWindow : Form
         if (await Task.WhenAny(ready.Task, Task.Delay(15000)) != ready.Task)
             throw new TimeoutException("Локальный сервер не ответил вовремя.");
         await ready.Task;
+    }
+
+    private static string DecodeAlertField(string value)
+    {
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
+        catch { return ""; }
+    }
+
+    private void HandleBuffAlert(string payload)
+    {
+        if (closing || string.IsNullOrEmpty(payload)) return;
+        try
+        {
+            string[] parts = payload.Split('|');
+            if (parts.Length < 6) return;
+            string kind = parts[0];
+            string title = DecodeAlertField(parts[1]);
+            string detail = DecodeAlertField(parts[2]);
+            string name = DecodeAlertField(parts[3]);
+            string timeText = DecodeAlertField(parts[4]);
+            int displayMs = 3000;
+            int.TryParse(parts[5], out displayMs);
+            if (string.IsNullOrEmpty(title)) return;
+            if (buffAlert == null || buffAlert.IsDisposed) buffAlert = new BuffAlertWindow();
+            buffAlert.ShowAlert(kind, title, detail, name, timeText, displayMs);
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("buff alert failed: " + error.Message);
+        }
     }
 
     private void HandleOverlaySignal(string signal)
@@ -2204,17 +2248,10 @@ internal sealed class OverlayWindow : Form
         }
     }
 
-    // Overlays must not stay visible (or keep their WebViews alive on screen) while the main window is active,
-    // otherwise they show up as unactivatable windows and swallow the first Alt+Tab press.
     public void OnAppActivated()
     {
         if (IsDisposed || !active || moveMode) return;
-        foregroundAllowed = false;
-        hoverHot = false;
-        hoverTimer.Stop();
-        StopAnimation();
-        ApplyClickThrough(true);
-        if (Visible) Hide();
+        UpdateForegroundVisibility(true);
     }
 
     private void ApplyOpacity()
@@ -2870,10 +2907,7 @@ internal sealed class LootOverlayWindow : Form
     public void OnAppActivated()
     {
         if (IsDisposed || closingForm || !active || editMode) return;
-        foregroundAllowed = false;
-        if (Visible) Hide();
-        if (Math.Abs(Opacity) > 0.001) Opacity = 0;
-        ApplyPassThrough(false, true);
+        OnForegroundTick();
     }
 
     private bool ForegroundAllowed()
@@ -3511,5 +3545,315 @@ internal sealed class LootOverlayWindow : Form
             float scale = graphics.DpiX / 96f;
             return scale > 0f ? scale : 1f;
         }
+    }
+}
+
+internal sealed class BuffAlertWindow : Form
+{
+    private sealed class AlertItem
+    {
+        public string Kind;
+        public string Title;
+        public string Detail;
+        public string Name;
+        public string TimeText;
+        public int DisplayMs;
+    }
+
+    private readonly List<AlertItem> queue = new List<AlertItem>();
+    private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    private AlertItem current;
+    private Image mascot;
+    private Font titleFont;
+    private Font detailFont;
+    private Font metaFont;
+    private float fontScale;
+    private bool closingForm;
+    private const int WmNcHitTest = 0x0084;
+    private const int WmMouseActivate = 0x0021;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x00000080 | 0x08000000 | 0x00000020;
+            return cp;
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcHitTest) { m.Result = (IntPtr)(-1); return; }
+        if (m.Msg == WmMouseActivate) { m.Result = (IntPtr)3; return; }
+        base.WndProc(ref m);
+    }
+
+    public BuffAlertWindow()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = Color.FromArgb(21, 16, 28);
+        Opacity = 0.96;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        timer.Tick += delegate { OnAlertTick(); };
+        try
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app", "assets", "mascot-think.png");
+            if (File.Exists(path)) mascot = Image.FromFile(path);
+        }
+        catch { mascot = null; }
+    }
+
+    public void ShowAlert(string kind, string title, string detail, string name, string timeText, int displayMs)
+    {
+        if (IsDisposed || closingForm) return;
+        AlertItem item = new AlertItem();
+        item.Kind = string.IsNullOrEmpty(kind) ? "fameScroll" : kind;
+        item.Title = title ?? "";
+        item.Detail = detail ?? "";
+        item.Name = name ?? "";
+        item.TimeText = timeText ?? "";
+        item.DisplayMs = Math.Max(1200, Math.Min(15000, displayMs));
+        if (current != null)
+        {
+            if (queue.Count >= 6) queue.RemoveAt(0);
+            queue.Add(item);
+            return;
+        }
+        ShowItem(item);
+    }
+
+    private void ShowItem(AlertItem item)
+    {
+        if (IsDisposed || closingForm) return;
+        current = item;
+        LayoutWindow(item);
+        if (!Visible) Show();
+        else Invalidate();
+        try { NativeInput.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate); } catch { }
+        timer.Stop();
+        timer.Interval = item.DisplayMs;
+        timer.Start();
+    }
+
+    private void OnAlertTick()
+    {
+        timer.Stop();
+        if (IsDisposed || closingForm) return;
+        current = null;
+        if (queue.Count > 0)
+        {
+            AlertItem next = queue[0];
+            queue.RemoveAt(0);
+            ShowItem(next);
+            return;
+        }
+        Hide();
+    }
+
+    private static float DpiScale()
+    {
+        try
+        {
+            using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                float scale = graphics.DpiX / 96f;
+                return scale > 0f ? scale : 1f;
+            }
+        }
+        catch { return 1f; }
+    }
+
+    private void EnsureFonts(float scale)
+    {
+        if (titleFont != null && Math.Abs(fontScale - scale) < 0.001f) return;
+        if (titleFont != null) { try { titleFont.Dispose(); } catch { } }
+        if (detailFont != null) { try { detailFont.Dispose(); } catch { } }
+        if (metaFont != null) { try { metaFont.Dispose(); } catch { } }
+        titleFont = new Font("Segoe UI", 15f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+        detailFont = new Font("Segoe UI", 12f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        metaFont = new Font("Segoe UI", 11.5f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+        fontScale = scale;
+    }
+
+    private Color AccentColor()
+    {
+        if (current != null && current.Kind == "food") return Color.FromArgb(224, 176, 88);
+        if (current != null && current.Kind == "dragon") return Color.FromArgb(170, 142, 255);
+        return Color.FromArgb(95, 211, 216);
+    }
+
+    private Color BorderColor()
+    {
+        if (current != null && current.Kind == "food") return Color.FromArgb(138, 109, 47);
+        if (current != null && current.Kind == "dragon") return Color.FromArgb(116, 92, 190);
+        return Color.FromArgb(47, 122, 133);
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle rect, float radius)
+    {
+        GraphicsPath path = new GraphicsPath();
+        float d = radius * 2f;
+        if (d <= 0f) { path.AddRectangle(rect); return path; }
+        if (d > rect.Width) d = rect.Width;
+        if (d > rect.Height) d = rect.Height;
+        path.AddArc(rect.X, rect.Y, d, d, 180f, 90f);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270f, 90f);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0f, 90f);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90f, 90f);
+        path.CloseFigure();
+        return path;
+    }
+
+    private void LayoutWindow(AlertItem item)
+    {
+        float scale = DpiScale();
+        EnsureFonts(scale);
+        int pad = (int)Math.Round(18 * scale);
+        int mascotSize = (int)Math.Round(68 * scale);
+        int gap = (int)Math.Round(14 * scale);
+        int width = (int)Math.Round(440 * scale);
+        int contentWidth = Math.Max((int)Math.Round(120 * scale), width - pad * 2 - mascotSize - gap);
+        Size titleSize = TextRenderer.MeasureText(item.Title, titleFont, new Size(contentWidth, 1000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        Size detailSize = TextRenderer.MeasureText(item.Detail, detailFont, new Size(contentWidth, 1000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        int metaH = (int)Math.Round(24 * scale);
+        int textH = titleSize.Height + (int)Math.Round(4 * scale) + detailSize.Height + (int)Math.Round(10 * scale) + metaH;
+        int height = Math.Max(mascotSize + pad, pad * 2 + textH);
+        Screen screen = Screen.PrimaryScreen;
+        try
+        {
+            IntPtr foreground = NativeInput.GetForegroundWindow();
+            if (foreground != IntPtr.Zero) screen = Screen.FromHandle(foreground);
+        }
+        catch { }
+        Rectangle area = screen.WorkingArea;
+        int x = area.Left + (area.Width - width) / 2;
+        int y = area.Top + (int)Math.Round(48 * scale);
+        if (y + height > area.Bottom) y = Math.Max(area.Top, area.Bottom - height - pad);
+        Rectangle bounds = new Rectangle(x, y, width, height);
+        if (Bounds != bounds) Bounds = bounds;
+        using (GraphicsPath path = RoundedRect(new Rectangle(0, 0, width, height), 16f * scale))
+        {
+            Region old = Region;
+            Region = new Region(path);
+            if (old != null) { try { old.Dispose(); } catch { } }
+        }
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (current == null) return;
+        float scale = DpiScale();
+        EnsureFonts(scale);
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        Rectangle rect = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        Rectangle inner = new Rectangle(0, 0, Math.Max(1, rect.Width - 1), Math.Max(1, rect.Height - 1));
+        using (LinearGradientBrush background = new LinearGradientBrush(inner, Color.FromArgb(42, 28, 60), Color.FromArgb(21, 16, 28), 35f))
+            g.FillRectangle(background, inner);
+        Color accent = AccentColor();
+        Color borderColor = BorderColor();
+        using (GraphicsPath cardPath = RoundedRect(inner, 16f * scale))
+        using (Pen borderPen = new Pen(borderColor, Math.Max(1f, 1.5f * scale)))
+        {
+            g.DrawPath(borderPen, cardPath);
+            int pad = (int)Math.Round(18 * scale);
+            int mascotSize = (int)Math.Round(68 * scale);
+            int gap = (int)Math.Round(14 * scale);
+            Rectangle box = new Rectangle(pad, (ClientSize.Height - mascotSize) / 2, mascotSize, mascotSize);
+            using (GraphicsPath boxPath = RoundedRect(box, 14f * scale))
+            {
+                using (SolidBrush boxFill = new SolidBrush(Color.FromArgb(15, 32, 38)))
+                    g.FillPath(boxFill, boxPath);
+                Region oldClip = g.Clip;
+                g.SetClip(boxPath, CombineMode.Intersect);
+                if (mascot != null)
+                {
+                    float ratio = Math.Min((float)box.Width / mascot.Width, (float)box.Height / mascot.Height);
+                    int w = Math.Max(1, (int)Math.Round(mascot.Width * ratio));
+                    int h = Math.Max(1, (int)Math.Round(mascot.Height * ratio));
+                    g.DrawImage(mascot, new Rectangle(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h));
+                }
+                else
+                {
+                    using (SolidBrush fallback = new SolidBrush(Color.FromArgb(95, 211, 216)))
+                    using (StringFormat format = new StringFormat())
+                    {
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Center;
+                        g.DrawString("L", titleFont, fallback, new RectangleF(box.X, box.Y, box.Width, box.Height), format);
+                    }
+                }
+                g.Clip = oldClip;
+                using (Pen boxBorder = new Pen(Color.FromArgb(120, accent), Math.Max(1f, scale)))
+                    g.DrawPath(boxBorder, boxPath);
+            }
+            int textX = pad + mascotSize + gap;
+            int textW = Math.Max((int)Math.Round(80 * scale), ClientSize.Width - textX - pad);
+            int y = pad;
+            Size titleSize = TextRenderer.MeasureText(current.Title, titleFont, new Size(textW, 1000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, current.Title, titleFont, new Rectangle(textX, y, textW, titleSize.Height), Color.FromArgb(243, 246, 250), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            y += titleSize.Height + (int)Math.Round(4 * scale);
+            Size detailSize = TextRenderer.MeasureText(current.Detail, detailFont, new Size(textW, 1000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, current.Detail, detailFont, new Rectangle(textX, y, textW, detailSize.Height), Color.FromArgb(201, 209, 217), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            y += detailSize.Height + (int)Math.Round(10 * scale);
+            int rowH = (int)Math.Round(24 * scale);
+            int timeW = TextRenderer.MeasureText(current.TimeText, metaFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+            int pillGap = (int)Math.Round(8 * scale);
+            int textPad = (int)Math.Round(7 * scale);
+            if (!string.IsNullOrEmpty(current.TimeText))
+            {
+                int timeX = textX + textW - timeW;
+                TextRenderer.DrawText(g, current.TimeText, metaFont, new Rectangle(timeX, y, timeW, rowH), Color.FromArgb(95, 211, 216), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            }
+            int pillMax = Math.Max((int)Math.Round(40 * scale), textW - (string.IsNullOrEmpty(current.TimeText) ? 0 : timeW + pillGap));
+            Size nameSize = TextRenderer.MeasureText(current.Name, metaFont, new Size(10000, rowH), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int pillW = Math.Min(pillMax, nameSize.Width + textPad * 2);
+            Rectangle pill = new Rectangle(textX, y, Math.Max(textPad * 2, pillW), rowH);
+            using (GraphicsPath pillPath = RoundedRect(pill, rowH / 2f))
+            {
+                using (SolidBrush pillFill = new SolidBrush(Color.FromArgb(46, accent)))
+                    g.FillPath(pillFill, pillPath);
+                using (Pen pillPen = new Pen(Color.FromArgb(170, accent), Math.Max(1f, scale)))
+                    g.DrawPath(pillPen, pillPath);
+            }
+            TextRenderer.DrawText(g, current.Name, metaFont, new Rectangle(pill.X + textPad, pill.Y, Math.Max(1, pill.Width - textPad * 2), pill.Height), accent, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        closingForm = true;
+        timer.Stop();
+        queue.Clear();
+        current = null;
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (!disposing) return;
+        try { timer.Dispose(); } catch { }
+        if (titleFont != null) { try { titleFont.Dispose(); } catch { } titleFont = null; }
+        if (detailFont != null) { try { detailFont.Dispose(); } catch { } detailFont = null; }
+        if (metaFont != null) { try { metaFont.Dispose(); } catch { } metaFont = null; }
+        if (mascot != null) { try { mascot.Dispose(); } catch { } mascot = null; }
     }
 }

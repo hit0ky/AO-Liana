@@ -16,6 +16,8 @@ import { createUpdateService } from './update-service.js';
 import { createDiscordLink } from './discord-link.js';
 import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
 import { createRoutePlannerService } from './route-planner.js';
+import { collectBuffAlerts, buffAlertText } from './buff-alert.js';
+import { normalizeLanguage } from './i18n.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
@@ -73,6 +75,8 @@ const discord = createDiscordLink({
   guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
 let captureRetryAt = 0;
+let clientLanguage = 'ru';
+const DESKTOP_MODE = process.env.AO_LIANA_DESKTOP === '1';
 function needsManualWindivertFix(code) {
   const value = String(code || '');
   return value === 'windivert_missing' || value === 'windivert_unavailable' || value === 'windivert_bad_arch' ||
@@ -217,8 +221,9 @@ const server = http.createServer(async (req, res) => {
     const isDesktop = url.pathname.startsWith('/api/desktop/');
     const isUpdate = url.pathname.startsWith('/api/update/');
     const isRoutes = url.pathname === '/api/routes' || url.pathname.startsWith('/api/routes/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes) {
+    const isClient = url.pathname.startsWith('/api/client/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -254,6 +259,14 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') {
         try { body = await readJsonBody(req); }
         catch (error) { return send(res, 400, { error: error.message }); }
+      }
+      if (isClient) {
+        if (req.method === 'GET' && url.pathname === '/api/client/state') return send(res, 200, { language: clientLanguage, desktop: DESKTOP_MODE });
+        if (req.method === 'POST' && url.pathname === '/api/client/language') {
+          clientLanguage = normalizeLanguage(body.language, 'ru');
+          return send(res, 200, { language: clientLanguage });
+        }
+        return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (isDesktop) {
         if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
@@ -495,4 +508,18 @@ const captureWatch = setInterval(() => {
   if (status === 'stopped' || status === 'error') ensureCapture();
 }, 5000);
 captureWatch.unref?.();
-server.on('close',()=>{clearInterval(captureWatch);sync.stop();capture.destroy();npcapInstaller.destroy();});
+const alertSeen = new Set();
+const encodeAlertField = value => Buffer.from(String(value ?? ''), 'utf8').toString('base64');
+const alertWatch = setInterval(() => {
+  if (!DESKTOP_MODE) return;
+  if (overlay.get().buffAlerts === false) { alertSeen.clear(); return; }
+  if (capture.state().status !== 'running') { alertSeen.clear(); return; }
+  let alerts = [];
+  try { alerts = collectBuffAlerts(capture.buffs(), Date.now(), alertSeen); } catch { return; }
+  for (const alert of alerts) {
+    const text = buffAlertText(alert, clientLanguage);
+    console.log('AO-ALERT:' + [text.kind, encodeAlertField(text.title), encodeAlertField(text.detail), encodeAlertField(text.name), encodeAlertField(text.timeText), text.displayMs].join('|'));
+  }
+}, 1000);
+alertWatch.unref?.();
+server.on('close',()=>{clearInterval(captureWatch);clearInterval(alertWatch);sync.stop();capture.destroy();npcapInstaller.destroy();});

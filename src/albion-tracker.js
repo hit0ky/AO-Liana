@@ -505,10 +505,6 @@ export class AlbionTracker {
     for (const [guid, slots] of gearEntries) {
       if (Array.isArray(slots) && slots.some(slot => slot > 0)) gears[guid] = slots.slice();
     }
-    const party = {
-      guids: [...this.partyGuids].slice(-64),
-      names: [...this.partyNames].slice(-64)
-    };
     let local = null;
     if (this.local.objectId || this.local.autoName || this.local.manualName) {
       local = {
@@ -520,7 +516,7 @@ export class AlbionTracker {
         alliance: this.local.alliance || ''
       };
     }
-    return { version: 2, savedAt: now, entities, guids, weapons, gears, party, local };
+    return { version: 3, savedAt: now, entities, guids, weapons, gears, local };
   }
 
   importNames(data) {
@@ -564,18 +560,8 @@ export class AlbionTracker {
         if (entity && Number.isFinite(info.at)) entity.nameAt = info.at;
         if (entity) entity.fromCache = true;
       }
-      const party = data.party && typeof data.party === 'object' ? data.party : null;
-      // Version 1 caches could contain players from other parties leaked by silver splits.
-      if (party && Number(data.version) >= 2) {
-        for (const rawGuid of Array.isArray(party.guids) ? party.guids : []) {
-          const guid = guidHex(rawGuid);
-          if (guid) this.partyGuids.add(guid);
-        }
-        for (const rawName of Array.isArray(party.names) ? party.names : []) {
-          const name = cleanName(rawName);
-          if (name) this.partyNames.add(name);
-        }
-      }
+      // Party rosters are session-only: restoring cached members would put players
+      // from previous sessions into the current-party DPS meter.
       const local = data.local && typeof data.local === 'object' ? data.local : null;
       if (local) {
         this.local.autoName = cleanName(local.autoName);
@@ -1010,6 +996,7 @@ export class AlbionTracker {
         break;
       }
       case EVENTS.PARTY_PLAYER_JOINED: {
+        const meterBefore = this.partyMeterState();
         const objectKey = idKey(params[0]);
         const hasObjectId = /^\d{1,20}$/.test(objectKey) && !/^0+$/.test(objectKey);
         const guid = firstGuid(params[1]);
@@ -1037,6 +1024,7 @@ export class AlbionTracker {
         }
         if (changed) this.markNamesChanged();
         this.applyGuidNames();
+        this.pruneMeterParty(meterBefore, true);
         break;
       }
       case EVENTS.PARTY_PLAYER_LEFT: {
@@ -1059,6 +1047,7 @@ export class AlbionTracker {
           if (typeof params[2] === 'string' && this.removePartyName(cleanName(params[2]), guid)) changed = true;
         }
         if (changed) this.markNamesChanged();
+        this.pruneMeterParty();
         break;
       }
       case EVENTS.PARTY_DISBANDED: {
@@ -1067,6 +1056,7 @@ export class AlbionTracker {
           this.partyNames.clear();
           this.markNamesChanged();
         }
+        this.pruneMeterParty();
         break;
       }
       case EVENTS.PARTY_PLAYER_UPDATED: {
@@ -1094,9 +1084,11 @@ export class AlbionTracker {
         }
         if (changed) this.markNamesChanged();
         this.applyGuidNames();
+        this.pruneMeterParty();
         break;
       }
       case EVENTS.PARTY_ON_CLUSTER_JOINED: {
+        const meterBefore = this.partyMeterState();
         // Sent after JoinResponse with the guids of party members already on the cluster.
         const guids = guidList(params[0]);
         const rawNames = Array.isArray(params[2]) ? params[2] : typeof params[2] === 'string' ? [params[2]] : [];
@@ -1144,6 +1136,7 @@ export class AlbionTracker {
         }
         if (changed) this.markNamesChanged();
         this.applyGuidNames();
+        this.pruneMeterParty(meterBefore, true);
         break;
       }
       case EVENTS.PARTY_MEMBER_EQUIPMENT: {
@@ -1311,6 +1304,7 @@ export class AlbionTracker {
   }
 
   handlePartyJoined(params) {
+    const meterBefore = this.partyMeterState();
     const realRoster = params[4] !== undefined || params[5] !== undefined;
     const rawGuids = realRoster ? params[4] : params[8];
     const rawNames = realRoster ? params[5] : params[9];
@@ -1363,6 +1357,7 @@ export class AlbionTracker {
     }
     if (changed) this.markNamesChanged();
     this.applyGuidNames();
+    this.pruneMeterParty(meterBefore, true);
   }
 
   removePartyName(name, keepGuid = '') {
@@ -1623,7 +1618,8 @@ export class AlbionTracker {
         lastAt: 0,
         combatMs: 0,
         rows: new Map(),
-        taken: 0
+        taken: 0,
+        takenBy: new Map()
       };
     }
     const meter = this.meter;
@@ -1639,18 +1635,52 @@ export class AlbionTracker {
       }
       if (ts < meter.startedAt) meter.startedAt = ts;
     }
+    if (!meter.takenBy) meter.takenBy = new Map();
     if (change < 0) {
       if (dealtByTracked) {
         const row = this.meterRow(meter, causer);
         row.damage += amount;
         row.lastAt = Math.max(row.lastAt, ts);
       }
-      if (takenByParty) meter.taken += amount;
+      if (takenByParty) {
+        meter.taken += amount;
+        meter.takenBy.set(affected, (meter.takenBy.get(affected) || 0) + amount);
+      }
     } else if (dealtByTracked) {
       const row = this.meterRow(meter, causer);
       row.healing += amount;
       row.lastAt = Math.max(row.lastAt, ts);
     }
+  }
+
+  partyMeterState() {
+    if (!this.meter) return null;
+    const state = new Map();
+    for (const [key, row] of this.meter.rows) {
+      const info = this.meterRowInfo(row);
+      state.set(key, info.isLocal || info.isParty);
+    }
+    return state;
+  }
+
+  pruneMeterParty(before = null, resetNewParty = false) {
+    const meter = this.meter;
+    if (!meter) return;
+    for (const [key, row] of [...meter.rows]) {
+      const info = this.meterRowInfo(row);
+      if (!info.isLocal && !info.isParty) { meter.rows.delete(key); continue; }
+      // Damage dealt before a player joined the party must not appear in the current-party meter.
+      if (resetNewParty && info.isParty && !info.isLocal && before && before.get(key) === false) meter.rows.delete(key);
+    }
+    if (meter.takenBy && meter.takenBy.size) {
+      let taken = 0;
+      for (const [key, amount] of [...meter.takenBy]) {
+        if (this.isLocalOrParty(key)) taken += amount;
+        else meter.takenBy.delete(key);
+      }
+      meter.taken = taken;
+    }
+    if (!meter.rows.size && !meter.taken) this.meter = null;
   }
 
   syncMeterRow(row) {

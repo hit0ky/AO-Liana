@@ -829,12 +829,21 @@ test('capture service persists learned nicknames and restores them after restart
     });
     try {
       await restored.start('');
+      const rejoin = command(6, responseBody(2, 0, [
+        [0, types.compressedLong, 100],
+        [1, types.byteArray, localGuid],
+        [2, types.string, 'Hero']
+      ]));
+      const currentParty = command(6, eventBody(230, [
+        [8, types.byteArray, Buffer.concat([allyGuid])],
+        [9, types.stringArray, []]
+      ]));
       const hit = command(6, eventBody(6, [
         [0, types.compressedLong, 900],
         [2, types.double, -70],
         [6, types.compressedLong, 200]
       ]));
-      secondProc.stdout.write(record(t0 + 5000, packet([hit], { challenge: 8 })));
+      secondProc.stdout.write(record(t0 + 5000, packet([rejoin, currentParty, hit], { challenge: 8 })));
       await delay(20);
       const live = restored.state();
       assert.equal(live.dps.encounter.rows[0].name, 'Ally');

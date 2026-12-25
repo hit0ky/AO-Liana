@@ -208,8 +208,12 @@ test('tracks party roster and excludes named players outside the party', () => {
   assert.deepEqual(solo.rows.map(r => r.name), ['Hero']);
 
   tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: [allyGuid], 9: ['Ally'] }, 4400));
-  const fight = tracker.snapshot({ now: 4500 }).dps.encounter;
-  assert.equal(fight.totalDamage, 50);
+  let fight = tracker.snapshot({ now: 4500 }).dps.encounter;
+  assert.equal(fight.totalDamage, 20);
+  assert.deepEqual(fight.rows.map(r => r.name), ['Hero']);
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -25, 6: 200 }, 4600));
+  fight = tracker.snapshot({ now: 4700 }).dps.encounter;
+  assert.equal(fight.totalDamage, 45);
   assert.deepEqual(fight.rows.map(r => r.name), ['Ally', 'Hero']);
   assert.equal(fight.rows.find(r => r.name === 'Ally').isParty, true);
 });
@@ -316,20 +320,22 @@ test('ignores guid-shaped placeholders in party names without shifting guid mapp
   assert.equal(tracker.guidNames.get(ghostGuid.toString('hex')), undefined);
 });
 
-test('filters guid-shaped names from the persisted name cache', () => {
+test('filters guid-shaped names from the persisted name cache and ignores cached party rosters', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   const placeholder = 'c52e90d4-5501-4e28-8ec5-7bb231c06d64';
   const guidKey = guid(0x22).toString('hex');
   tracker.importNames({
-    version: 2,
+    version: 3,
     entities: { 100: { name: placeholder, kind: 'player' }, 200: { name: 'Ally', kind: 'player' } },
     guids: { [guidKey]: placeholder },
     party: { guids: [guidKey], names: [placeholder, 'Ally'] }
   });
   const snap = tracker.snapshot({ now: 1 });
-  assert.deepEqual(snap.party, ['Ally']);
+  assert.deepEqual(snap.party, []);
+  assert.equal(snap.partyKnown, false);
   assert.equal(tracker.entities.get('100'), undefined);
   assert.equal(tracker.guidNames.get(guidKey), undefined);
+  assert.equal(tracker.entityName('200'), 'Ally');
 });
 
 test('ignores stale party rosters from legacy cache versions', () => {
@@ -490,6 +496,48 @@ test('marks former party members and excludes them from the party meter', () => 
   assert.equal(tracker.snapshot({ now: 2100 }).dps.encounter.totalDamage, 15);
 });
 
+test('meter keeps only current party rows and prunes former members and their damage taken', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  const allyGuid = guid(0x22);
+  const mateGuid = guid(0x44);
+  tracker.setIdentity({ name: 'Hero', objectId: '100' });
+  tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid, mateGuid]), 9: ['Ally', 'Mate'] }, 10));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'Ally', 7: allyGuid }, 11));
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 300, 1: 'Mate', 7: mateGuid }, 12));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -40, 6: 200 }, 1000));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 300 }, 1100));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 100 }, 1200));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 200, 2: -15, 6: 900 }, 1300));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 100, 2: -10, 6: 900 }, 1400));
+  let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
+  assert.equal(enc.totalDamage, 90);
+  assert.equal(enc.taken, 25);
+  assert.deepEqual(enc.rows.map(row => row.name), ['Ally', 'Mate', 'Hero']);
+
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_LEFT, { 1: allyGuid }, 1600));
+  enc = tracker.snapshot({ now: 1700 }).dps.encounter;
+  assert.equal(enc.totalDamage, 50);
+  assert.equal(enc.taken, 10);
+  assert.deepEqual(enc.rows.map(row => row.name), ['Mate', 'Hero']);
+
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -100, 6: 200 }, 1800));
+  assert.equal(tracker.snapshot({ now: 1900 }).dps.encounter.totalDamage, 50);
+
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: allyGuid, 2: 'Ally' }, 2000));
+  enc = tracker.snapshot({ now: 2100 }).dps.encounter;
+  assert.equal(enc.totalDamage, 50);
+  assert.equal(enc.rows.some(row => row.name === 'Ally'), false);
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -5, 6: 200 }, 2200));
+  enc = tracker.snapshot({ now: 2300 }).dps.encounter;
+  assert.equal(enc.rows.find(row => row.name === 'Ally').damage, 5);
+  assert.equal(enc.totalDamage, 55);
+
+  tracker.handleMessage(ev(EVENTS.PARTY_DISBANDED, {}, 2400));
+  enc = tracker.snapshot({ now: 2500 }).dps.encounter;
+  assert.deepEqual(enc.rows.map(row => row.name), ['Hero']);
+  assert.equal(enc.totalDamage, 20);
+});
+
 test('resolves nicknames from Died and KilledPlayer events and refreshes meter rows', () => {
   const tracker = new AlbionTracker({ now: () => 0 });
   tracker.setIdentity({ name: 'Hero', objectId: '100' });
@@ -608,11 +656,16 @@ test('updates earlier entities and meter rows when party or guid names arrive la
 
   tracker.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid, mateGuid]), 9: ['Ally', 'Mate'] }, 1200));
   let enc = tracker.snapshot({ now: 1500 }).dps.encounter;
+  assert.equal(enc, null);
+
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 200 }, 1600));
+  tracker.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -20, 6: 210 }, 1700));
+  enc = tracker.snapshot({ now: 1800 }).dps.encounter;
   assert.deepEqual(enc.rows.map(r => r.name), ['Ally', 'Mate']);
   assert.equal(enc.rows.every(r => r.isParty), true);
   assert.equal(enc.totalDamage, 50);
 
-  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: guid(0x55), 2: 'Newbie' }, 1300));
+  tracker.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: guid(0x55), 2: 'Newbie' }, 1900));
   const snap = tracker.snapshot({ now: 20000 });
   assert.equal(snap.dps.encounter.rows[0].name, 'Ally');
   assert.ok(snap.party.includes('Newbie'));
@@ -650,11 +703,11 @@ test('exports and imports known nicknames across capture sessions', () => {
   first.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 200, 1: 'Ally', 7: allyGuid, 8: 'GuildA' }, 10));
   first.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: Buffer.concat([allyGuid]), 9: ['Ally'] }, 11));
   const cache = JSON.parse(JSON.stringify(first.exportNames()));
+  assert.equal(cache.version, 3);
   assert.equal(cache.entities['200'].name, 'Ally');
   assert.equal(cache.entities['200'].guid, allyGuid.toString('hex'));
   assert.equal(cache.guids[allyGuid.toString('hex')], 'Ally');
-  assert.deepEqual(cache.party.names, ['Ally']);
-  assert.deepEqual(cache.party.guids, [allyGuid.toString('hex')]);
+  assert.equal(cache.party, undefined);
   assert.equal(cache.local.objectId, '100');
   assert.equal(cache.local.autoName, 'Hero');
   assert.equal(cache.local.guid, heroGuid.toString('hex'));
@@ -665,21 +718,22 @@ test('exports and imports known nicknames across capture sessions', () => {
   assert.equal(restored.identity.name, 'Hero');
   assert.equal(restored.identity.objectId, '100');
   assert.equal(restored.identity.auto, true);
-  assert.equal(restored.partyKnown, true);
-  assert.ok(restored.party.includes('Ally'));
+  assert.equal(restored.partyKnown, false);
+  assert.equal(restored.party.includes('Ally'), false);
   second.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -45, 6: 200 }, 1000));
+  assert.equal(second.snapshot({ now: 1500 }).dps.encounter, null);
+  second.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: allyGuid, 2: 'Ally' }, 1100));
+  second.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -30, 6: 200 }, 1200));
   const row = second.snapshot({ now: 1500 }).dps.encounter.rows[0];
   assert.equal(row.name, 'Ally');
   assert.equal(row.guild, 'GuildA');
   assert.equal(row.kind, 'player');
   assert.equal(row.isParty, true);
-  second.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 100 }, 1001));
+  assert.equal(row.damage, 30);
+  second.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 100 }, 1201));
   const localRow = second.snapshot({ now: 1500 }).dps.encounter.rows.find(r => r.id === '100');
   assert.equal(localRow.isLocal, true);
   assert.equal(localRow.name, 'Hero');
-
-  second.handleMessage(ev(EVENTS.PARTY_PLAYER_JOINED, { 1: allyGuid, 2: 'Ally' }, 1600));
-  assert.equal(second.snapshot({ now: 1700 }).dps.encounter.rows.find(r => r.id === '200').isParty, true);
 });
 
 test('tracks equipped weapons from character equipment, casts and party equipment', () => {
@@ -737,6 +791,7 @@ test('tracks equipped weapons from character equipment, casts and party equipmen
   const restored = new AlbionTracker({ now: () => 0, itemIndex });
   restored.importNames(cache);
   assert.equal(restored.entities.get('300').weaponId, 'T8_MAIN_SWORD@1');
+  restored.handleMessage(ev(EVENTS.PARTY_JOINED, { 8: [mateGuid], 9: ['Mate'] }, 50));
   restored.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 500, 1: 'Mate', 7: mateGuid }, 100));
   restored.handleMessage(ev(EVENTS.HEALTH_UPDATE, { 0: 900, 2: -10, 6: 500 }, 200));
   const restoredRow = restored.snapshot({ now: 300 }).dps.encounter.rows.find(row => row.id === '500');
