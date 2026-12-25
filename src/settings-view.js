@@ -252,8 +252,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   const unavailableItems = [
     'Лут-логер и DPS-метр',
     'История трейдов',
-    'Живая статистика и таймеры эффектов в оверлее',
-    'Оверлей подбираемых предметов'
+    'Живая статистика и таймеры эффектов в оверлее'
   ];
   const unavailableHtml = !busy && (rawState === 'missing' || rawState === 'error')
     ? '<div class="npcap-unavailable"><b>' + esc(t('Без Npcap не будут работать:')) + '</b><ul>' +

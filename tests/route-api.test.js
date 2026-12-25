@@ -124,10 +124,10 @@ test('routes API validates mutations, keeps detections pending until traversal a
 
     const ordinary = await post(base, '/api/overlay/detected', { zone: 'Thetford', kind: 'ordinary' });
     assert.equal(ordinary.status, 200);
-    assert.equal(ordinary.body.zone, '');
+    assert.equal(ordinary.body.zone, 'Cases-Ugumlos');
     assert.equal(ordinary.body.kind, 'ordinary');
     const liveAfterOrdinary = await (await fetch(base + '/api/overlay/live')).json();
-    assert.equal(liveAfterOrdinary.zone, '');
+    assert.equal(liveAfterOrdinary.zone, 'Cases-Ugumlos');
     const afterOrdinary = await (await fetch(base + '/api/routes')).json();
     assert.equal(afterOrdinary.checks.length, 1);
     assert.deepEqual(afterOrdinary.trail, initial.trail);

@@ -24,7 +24,7 @@ const en = {
   'Килборд':'Killboard','Килборд Albion':'Albion Killboard',
   'Оценка событий':'Event valuation','Рынок оценки':'Valuation market',
   'За день':'Day','За неделю':'Week','За последние 24 часа':'Last 24 hours','За последние 7 дней':'Last 7 days','событий нет':'no events',
-  'Стоимость жертв':'Victim gear value','Общая сумма потерь':'Total losses','Убийств':'Kills','Смертей':'Deaths',
+  'Стоимость жертв':'Victim gear value','Общая сумма потерь':'Total losses','Убийств':'Kills','Ассисты':'Assists','Ассисты в килах':'Assists in kills','Смертей':'Deaths',
   'Разница оценок':'Estimated difference','Без цены':'Unpriced items','Оценка стоимости':'Estimated value',
   'Загрузка цен…':'Loading prices…','Не удалось загрузить цены.':'Could not load prices.',
   'По сохранённым событиям и текущим ценам. Стоимость жертв указана до дележа, фактический лут неизвестен.':'Based on saved events and current prices. Victim value is before splitting, and actual loot is unknown.',
@@ -52,7 +52,7 @@ const en = {
   'Выберите игроков':'Select players','Первый игрок':'First player','Второй игрок':'Second player',
   'Выберите игрока':'Select a player','Сравнить':'Compare','Найти':'Search','Найти и сравнить':'Find and compare',
   'Сравнение статистики':'Statistics comparison','Показатель':'Metric','Разница':'Difference',
-  'Убийства в загруженных событиях':'Kills in loaded events','Смерти в загруженных событиях':'Deaths in loaded events',
+  'Убийства в загруженных событиях':'Kills in loaded events','Ассисты в загруженных убийствах':'Assists in loaded kills','Смерти в загруженных событиях':'Deaths in loaded events',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'Difference is first player minus second. Event counts are limited by the game API response.',
   'Комплекты объединены по броне и плащу. Отсутствующие слоты помечены как недоступные в данных.':'Loadouts are grouped by armor and cape. Missing slots are marked as unavailable.',
   'Нет данных':'No data','Варианты расходников':'Consumable variants','событий':'events',
@@ -298,20 +298,20 @@ const en = {
   'Масштаб':'Scale','Масштаб оверлея':'Overlay scale','Уменьшить оверлей':'Shrink overlay','Увеличить оверлей':'Enlarge overlay',
   'Настроить оверлей':'Set up overlay','Настроить размер':'Adjust size',
   'Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».':'Setup mode is on: drag the mini-window with the mouse, pull the corner to resize and press "Done".',
-  'Режим настройки включён: в окошке предметов потяните за уголок, чтобы изменить размер, и нажмите «Готово».':'Setup mode is on: in the item window, pull the corner to resize and press "Done".',
+  
   'Перетащите окошко мышью, а за уголок измените размер':'Drag the mini-window with the mouse, and pull the corner to resize',
-  'Потяните за уголок окошка предметов, чтобы изменить размер':'Pull the corner of the item window to resize',
-  'Настройка оверлея завершена':'Overlay setup finished','Настройка оверлея предметов завершена':'Item overlay setup finished',
-  'Не удалось изменить режим настройки':'Could not change setup mode',
+  
+  'Настройка оверлея завершена':'Overlay setup finished',
+  
   'Выберите, что показывать в настройках оверлея.':'Choose what to show in the overlay settings.',
-  'Оверлей подбираемых предметов':'Picked-up items overlay','Показывать подобранные предметы':'Show picked-up items',
-  'Оверлей предметов включён':'Item overlay enabled','Оверлей предметов выключен':'Item overlay disabled',
-  'Оверлей предметов включён. Подобранные вещи появляются в отдельном окошке в выбранном углу.':'Item overlay enabled. Picked-up items appear in a separate window in the selected corner.',
-  'Угол экрана':'Screen corner','Снизу справа':'Bottom right','Снизу слева':'Bottom left','Сверху справа':'Top right','Сверху слева':'Top left',
-  'Масштаб оверлея предметов':'Item overlay scale','Уменьшить оверлей предметов':'Shrink item overlay','Увеличить оверлей предметов':'Enlarge item overlay',
-  'Положение оверлея предметов сохранено':'Item overlay position saved',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов и настраивается только здесь.':'A separate window over the game: picked-up items appear with a smooth animation and disappear 3 seconds after the last pickup. The window is fully click-through and can only be configured here.',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов; размер и положение настраиваются только здесь.':'A separate window over the game: picked-up items appear with a smooth animation and disappear 3 seconds after the last pickup. The window is fully click-through; size and position can only be adjusted here.',
+  
+  
+  
+  
+  
+  
+  
+  
   'Получено за всё время отслеживания из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность. Статистика сохраняется между запусками, а время идёт только при активном захвате.':'Gained over the whole tracking time from live game events: PvE fame, fame credits, might and favor. Stats are saved between launches, and time runs only while capture is active.',
   'История трейдов':'Trade history',
   'Завершённые трейды: что и сколько партнёр отдал и получил, включая серебро.':'Completed trades: what and how much your partner gave and received, including silver.',
@@ -330,14 +330,14 @@ const en = {
   'мин.':'min.','Проверить снова':'Check again','Повторить':'Retry',
   'Не удалось загрузить информацию с KillBoard#1.':'Could not load information from KillBoard#1.',
   'Открыть на KillBoard#1':'Open on KillBoard#1','Позиций:':'Stacks:',
-  'Подбираемые предметы':'Picked-up items','Оверлей предметов':'Item overlay',
-  'Строк на экране':'Rows on screen','Прозрачность':'Opacity','Своё положение':'Custom position',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.':'A separate window over the game: picked-up items appear with a smooth animation and disappear 3 seconds after the last pickup. The window is fully click-through.',
-  'Оверлей предметов свёрнут в полоску':'Item overlay collapsed to strip','Оверлей предметов развёрнут':'Item overlay expanded',
-  'Количество строк сохранено':'Row count saved',
-  'Без Npcap подобранные предметы не появятся. Установите Npcap, и захват запустится сам.':'Without Npcap, picked-up items will not appear. Install Npcap and capture will start automatically.',
-  'Захват сейчас не запущен — подобранные предметы не появятся. Запустите его, чтобы оверлей заработал.':'Capture is not running — picked-up items will not appear. Start it to make the overlay work.',
-  'Перетащите окошко предметов мышью, а за уголок измените размер':'Drag the item window with the mouse, and pull the corner to resize',
+  
+  'Прозрачность':'Opacity',
+  
+  
+  
+  
+  
+  
   'Ошибка запроса':'Request error',
   'Настройки':'Settings',
   'Язык, регион, тема оформления, размер окна и автозапуск с Albion Online.':'Language, region, window theme, window size and autostart with Albion Online.',
@@ -402,7 +402,7 @@ const en = {
   'Доля казны должна быть от 0 до 100%.':'Treasury must be between 0 and 100%.',
   'Укажите уникальные номера участников в пределах их количества.':'Enter unique participant numbers within the group.',
   'Партнёр':'Partner','отдал':'gave','получил':'received',
-  'Подобрано':'Picked up','Пример предмета':'Example item','Пример ресурса':'Example resource','Предпросмотр':'Preview',
+  
   'Перетащите окошко мышью':'Drag the window with the mouse',
   'Потяните за уголок, чтобы изменить размер':'Pull the corner to resize',
   'Перетащите оверлей мышью':'Drag the overlay with the mouse',
@@ -543,8 +543,8 @@ const en = {
   'Карта':'Map','Крафт':'Craft','Сплит':'Split','DPS':'DPS','Трейды':'Trades','Билды':'Builds',
   'Зона Авалона':'Avalon zone','Название зоны, например Cases-Ugumlos':'Zone name, e.g. Cases-Ugumlos',
   'Перетащите окошко, размер — за уголок.':'Drag the window; resize from the corner.',
-  'Без Npcap предметы не появятся.':'Items will not appear without Npcap.',
-  'Захват не запущен — предметы не появятся.':'Capture is not running — items will not appear.',
+  
+  
   'При запуске и раз в 30 минут.':'At startup and every 30 minutes.',
   'Скачайте npcap-*.exe вручную и нажмите «Установить из файла». Цифровая подпись проверяется перед запуском.':'Download npcap-*.exe manually and click “Install from file”. The digital signature is verified before launch.',
   'Фон, рамки и подложки программы исчезают — остаются иконки и текст.':'The background, frames and surfaces disappear — only icons and text remain.',
@@ -596,7 +596,7 @@ const de = {
   'Килборд':'Killboard','Килборд Albion':'Albion-Killboard',
   'Оценка событий':'Ereignisbewertung','Рынок оценки':'Bewertungsmarkt',
   'За день':'Tag','За неделю':'Woche','За последние 24 часа':'Letzte 24 Stunden','За последние 7 дней':'Letzte 7 Tage','событий нет':'keine Ereignisse',
-  'Стоимость жертв':'Wert der Opferausrüstung','Общая сумма потерь':'Verluste gesamt','Убийств':'Kills','Смертей':'Tode',
+  'Стоимость жертв':'Wert der Opferausrüstung','Общая сумма потерь':'Verluste gesamt','Убийств':'Kills','Ассисты':'Assists','Ассисты в килах':'Assists bei Kills','Смертей':'Tode',
   'Разница оценок':'Bewertungsdifferenz','Без цены':'Ohne Preis','Оценка стоимости':'Geschätzter Wert',
   'Загрузка цен…':'Preise werden geladen…','Не удалось загрузить цены.':'Preise konnten nicht geladen werden.',
   'По сохранённым событиям и текущим ценам. Стоимость жертв указана до дележа, фактический лут неизвестен.':'Basierend auf gespeicherten Ereignissen und aktuellen Preisen. Der Opferwert gilt vor der Verteilung, die tatsächliche Beute ist unbekannt.',
@@ -624,7 +624,7 @@ const de = {
   'Выберите игроков':'Spieler auswählen','Первый игрок':'Erster Spieler','Второй игрок':'Zweiter Spieler',
   'Выберите игрока':'Spieler auswählen','Сравнить':'Vergleichen','Найти':'Suchen','Найти и сравнить':'Finden und vergleichen',
   'Сравнение статистики':'Statistikvergleich','Показатель':'Wert','Разница':'Differenz',
-  'Убийства в загруженных событиях':'Kills in geladenen Ereignissen','Смерти в загруженных событиях':'Tode in geladenen Ereignissen',
+  'Убийства в загруженных событиях':'Kills in geladenen Ereignissen','Ассисты в загруженных убийствах':'Assists in geladenen Kills','Смерти в загруженных событиях':'Tode in geladenen Ereignissen',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'Die Differenz ist erster Spieler minus zweiter Spieler. Die Anzahl der Ereignisse ist durch die Antwort der Spiel-API begrenzt.',
   'Комплекты объединены по броне и плащу. Отсутствующие слоты помечены как недоступные в данных.':'Ausrüstungen sind nach Rüstung und Umhang gruppiert. Fehlende Plätze sind als in den Daten nicht verfügbar markiert.',
   'Нет данных':'Keine Daten','Варианты расходников':'Verbrauchsmaterial-Varianten','событий':'Ereignisse',
@@ -870,20 +870,20 @@ const de = {
   'Масштаб':'Skalierung','Масштаб оверлея':'Overlay-Skalierung','Уменьшить оверлей':'Overlay verkleinern','Увеличить оверлей':'Overlay vergrößern',
   'Настроить оверлей':'Overlay einrichten','Настроить размер':'Größe anpassen',
   'Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».':'Einrichtungsmodus aktiv: Ziehe das Mini-Fenster mit der Maus, ziehe an der Ecke zum Größenändern und drücke „Fertig“.',
-  'Режим настройки включён: в окошке предметов потяните за уголок, чтобы изменить размер, и нажмите «Готово».':'Einrichtungsmodus aktiv: Ziehe im Gegenstandsfenster an der Ecke zum Größenändern und drücke „Fertig“.',
+  
   'Перетащите окошко мышью, а за уголок измените размер':'Ziehe das Mini-Fenster mit der Maus und ändere die Größe an der Ecke',
-  'Потяните за уголок окошка предметов, чтобы изменить размер':'Ziehe an der Ecke des Gegenstandsfensters, um die Größe zu ändern',
-  'Настройка оверлея завершена':'Overlay-Einrichtung abgeschlossen','Настройка оверлея предметов завершена':'Einrichtung des Gegenstands-Overlays abgeschlossen',
-  'Не удалось изменить режим настройки':'Einrichtungsmodus konnte nicht geändert werden',
+  
+  'Настройка оверлея завершена':'Overlay-Einrichtung abgeschlossen',
+  
   'Выберите, что показывать в настройках оверлея.':'Wähle, was in den Overlay-Einstellungen angezeigt werden soll.',
-  'Оверлей подбираемых предметов':'Overlay für aufgesammelte Gegenstände','Показывать подобранные предметы':'Aufgesammelte Gegenstände anzeigen',
-  'Оверлей предметов включён':'Gegenstands-Overlay aktiviert','Оверлей предметов выключен':'Gegenstands-Overlay deaktiviert',
-  'Оверлей предметов включён. Подобранные вещи появляются в отдельном окошке в выбранном углу.':'Gegenstands-Overlay aktiviert. Aufgesammelte Gegenstände erscheinen in einem separaten Fenster in der gewählten Ecke.',
-  'Угол экрана':'Bildschirmecke','Снизу справа':'Unten rechts','Снизу слева':'Unten links','Сверху справа':'Oben rechts','Сверху слева':'Oben links',
-  'Масштаб оверлея предметов':'Skalierung des Gegenstands-Overlays','Уменьшить оверлей предметов':'Gegenstands-Overlay verkleinern','Увеличить оверлей предметов':'Gegenstands-Overlay vergrößern',
-  'Положение оверлея предметов сохранено':'Position des Gegenstands-Overlays gespeichert',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов и настраивается только здесь.':'Ein separates Fenster über dem Spiel: Aufgesammelte Gegenstände erscheinen mit einer weichen Animation und verschwinden 3 Sekunden nach dem letzten Aufsammeln. Das Fenster ist vollständig klickdurchlässig und kann nur hier eingerichtet werden.',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов; размер и положение настраиваются только здесь.':'Ein separates Fenster über dem Spiel: Aufgesammelte Gegenstände erscheinen mit einer weichen Animation und verschwinden 3 Sekunden nach dem letzten Aufsammeln. Das Fenster ist vollständig klickdurchlässig; Größe und Position können nur hier angepasst werden.',
+  
+  
+  
+  
+  
+  
+  
+  
   'Получено за всё время отслеживания из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность. Статистика сохраняется между запусками, а время идёт только при активном захвате.':'Über die gesamte Verfolgungszeit aus Spielereignissen erhalten: PvE-Ruhm, Ruhm-Punkte, Macht und Gunst. Die Statistik bleibt zwischen Starts erhalten, und die Zeit läuft nur bei aktiver Erfassung.',
   'История трейдов':'Handelsverlauf',
   'Завершённые трейды: что и сколько партнёр отдал и получил, включая серебро.':'Abgeschlossene Handelsgeschäfte: Was und wie viel der Partner gegeben und erhalten hat, einschließlich Silber.',
@@ -902,14 +902,14 @@ const de = {
   'мин.':'Min.','Проверить снова':'Erneut prüfen','Повторить':'Wiederholen',
   'Не удалось загрузить информацию с KillBoard#1.':'Informationen von KillBoard#1 konnten nicht geladen werden.',
   'Открыть на KillBoard#1':'Auf KillBoard#1 öffnen','Позиций:':'Stapel:',
-  'Подбираемые предметы':'Aufgesammelte Gegenstände','Оверлей предметов':'Gegenstands-Overlay',
-  'Строк на экране':'Zeilen auf dem Bildschirm','Прозрачность':'Deckkraft','Своё положение':'Eigene Position',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.':'Ein separates Fenster über dem Spiel: Aufgesammelte Gegenstände erscheinen mit einer weichen Animation und verschwinden 3 Sekunden nach dem letzten Aufsammeln. Das Fenster ist vollständig klickdurchlässig.',
-  'Оверлей предметов свёрнут в полоску':'Gegenstands-Overlay zur Leiste eingeklappt','Оверлей предметов развёрнут':'Gegenstands-Overlay ausgeklappt',
-  'Количество строк сохранено':'Zeilenanzahl gespeichert',
-  'Без Npcap подобранные предметы не появятся. Установите Npcap, и захват запустится сам.':'Ohne Npcap erscheinen aufgesammelte Gegenstände nicht. Installiere Npcap, und die Erfassung startet automatisch.',
-  'Захват сейчас не запущен — подобранные предметы не появятся. Запустите его, чтобы оверлей заработал.':'Die Erfassung läuft nicht — aufgesammelte Gegenstände erscheinen nicht. Starte sie, damit das Overlay funktioniert.',
-  'Перетащите окошко предметов мышью, а за уголок измените размер':'Ziehe das Gegenstandsfenster mit der Maus und ändere die Größe an der Ecke',
+  
+  'Прозрачность':'Deckkraft',
+  
+  
+  
+  
+  
+  
   'Ошибка запроса':'Anfragefehler',
   'Настройки':'Einstellungen',
   'Язык, регион, тема оформления, размер окна и автозапуск с Albion Online.':'Sprache, Region, Fensterthema, Fenstergröße und Autostart mit Albion Online.',
@@ -974,7 +974,7 @@ const de = {
   'Доля казны должна быть от 0 до 100%.':'Der Schatzkammeranteil muss zwischen 0 und 100 % liegen.',
   'Укажите уникальные номера участников в пределах их количества.':'Gib eindeutige Teilnehmernummern innerhalb der Anzahl der Spieler ein.',
   'Партнёр':'Partner','отдал':'gab','получил':'erhielt',
-  'Подобрано':'Aufgesammelt','Пример предмета':'Beispielgegenstand','Пример ресурса':'Beispielressource','Предпросмотр':'Vorschau',
+  
   'Перетащите окошко мышью':'Ziehe das Fenster mit der Maus',
   'Потяните за уголок, чтобы изменить размер':'Ziehe an der Ecke, um die Größe zu ändern',
   'Перетащите оверлей мышью':'Ziehe das Overlay mit der Maus',
@@ -1115,8 +1115,8 @@ const de = {
   'Карта':'Karte','Крафт':'Handwerk','Сплит':'Split','DPS':'DPS','Трейды':'Trades','Билды':'Builds',
   'Зона Авалона':'Avalon-Zone','Название зоны, например Cases-Ugumlos':'Zonenname, z. B. Cases-Ugumlos',
   'Перетащите окошко, размер — за уголок.':'Fenster ziehen, Größe über die Ecke ändern.',
-  'Без Npcap предметы не появятся.':'Ohne Npcap erscheinen keine Gegenstände.',
-  'Захват не запущен — предметы не появятся.':'Erfassung läuft nicht — keine Gegenstände.',
+  
+  
   'При запуске и раз в 30 минут.':'Beim Start und alle 30 Minuten.',
   'Скачайте npcap-*.exe вручную и нажмите «Установить из файла». Цифровая подпись проверяется перед запуском.':'Lade npcap-*.exe manuell herunter und klicke auf „Aus Datei installieren“. Die digitale Signatur wird vor dem Start geprüft.',
   'Фон, рамки и подложки программы исчезают — остаются иконки и текст.':'Hintergrund, Rahmen und Flächen verschwinden — nur Symbole und Text bleiben.',
@@ -1168,7 +1168,7 @@ const es = {
   'Килборд':'Killboard','Килборд Albion':'Killboard de Albion',
   'Оценка событий':'Valoración de eventos','Рынок оценки':'Mercado de valoración',
   'За день':'Día','За неделю':'Semana','За последние 24 часа':'Últimas 24 horas','За последние 7 дней':'Últimos 7 días','событий нет':'sin eventos',
-  'Стоимость жертв':'Valor del equipo de las víctimas','Общая сумма потерь':'Pérdidas totales','Убийств':'Asesinatos','Смертей':'Muertes',
+  'Стоимость жертв':'Valor del equipo de las víctimas','Общая сумма потерь':'Pérdidas totales','Убийств':'Asesinatos','Ассисты':'Asistencias','Ассисты в килах':'Asistencias en asesinatos','Смертей':'Muertes',
   'Разница оценок':'Diferencia estimada','Без цены':'Sin precio','Оценка стоимости':'Valor estimado',
   'Загрузка цен…':'Cargando precios…','Не удалось загрузить цены.':'No se pudieron cargar los precios.',
   'По сохранённым событиям и текущим ценам. Стоимость жертв указана до дележа, фактический лут неизвестен.':'Basado en eventos guardados y precios actuales. El valor de las víctimas es antes del reparto; el botín real es desconocido.',
@@ -1196,7 +1196,7 @@ const es = {
   'Выберите игроков':'Selecciona jugadores','Первый игрок':'Primer jugador','Второй игрок':'Segundo jugador',
   'Выберите игрока':'Selecciona un jugador','Сравнить':'Comparar','Найти':'Buscar','Найти и сравнить':'Buscar y comparar',
   'Сравнение статистики':'Comparación de estadísticas','Показатель':'Métrica','Разница':'Diferencia',
-  'Убийства в загруженных событиях':'Asesinatos en eventos cargados','Смерти в загруженных событиях':'Muertes en eventos cargados',
+  'Убийства в загруженных событиях':'Asesinatos en eventos cargados','Ассисты в загруженных убийствах':'Asistencias en asesinatos cargados','Смерти в загруженных событиях':'Muertes en eventos cargados',
   'Разница считается как первый игрок минус второй. Число событий ограничено ответом игрового API.':'La diferencia es el primer jugador menos el segundo. El número de eventos está limitado por la respuesta de la API del juego.',
   'Комплекты объединены по броне и плащу. Отсутствующие слоты помечены как недоступные в данных.':'Los conjuntos se agrupan por armadura y capa. Las ranuras ausentes se marcan como no disponibles en los datos.',
   'Нет данных':'Sin datos','Варианты расходников':'Variantes de consumibles','событий':'eventos',
@@ -1442,20 +1442,20 @@ const es = {
   'Масштаб':'Escala','Масштаб оверлея':'Escala del overlay','Уменьшить оверлей':'Reducir overlay','Увеличить оверлей':'Aumentar overlay',
   'Настроить оверлей':'Configurar overlay','Настроить размер':'Ajustar tamaño',
   'Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».':'Modo de configuración activo: arrastra la mini-ventana con el ratón, tira de la esquina para cambiar el tamaño y pulsa «Listo».',
-  'Режим настройки включён: в окошке предметов потяните за уголок, чтобы изменить размер, и нажмите «Готово».':'Modo de configuración activo: en la ventana de objetos, tira de la esquina para cambiar el tamaño y pulsa «Listo».',
+  
   'Перетащите окошко мышью, а за уголок измените размер':'Arrastra la mini-ventana con el ratón y cambia el tamaño desde la esquina',
-  'Потяните за уголок окошка предметов, чтобы изменить размер':'Tira de la esquina de la ventana de objetos para cambiar el tamaño',
-  'Настройка оверлея завершена':'Configuración del overlay terminada','Настройка оверлея предметов завершена':'Configuración del overlay de objetos terminada',
-  'Не удалось изменить режим настройки':'No se pudo cambiar el modo de configuración',
+  
+  'Настройка оверлея завершена':'Configuración del overlay terminada',
+  
   'Выберите, что показывать в настройках оверлея.':'Elige qué mostrar en los ajustes del overlay.',
-  'Оверлей подбираемых предметов':'Overlay de objetos recogidos','Показывать подобранные предметы':'Mostrar objetos recogidos',
-  'Оверлей предметов включён':'Overlay de objetos activado','Оверлей предметов выключен':'Overlay de objetos desactivado',
-  'Оверлей предметов включён. Подобранные вещи появляются в отдельном окошке в выбранном углу.':'Overlay de objetos activado. Los objetos recogidos aparecen en una ventana separada en la esquina seleccionada.',
-  'Угол экрана':'Esquina de la pantalla','Снизу справа':'Abajo a la derecha','Снизу слева':'Abajo a la izquierda','Сверху справа':'Arriba a la derecha','Сверху слева':'Arriba a la izquierda',
-  'Масштаб оверлея предметов':'Escala del overlay de objetos','Уменьшить оверлей предметов':'Reducir overlay de objetos','Увеличить оверлей предметов':'Aumentar overlay de objetos',
-  'Положение оверлея предметов сохранено':'Posición del overlay de objetos guardada',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов и настраивается только здесь.':'Ventana separada sobre el juego: los objetos recogidos aparecen con una animación suave y desaparecen 3 segundos después de la última recogida. La ventana es totalmente transparente a los clics y solo se configura aquí.',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов; размер и положение настраиваются только здесь.':'Ventana separada sobre el juego: los objetos recogidos aparecen con una animación suave y desaparecen 3 segundos después de la última recogida. La ventana es totalmente transparente a los clics; el tamaño y la posición solo se ajustan aquí.',
+  
+  
+  
+  
+  
+  
+  
+  
   'Получено за всё время отслеживания из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность. Статистика сохраняется между запусками, а время идёт только при активном захвате.':'Obtenido durante todo el tiempo de seguimiento de eventos del juego: fama PvE, créditos de fama, poder y favor. Las estadísticas se guardan entre inicios y el tiempo solo corre con la captura activa.',
   'История трейдов':'Historial de intercambios',
   'Завершённые трейды: что и сколько партнёр отдал и получил, включая серебро.':'Intercambios completados: qué y cuánto dio y recibió el socio, incluida la plata.',
@@ -1474,12 +1474,12 @@ const es = {
   'мин.':'min.','Проверить снова':'Comprobar de nuevo','Повторить':'Reintentar',
   'Не удалось загрузить информацию с KillBoard#1.':'No se pudo cargar la información de KillBoard#1.',
   'Открыть на KillBoard#1':'Abrir en KillBoard#1','Позиций:':'Montones:',
-  'Подбираемые предметы':'Objetos recogidos','Оверлей предметов':'Overlay de objetos',
-  'Строк на экране':'Filas en pantalla','Прозрачность':'Opacidad','Своё положение':'Posición personalizada',
-  'Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.':'Ventana separada sobre el juego: los objetos recogidos aparecen con una animación suave y desaparecen 3 segundos después de la última recogida. La ventana es totalmente transparente a los clics.',
-  'Оверлей предметов свёрнут в полоску':'Overlay de objetos contraído a franja','Оверлей предметов развёрнут':'Overlay de objetos expandido',
-  'Количество строк сохранено':'Cantidad de filas guardada',
-  'Перетащите окошко предметов мышью, а за уголок измените размер':'Arrastra la ventana de objetos con el ratón y cambia el tamaño desde la esquina',
+  
+  'Прозрачность':'Opacidad',
+  
+  
+  
+  
   'Ошибка запроса':'Error de solicitud',
   'Настройки':'Ajustes',
   'Язык, регион, тема оформления, размер окна и автозапуск с Albion Online.':'Idioma, región, tema de ventana, tamaño de ventana e inicio automático con Albion Online.',
@@ -1544,7 +1544,7 @@ const es = {
   'Доля казны должна быть от 0 до 100%.':'La parte del tesoro debe estar entre 0 y 100 %.',
   'Укажите уникальные номера участников в пределах их количества.':'Introduce números únicos de participantes dentro del total.',
   'Партнёр':'Socio','отдал':'dio','получил':'recibió',
-  'Подобрано':'Recogido','Пример предмета':'Objeto de ejemplo','Пример ресурса':'Recurso de ejemplo','Предпросмотр':'Vista previa',
+  
   'Перетащите окошко мышью':'Arrastra la ventana con el ratón',
   'Потяните за уголок, чтобы изменить размер':'Tira de la esquina para cambiar el tamaño',
   'Перетащите оверлей мышью':'Arrastra el overlay con el ratón',
@@ -1685,8 +1685,8 @@ const es = {
   'Карта':'Mapa','Крафт':'Craft','Сплит':'Split','DPS':'DPS','Трейды':'Trades','Билды':'Builds',
   'Зона Авалона':'Zona de Avalon','Название зоны, например Cases-Ugumlos':'Nombre de zona, p. ej. Cases-Ugumlos',
   'Перетащите окошко, размер — за уголок.':'Arrastra la ventana; cambia el tamaño desde la esquina.',
-  'Без Npcap предметы не появятся.':'Sin Npcap no aparecerán objetos.',
-  'Захват не запущен — предметы не появятся.':'La captura no está activa: no aparecerán objetos.',
+  
+  
   'При запуске и раз в 30 минут.':'Al iniciar y cada 30 minutos.',
   'Скачайте npcap-*.exe вручную и нажмите «Установить из файла». Цифровая подпись проверяется перед запуском.':'Descarga npcap-*.exe manualmente y pulsa «Instalar desde archivo». La firma digital se verifica antes de ejecutar.',
   'Фон, рамки и подложки программы исчезают — остаются иконки и текст.':'El fondo, los marcos y las superficies desaparecen: solo quedan iconos y texto.',

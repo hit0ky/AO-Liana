@@ -1528,7 +1528,7 @@ export class AlbionTracker {
     return rows.map(row => ({ ...row }));
   }
 
-  // Cursor-friendly feed for the overlay page: oldest-first rows with id above afterId.
+  // Cursor-friendly loot query: oldest-first rows with id above afterId.
   lootFeed(afterId = 0, { ownOnly = true, ownName = this.local.name, limit = 12 } = {}) {
     const after = Number(afterId);
     const since = Number.isFinite(after) ? Math.max(0, Math.trunc(after)) : 0;

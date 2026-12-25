@@ -6,21 +6,21 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.7.6 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.7.7 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.7/AO-Liana-2.7.7-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.7.6:** Avalon route history now builds the full path "from → Avalon zones → to": every trip has a detailed view with a timeline, portal closing times and a live countdown, and a trip can be saved to My routes in one click with timers already set. Portal closing time is detected automatically from the in-game tooltip in multiple languages. CPU load is reduced further with more efficient traffic capture, overlay updates and background polling; the overlay's Alt+Tab behavior is fixed.
+**What's new in 2.7.7:** Player statistics now count assists in kills — in the profile, PvP finances, event cards and player comparison; week history keeps kill participants. PvP finances value loot more accurately: enchantment levels are normalized, non-tradable items are skipped, prices fall back to the nearest quality, and city averages ignore stale or absurd listings and use buy prices as a fallback. The non-working picked-up items overlay has been removed from the interface, settings, routes and build.
 
 ## Features
 
 - **Roads of Avalon** — portal search and chests; the last checked portal stays on top, earlier portals are kept in **Search history**.
 - **Avalon Routes Planner** — save your own portal routes, run timers up to 24 hours with expiry notifications, and review today's history as complete trips: from the entry zone through Avalon zones to the exit zone. Each trip opens in a detailed view with a stop timeline and portal closing countdown, and can be saved to **My routes** in one click with timers already set; a portal is recorded only after you actually traverse it, and its closing time is read automatically from the in-game tooltip in multiple languages.
 - **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted; star your favorite builds to keep them in the **Favorites** tab.
-- **Player Statistics** — fame, kills and deaths, builds, victim inventory, PvP finances, weapon winrate and player comparison.
+- **Player Statistics** — fame, kills, deaths and assists in kills, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return with a clear quantity and silver amount to buy after return, focus accounting, Liana's best-city recommendation and automatically selected best crafting city, best parameters, Black Market prices and saved crafts.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
 - **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset. All Npcap adapters, including VPN/TUN, virtual and inactive ones, are listed in **Settings → Traffic capture** for manual selection; Npcap installation is optional (official installer with UAC or install from file).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
-- **Overlay** — portal and stat card shown over Albion Online or the AO Liana window (and while moving/editing it), with OCR zone detection, temporary buff and debuff timers that keep their end time across location changes, plus a separate picked-up items overlay; disabled on every launch, settings are kept.
+- **Overlay** — portal and stat card shown over Albion Online or the AO Liana window (and while moving/editing it), with OCR zone detection, temporary buff and debuff timers that keep their end time across location changes; disabled on every launch, settings are kept.
 - **Performance** — three refresh profiles (Fast, Standard, Eco) in **Settings → Performance**, a Simplified interface mode that turns off animations, blur, shadows and background effects, and a Transparent interface mode for the app window; background and hidden sections poll less often.
 - **Settings** — available from the top bar in every section; interface language (Русский, English, Deutsch, Español), server region, dark or light theme, window resolution, autostart with Albion Online and tray; **Settings → Traffic capture** selects the network adapter (VPN hints, statuses, refresh); the Npcap panel tests real capture operation by opening an active adapter and applying the capture filter, shows the verified adapter, shows unavailable features, and explains possible problems and fixes when Npcap is installed but not working; install with one button, uninstall at any time, or install from file.
 - **In-app updates** — checks GitHub Releases on startup and every 30 minutes (automatic checks can be disabled in Settings; manual checks are always available); when a new version is available, Liana reminds you on launch, shows what's new and offers to download it, then verifies SHA-256 and installs it right inside AO Liana with a restart. If the GitHub API is rate-limited, Liana switches to the release Atom feed and direct GitHub download links; if a check still fails, Settings → Updates offers manual download. A running download, checksum check or extraction can be cancelled from Settings → Updates.
@@ -34,7 +34,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.7.6-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.7.7-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.7/AO-Liana-2.7.7-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -80,15 +80,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.7.6** release archives:
+For the **v2.7.7** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.6-Windows-x64.zip` | 39,330,995 bytes | `fd75a9b23a2a47c828b08578d144e1c62c73b138a11b4024e118a9c017fa889e` |
-| `AO-Liana-2.7.6-Source.zip` | 3,220,903 bytes | `a273ec52ac8dd7894760054b7dfff4c59837b0e2c88bb66d6c2f6da4244a7503` |
+| `AO-Liana-2.7.7-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.7-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.6-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.7-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -109,21 +109,21 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.7.6 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.7.7 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.7/AO-Liana-2.7.7-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.7.6:** История маршрутов Авалона теперь собирает полный путь «откуда → зоны Авалона → куда»: у каждой поездки есть подробное окно с таймлайном, временем закрытия порталов и обратным отсчётом, а маршрут из истории сохраняется в «Мои маршруты» одной кнопкой с готовыми таймерами. Время до закрытия портала автоматически распознаётся из подсказки игры на разных языках. Дополнительно снижена нагрузка на процессор: эффективнее захват трафика, обновления оверлеев и опрос фоновых разделов; исправлено поведение оверлея при Alt+Tab.
+**Что нового в 2.7.7:** В «Статистике игроков» теперь считаются ассисты в убийствах — в профиле, финансах PvP, карточках событий и сравнении игроков; история за неделю сохраняет участников убийств. Финансы PvP точнее оценивают добычу: уровни зачарования нормализуются, неторгуемые предметы пропускаются, цена ищется по ближайшему качеству, а средняя по городам отбрасывает устаревшие и явно завышенные предложения и при отсутствии продаж использует цены покупки. Неработавший оверлей подбираемых предметов удалён из интерфейса, настроек, маршрутов и сборки.
 
 ## Возможности
 
 - **Дороги Авалона** — поиск порталов и сундуки; последний проверенный портал остаётся главным, предыдущие складываются в **Историю поиска**.
 - **Планировщик маршрутов Авалона** — сохранение своих маршрутов по порталам, таймеры до 24 часов с уведомлениями и история за сегодня в виде полных поездок: от зоны входа через зоны Авалона до зоны выхода. Каждая поездка открывается в подробном окне с таймлайном остановок и обратным отсчётом до закрытия порталов и сохраняется в **«Мои маршруты»** одной кнопкой с готовыми таймерами; портал записывается только после реального перехода, а время его закрытия автоматически считывается из игровой подсказки на разных языках.
 - **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя; любимые сборки можно отметить звёздочкой и открывать во вкладке «Избранное».
-- **Статистика игроков** — слава, убийства и смерти, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
+- **Статистика игроков** — слава, убийства, смерти и ассисты в убийствах, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов с понятным количеством и суммой к покупке с учётом возврата, учёт фокуса, подсказка Лианы о лучшем городе и автоматический выбор лучшего города крафта, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
 - **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса. Все адаптеры Npcap, включая VPN/TUN, виртуальные и неактивные, показываются в разделе **«Настройки → Захват трафика»** для ручного выбора; установка Npcap опциональна (официальный установщик с UAC или установка из файла).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
-- **Оверлей** — карточка портала и статистики, показываемая поверх Albion Online или окна AO Liana (а также во время перемещения и настройки), с OCR-распознаванием зоны, таймерами временных баффов и дебаффов, сохраняющими время окончания при смене локации, и отдельным оверлеем подбираемых предметов; при каждом запуске выключен, настройки сохраняются.
+- **Оверлей** — карточка портала и статистики, показываемая поверх Albion Online или окна AO Liana (а также во время перемещения и настройки), с OCR-распознаванием зоны, таймерами временных баффов и дебаффов, сохраняющими время окончания при смене локации; при каждом запуске выключен, настройки сохраняются.
 - **Производительность** — три профиля частоты обновления («Быстрая», «Стандартная», «Экономная») в разделе **«Настройки → Производительность»**, упрощённый интерфейс без анимаций, размытия, теней и фоновых эффектов, а также прозрачный интерфейс окна программы; фоновые и скрытые разделы опрашиваются реже.
 - **Настройки** — доступны в верхней панели из любого раздела; язык интерфейса (Русский, English, Deutsch, Español), регион сервера, тёмная или светлая тема, разрешение окна, автозапуск с Albion Online и трей; в разделе **«Настройки → Захват трафика»** выбирается сетевой адаптер (подсказки по VPN, статусы, обновление списка); панель Npcap проверяет реальную работу захвата — открывает активный адаптер и применяет фильтр, показывает проверенный адаптер и какие функции недоступны, а если Npcap установлен, но не работает — возможные проблемы и способы исправления; установка одной кнопкой, удаление в любой момент или установка из файла.
 - **Обновления** — проверка релизов GitHub при запуске и раз в 30 минут (автопроверку можно отключить в настройках, ручная проверка доступна всегда); если новая версия доступна, Лиана напоминает о ней при запуске, показывает список изменений и предлагает скачать, после чего версия скачивается, проверяется по SHA-256 и устанавливается прямо в AO Liana с перезапуском. Если API GitHub ограничил запросы, Лиана переключается на Atom-фид релизов и прямые ссылки на скачивание; если проверка всё равно не удалась, в разделе «Настройки → Обновления» есть кнопка «Скачать вручную». Начавшуюся загрузку, проверку контрольной суммы или распаковку можно отменить в разделе «Настройки → Обновления».
@@ -137,7 +137,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.7.6-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.7.7-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.7/AO-Liana-2.7.7-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -183,15 +183,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.7.6**:
+Для архивов релиза **v2.7.7**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.6-Windows-x64.zip` | 39,330,995 bytes | `fd75a9b23a2a47c828b08578d144e1c62c73b138a11b4024e118a9c017fa889e` |
-| `AO-Liana-2.7.6-Source.zip` | 3,220,903 bytes | `a273ec52ac8dd7894760054b7dfff4c59837b0e2c88bb66d6c2f6da4244a7503` |
+| `AO-Liana-2.7.7-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.7-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.6-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.7-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

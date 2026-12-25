@@ -56,6 +56,41 @@ export function statisticDetailRows(group,language='ru'){
   return rows;
 }
 export const EVENT_HISTORY_WINDOW=7*24*60*60*1000;
+export function eventAssists(event){
+  if(!event)return 0;
+  const list=Array.isArray(event.Participants)?event.Participants:null;
+  if(list){
+    const killer=event.Killer||{};
+    const killerId=killer.Id!=null?String(killer.Id):'',killerName=killer.Name!=null?String(killer.Name):'';
+    const count=list.filter(p=>{
+      if(!p)return false;
+      if(killerId&&p.Id!=null)return String(p.Id)!==killerId;
+      if(killerName&&p.Name!=null)return String(p.Name)!==killerName;
+      return true;
+    }).length;
+    if(killerId||killerName)return count;
+    return Math.max(0,list.length-1);
+  }
+  const total=Number(event.numberOfParticipants??event.NumberOfParticipants);
+  return Number.isFinite(total)&&total>1?total-1:0;
+}
+export function assistSummary(events=[]){
+  const seen=new Set();
+  let kills=0,assists=0,killsWithAssists=0;
+  for(const event of Array.isArray(events)?events:[]){
+    if(!event)continue;
+    if(event.EventId!=null){
+      const key=String(event.EventId);
+      if(seen.has(key))continue;
+      seen.add(key);
+    }
+    kills++;
+    const count=eventAssists(event);
+    assists+=count;
+    if(count>0)killsWithAssists++;
+  }
+  return {kills,assists,killsWithAssists};
+}
 export function recentEventEntries(entries=[],now=Date.now()){
   const since=now-EVENT_HISTORY_WINDOW;
   return entries.filter(({e})=>{

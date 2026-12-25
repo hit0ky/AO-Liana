@@ -1,8 +1,45 @@
+import { eventAssists } from './player-stats.js';
+const MARKET_PRICE_MAX_AGE_MS=30*24*60*60*1000;
+function valuationItemId(value){
+  const text=String(value||'').replace(/_LEVEL([1-4])$/, '_LEVEL$1@$1');
+  return /^T\d+_[A-Z0-9_@.-]+$/.test(text)&&!/NONTRADABLE|NOTRADABLE/i.test(text)?text:'';
+}
+function usablePriceDate(value,now){
+  if(!value)return true;
+  const time=Date.parse(value);
+  if(!Number.isFinite(time)||time<Date.UTC(2000,0,1))return true;
+  return now-time<=MARKET_PRICE_MAX_AGE_MS;
+}
+function robustAverage(values){
+  const sorted=[...values].sort((a,b)=>a-b);
+  if(sorted.length===1)return sorted[0];
+  if(sorted.length===2)return sorted[1]<=sorted[0]*10?(sorted[0]+sorted[1])/2:sorted[0];
+  const median=sorted[Math.floor((sorted.length-1)/2)];
+  const kept=sorted.filter(value=>value<=median*10);
+  return kept.reduce((sum,value)=>sum+value,0)/kept.length;
+}
+function priceFor(item,prices){
+  const id=item.id;
+  const exact=Number(prices[id+'|'+item.quality]);
+  if(exact>0)return exact;
+  for(let distance=1;distance<=4;distance++){
+    const values=[];
+    for(const quality of [item.quality-distance,item.quality+distance]){
+      if(quality<1||quality>5)continue;
+      const price=Number(prices[id+'|'+quality]);
+      if(price>0)values.push(price);
+    }
+    if(values.length)return values.reduce((sum,value)=>sum+value,0)/values.length;
+  }
+  return 0;
+}
 export function valuationItems(player) {
   const result=[];
   function add(item){
-    if(!item||typeof item.Type!=='string'||!/^T\d+_[A-Z0-9_@.-]+$/.test(item.Type))return;
-    result.push({id:item.Type,quality:Math.max(1,Math.min(5,Number(item.Quality)||1)),count:Math.max(1,Number(item.Count)||1)});
+    if(!item||typeof item.Type!=='string')return;
+    const id=valuationItemId(item.Type);
+    if(!id)return;
+    result.push({id,quality:Math.max(1,Math.min(5,Number(item.Quality)||1)),count:Math.max(1,Number(item.Count)||1)});
   }
   for(const item of Object.values(player?.Equipment||{}))add(item);
   for(const item of player?.Inventory||[])add(item);
@@ -12,23 +49,31 @@ export function valuationItems(player) {
 export function estimateValue(items,prices) {
   let value=0,missing=0;
   for(const item of items){
-    const price=prices[item.id+'|'+item.quality];
+    const price=priceFor(item,prices);
     if(!(price>0)){missing++;continue;}
     value+=price*item.count;
   }
-  return {value,missing};
+  return {value:Math.round(value),missing};
 }
-export function averageMarketPrices(rows,cities) {
+export function averageMarketPrices(rows,cities,now=Date.now()) {
+  const allowed=new Set(Array.isArray(cities)?cities:[]);
   const markets=new Map();
   for(const row of rows){
-    if(!row||!cities.includes(row.city)||!(Number(row.sell_price_min)>0)||!row.item_id||!row.quality)continue;
+    if(!row||!allowed.has(row.city)||!row.item_id||!row.quality)continue;
     const key=row.item_id+'|'+row.quality;
-    if(!markets.has(key))markets.set(key,new Map());
-    markets.get(key).set(row.city,Number(row.sell_price_min));
+    if(!markets.has(key))markets.set(key,{sell:new Map(),buy:new Map()});
+    const entry=markets.get(key);
+    const sell=Number(row.sell_price_min);
+    if(sell>0&&usablePriceDate(row.sell_price_min_date,now))entry.sell.set(row.city,sell);
+    const buy=Number(row.buy_price_max);
+    if(buy>0&&usablePriceDate(row.buy_price_max_date,now))entry.buy.set(row.city,buy);
   }
-  return Object.fromEntries([...markets].map(([key,values])=>[
-    key,[...values.values()].reduce((sum,value)=>sum+value,0)/values.size
-  ]));
+  const result={};
+  for(const [key,entry] of markets){
+    const values=entry.sell.size?[...entry.sell.values()]:[...entry.buy.values()];
+    if(values.length)result[key]=robustAverage(values);
+  }
+  return result;
 }
 export function valuationEvents(kills=[],deaths=[]) {
   const seen=new Set();
@@ -46,17 +91,17 @@ export const VALUATION_PERIODS={day:24*60*60*1000,week:7*24*60*60*1000};
 export function valuationEntries(events=[],prices={}) {
   return events.map(({event,kind,items})=>{
     const result=estimateValue(items,prices);
-    return {kind,id:event?.EventId??null,time:event?.TimeStamp??null,items:items.length,value:result.value,missing:result.missing};
+    return {kind,id:event?.EventId??null,time:event?.TimeStamp??null,items:items.length,value:result.value,missing:result.missing,assists:kind==='kill'?eventAssists(event):0};
   });
 }
 export function summarizeValuation(entries=[],period='day',now=Date.now()) {
   const span=VALUATION_PERIODS[period]||VALUATION_PERIODS.day,since=now-span;
-  const totals={gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null};
+  const totals={gained:0,lost:0,kills:0,assists:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null};
   for(const entry of Array.isArray(entries)?entries:[]){
     const time=Date.parse(entry?.time);
     if(!Number.isFinite(time)||time<since)continue;
     totals.missing+=entry.missing;
-    if(entry.kind==='kill'){totals.kills++;totals.gained+=entry.value;totals.killItems+=entry.items-entry.missing;}
+    if(entry.kind==='kill'){totals.kills++;totals.assists+=Number(entry.assists)||0;totals.gained+=entry.value;totals.killItems+=entry.items-entry.missing;}
     else{totals.deaths++;totals.lost+=entry.value;totals.deathItems+=entry.items-entry.missing;}
     if(totals.from===null||time<totals.from)totals.from=time;
     if(totals.to===null||time>totals.to)totals.to=time;
@@ -86,6 +131,14 @@ function historyPlayer(player, loot) {
   }
   return result;
 }
+function historyParticipant(player) {
+  if (!player || typeof player !== 'object') return null;
+  return {Id:player.Id||'',Name:player.Name||'',GuildName:player.GuildName||'',
+    DamageDone:Number(player.DamageDone)||0,SupportHealingDone:Number(player.SupportHealingDone)||0};
+}
+function historyParticipants(value) {
+  return Array.isArray(value) ? value.map(historyParticipant).filter(Boolean) : [];
+}
 export function mergeHistory(previous={},kills=[],deaths=[],now=Date.now()) {
   const since=now-VALUATION_PERIODS.week;
   const list=value=>Array.isArray(value)?value:[];
@@ -98,6 +151,7 @@ export function mergeHistory(previous={},kills=[],deaths=[],now=Date.now()) {
       entries.set(String(event.EventId),{EventId:event.EventId,TimeStamp:event.TimeStamp,
         TotalVictimKillFame:Number(event.TotalVictimKillFame)||0,
         numberOfParticipants:event.numberOfParticipants??event.NumberOfParticipants??null,
+        Participants:historyParticipants(event.Participants),
         Killer:historyPlayer(event.Killer,false),Victim:historyPlayer(event.Victim,true)});
     }
     return [...entries.values()].sort((a,b)=>(Date.parse(b.TimeStamp)||0)-(Date.parse(a.TimeStamp)||0)).slice(0,500);

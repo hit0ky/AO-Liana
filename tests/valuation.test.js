@@ -18,6 +18,7 @@ test('history keeps a week of events with both builds and loot',()=>{
   const now=Date.parse('2026-12-22T12:00:00Z'),day=24*60*60*1000;
   const iso=ms=>new Date(ms).toISOString();
   const kill={EventId:10,TimeStamp:iso(now-2*day),TotalVictimKillFame:500,numberOfParticipants:3,
+    Participants:[{Id:'self',Name:'Self',GuildName:'G',DamageDone:900,SupportHealingDone:0},{Id:'mate',Name:'Mate',GuildName:'G',DamageDone:300,SupportHealingDone:50},{Id:'heal',Name:'Heal',GuildName:'G',DamageDone:0,SupportHealingDone:400}],
     Killer:{Name:'Self',GuildName:'G',AllianceName:'',AverageItemPower:1500.4,
       Equipment:{MainHand:{Type:'T6_MAIN_SWORD@1',Quality:4,Count:1,ActiveSpells:['x'],PassiveSpells:[]},OffHand:null},
       Inventory:[{Type:'T8_PLATE',Quality:5,Count:1}]},
@@ -37,6 +38,11 @@ test('history keeps a week of events with both builds and loot',()=>{
   const stored=history.kills[1];
   assert.equal(stored.TotalVictimKillFame,500);
   assert.equal(stored.numberOfParticipants,3);
+  assert.deepEqual(stored.Participants,[
+    {Id:'self',Name:'Self',GuildName:'G',DamageDone:900,SupportHealingDone:0},
+    {Id:'mate',Name:'Mate',GuildName:'G',DamageDone:300,SupportHealingDone:50},
+    {Id:'heal',Name:'Heal',GuildName:'G',DamageDone:0,SupportHealingDone:400}
+  ]);
   assert.equal(stored.Killer.Name,'Self');
   assert.equal(stored.Killer.AverageItemPower,1500.4);
   assert.deepEqual(stored.Killer.Equipment,{MainHand:{Type:'T6_MAIN_SWORD@1',Quality:4,Count:1}});
@@ -72,18 +78,19 @@ test('valuation entries and day/week summary filter events by timestamp',()=>{
   const now=Date.parse('2026-12-22T12:00:00Z');
   const hour=60*60*1000;
   const events=valuationEvents([
-    {EventId:1,TimeStamp:new Date(now-2*hour).toISOString(),Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}},
-    {EventId:2,TimeStamp:new Date(now-30*hour).toISOString(),Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}}
+    {EventId:1,TimeStamp:new Date(now-2*hour).toISOString(),Killer:{Name:'Self'},Participants:[{Name:'Self'},{Name:'Mate1'},{Name:'Mate2'}],Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}},
+    {EventId:2,TimeStamp:new Date(now-30*hour).toISOString(),numberOfParticipants:2,Killer:{Name:'Self'},Victim:{Equipment:{MainHand:{Type:'T4_MAIN_SWORD',Quality:1}}}}
   ],[
     {EventId:3,TimeStamp:new Date(now-9*24*hour).toISOString(),Victim:{Equipment:{Head:{Type:'T8_HEAD_PLATE_SET1',Quality:1}}}},
     {EventId:4,TimeStamp:new Date(now-3*24*hour).toISOString(),Victim:{Equipment:{Head:{Type:'T8_HEAD_PLATE_SET1',Quality:1},Bag:{Type:'T4_BAG'}}}}
   ]);
   const entries=valuationEntries(events,{'T4_MAIN_SWORD|1':1000,'T8_HEAD_PLATE_SET1|1':500});
   assert.equal(entries.length,4);
-  assert.deepEqual(entries.map(e=>[e.id,e.value,e.missing]),[[1,1000,0],[2,1000,0],[3,500,0],[4,500,1]]);
+  assert.deepEqual(entries.map(e=>[e.id,e.value,e.missing,e.assists]),[[1,1000,0,2],[2,1000,0,1],[3,500,0,0],[4,500,1,0]]);
 
   const day=summarizeValuation(entries,'day',now);
   assert.equal(day.kills,1);
+  assert.equal(day.assists,2);
   assert.equal(day.deaths,0);
   assert.equal(day.gained,1000);
   assert.equal(day.lost,0);
@@ -95,6 +102,7 @@ test('valuation entries and day/week summary filter events by timestamp',()=>{
 
   const week=summarizeValuation(entries,'week',now);
   assert.equal(week.kills,2);
+  assert.equal(week.assists,3);
   assert.equal(week.deaths,1);
   assert.equal(week.gained,2000);
   assert.equal(week.lost,500);
@@ -105,6 +113,50 @@ test('valuation entries and day/week summary filter events by timestamp',()=>{
   assert.equal(week.to,now-2*hour);
 
   const empty=summarizeValuation([],'day',now);
-  assert.deepEqual(empty,{gained:0,lost:0,kills:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null});
+  assert.deepEqual(empty,{gained:0,lost:0,kills:0,assists:0,deaths:0,killItems:0,deathItems:0,missing:0,from:null,to:null});
   assert.deepEqual(summarizeValuation(null,'week',now),empty);
+});
+test('valuation ignores non-tradable items and normalizes market ids',()=>{
+  const items=valuationItems({
+    Equipment:{MainHand:{Type:'T4_PLANKS_LEVEL1',Quality:1}},
+    Inventory:[{Type:'T1_SILVERBAG_NONTRADABLE'},{Type:'T4_SKILLBOOK_NONTRADABLE'},{Type:'T7_POTION_REVIVE',Count:3}]
+  });
+  assert.deepEqual(items,[
+    {id:'T4_PLANKS_LEVEL1@1',quality:1,count:1},
+    {id:'T7_POTION_REVIVE',quality:1,count:3}
+  ]);
+});
+test('valuation rounds silver and falls back to nearest priced quality',()=>{
+  assert.deepEqual(estimateValue([{id:'T4_SWORD',quality:3,count:1}],{'T4_SWORD|2':100,'T4_SWORD|4':201}),{value:151,missing:0});
+  assert.deepEqual(estimateValue([{id:'T4_CLOTH',quality:1,count:3}],{'T4_CLOTH|1':100.6}),{value:302,missing:0});
+  assert.deepEqual(estimateValue([{id:'T7_POTION_REVIVE',quality:1,count:3}],{'T7_POTION_REVIVE|1':14251.2}),{value:42754,missing:0});
+  assert.deepEqual(estimateValue([{id:'T4_SWORD',quality:1,count:1}],{}),{value:0,missing:1});
+});
+test('market average rejects absurd listings, stale quotes and uses buy fallback',()=>{
+  const now=Date.parse('2026-12-25T18:00:00Z');
+  const rows=[
+    {item_id:'T7_POTION_REVIVE',quality:1,city:'A',sell_price_min:13577,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T7_POTION_REVIVE',quality:1,city:'B',sell_price_min:14566,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T7_POTION_REVIVE',quality:1,city:'C',sell_price_min:14345,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T7_POTION_REVIVE',quality:1,city:'D',sell_price_min:12098000,sell_price_min_date:'2026-12-25T07:00:00Z'},
+    {item_id:'T7_POTION_REVIVE',quality:1,city:'E',sell_price_min:351110111,sell_price_min_date:'2026-12-25T16:00:00Z'},
+    {item_id:'T4_CLOTH',quality:1,city:'A',sell_price_min:100,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T4_CLOTH',quality:1,city:'B',sell_price_min:120,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T4_CLOTH',quality:1,city:'C',sell_price_min:999999,sell_price_min_date:'2026-12-25T17:00:00Z'}
+  ];
+  const prices=averageMarketPrices(rows,['A','B','C','D','E'],now);
+  assert.equal(prices['T7_POTION_REVIVE|1'],(13577+14345+14566)/3);
+  assert.equal(prices['T4_CLOTH|1'],110);
+  assert.equal(averageMarketPrices([
+    {item_id:'T4_BAG',quality:1,city:'A',sell_price_min:10000,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T4_BAG',quality:1,city:'B',sell_price_min:2000000,sell_price_min_date:'2026-12-25T17:00:00Z'}
+  ],['A','B'],now)['T4_BAG|1'],10000);
+  assert.deepEqual(averageMarketPrices([
+    {item_id:'T4_BAG',quality:1,city:'A',sell_price_min:5000,sell_price_min_date:'2026-11-01T00:00:00Z'}
+  ],['A'],now),{});
+  const buys=averageMarketPrices([
+    {item_id:'T4_BAG',quality:1,city:'A',sell_price_min:0,buy_price_max:80,buy_price_max_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T4_BAG',quality:1,city:'B',sell_price_min:0,buy_price_max:100,buy_price_max_date:'2026-12-25T17:00:00Z'}
+  ],['A','B'],now);
+  assert.equal(buys['T4_BAG|1'],90);
 });

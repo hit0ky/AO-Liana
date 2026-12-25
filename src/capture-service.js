@@ -71,7 +71,6 @@ export function createCaptureService({
   statsPath = '',
   statsSaveDelay = 1000,
   preferencePath = '',
-  onLoot = null,
   onTrade = null,
   onClusterChange = null,
   spawnImpl = spawn
@@ -307,15 +306,8 @@ export function createCaptureService({
     lastPacketAt = timestamp;
     const messages = decoder.push(payload, timestamp);
     for (const message of messages) {
-      const before = tracker.seq;
       try { tracker.handleMessage(message); }
       catch { decoder.stats.errors++; }
-      if (typeof onLoot === 'function' && tracker.seq > before) {
-        for (const row of tracker.lootSince(before)) {
-          try { onLoot(row); }
-          catch { }
-        }
-      }
     }
   }
 
@@ -902,15 +894,6 @@ export function createCaptureService({
     return { ok: result.ok, adapters: result.adapters || [], error: result.error || '', message: result.message || '', backend: result.backend || '', probe: result.probe || null, recommended: recommended ? recommended.name : '', windivert: wd, backendMode, gearup: gearupInstalled() };
   }
 
-  function lootFeed(afterId = 0) {
-    const pageSize = 12;
-    const rows = tracker.lootFeed(afterId, { limit: pageSize + 1 });
-    const more = rows.length > pageSize;
-    const page = more ? rows.slice(0, pageSize) : rows;
-    const cursor = more ? page[page.length - 1].id : Math.max(tracker.seq, Number(afterId) || 0);
-    return { rows: page, cursor, more, at: Date.now() };
-  }
-
   function destroy() {
     stop();
     if (statsPersistTimer) { clearInterval(statsPersistTimer); statsPersistTimer = null; }
@@ -919,5 +902,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, summary, status: () => status, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, summary, status: () => status, buffs, adapters, listAdapters, destroy, get helperPath() { return helper(); } };
 }

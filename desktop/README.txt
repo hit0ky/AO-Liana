@@ -1,4 +1,4 @@
-AO Liana 2.7.6 for Windows x64
+AO Liana 2.7.7 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.6:
-- Avalon route history builds the full path from the entry zone through Avalon zones to the exit zone, with trip details, portal closing countdown and one-click saving to My routes.
-- Portal closing time is read automatically from the in-game tooltip in multiple languages.
-- More efficient traffic capture, overlay updates and background polling lower CPU load; Alt+Tab overlay behavior is fixed.
+What's new in 2.7.7:
+- Player statistics now count assists in kills: in the profile, PvP finances, event cards and player comparison; week history keeps kill participants.
+- PvP finances value loot more accurately: enchantment levels are normalized, non-tradable items are skipped, prices fall back to the nearest quality, and city averages ignore stale or absurd listings and use buy prices as a fallback.
+- Removed the non-working picked-up items overlay from the interface, settings, routes and build.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -132,16 +132,6 @@ screen. The overlay shows data from AO Liana, does not embed into the game
 client and does not read game memory. On first enable you choose the blocks;
 you can change them later in the Overlay section.
 
-In the Overlay section you can also enable a separate picked-up items
-overlay (requires capture to be running). When you loot an item, it appears
-in a second mini-window with a smooth animation and disappears together with
-the window 3 seconds after the last pickup. During gameplay the picked-up
-items overlay is fully click-through. Its screen corner is chosen in the
-Overlay section, and its size is adjusted in setup mode: click "Настроить
-размер" ("Adjust size"), pull the resize handle inside the item window to
-change width and height independently, and click "Готово" ("Done"). The
-chosen corner, size and position are remembered.
-
 In the Overlay section you can also enable the "Buffs" block (requires
 capture to be running): temporary buffs and debuffs of your character appear
 as a compact grid of spell icons with stack counts, the remaining time under
@@ -162,7 +152,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.6 для Windows x64
+AO Liana 2.7.7 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -171,10 +161,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.6:
-- История маршрутов Авалона собирает полный путь от зоны входа через зоны Авалона до зоны выхода: подробности поездки, обратный отсчёт до закрытия порталов и сохранение в «Мои маршруты» одной кнопкой.
-- Время до закрытия портала автоматически распознаётся из подсказки игры на разных языках.
-- Более эффективный захват трафика, обновление оверлеев и фоновый опрос снижают нагрузку на процессор; исправлено поведение оверлея при Alt+Tab.
+Что нового в 2.7.7:
+- В «Статистике игроков» теперь считаются ассисты в убийствах: в профиле, финансах PvP, карточках событий и сравнении игроков; история за неделю сохраняет участников убийств.
+- Финансы PvP точнее оценивают добычу: уровни зачарования нормализуются, неторгуемые предметы пропускаются, цена ищется по ближайшему качеству, а средняя по городам отбрасывает устаревшие и явно завышенные предложения и при отсутствии продаж использует цены покупки.
+- Неработавший оверлей подбираемых предметов удалён из интерфейса, настроек, маршрутов и сборки.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -292,16 +282,6 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 показывает данные из AO Liana, не встраивается в игровой клиент и не читает
 память игры. При первом включении выберите блоки, потом их можно изменить
 в разделе «Оверлей».
-
-В разделе «Оверлей» можно включить отдельный оверлей подбираемых предметов
-(для него должен работать захват). Когда вы подбираете предмет, он появляется
-во втором мини-окошке с плавной анимацией и вместе с окошком полностью
-исчезает через 3 секунды после последнего подбора. Во время игры оверлей
-предметов полностью прозрачен для кликов. Угол экрана выбирается в разделе
-«Оверлей», а размер настраивается в режиме настройки: нажмите «Настроить
-размер», потяните за уголок изменения размера внутри окошка предметов, чтобы
-независимо изменить ширину и высоту, и нажмите «Готово». Выбранные угол,
-размер и положение запоминаются.
 
 В разделе «Оверлей» также можно включить блок «Баффы» (для него должен
 работать захват): временные баффы и дебаффы вашего персонажа показываются

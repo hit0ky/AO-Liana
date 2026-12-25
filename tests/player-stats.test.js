@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows } from '../src/player-stats.js';
+import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows, eventAssists, assistSummary } from '../src/player-stats.js';
 test('all nested lifetime counters remain available',()=>{
   const groups=statisticGroups({PvE:{Total:100,Mists:20},Gathering:{Fiber:{Total:5,Royal:2},All:{Total:5}},FishingFame:9},'en');
   assert.equal(groups.find(g=>g.key==='Gathering').total,5);
@@ -42,6 +42,31 @@ test('comparison retains missing counters without treating them as zero',()=>{
   const rows=comparisonRows({KillFame:100,LifetimeStatistics:{PvE:{Total:50}}},
     {KillFame:70,LifetimeStatistics:{Gathering:{All:{Total:5}}}},'en');
   assert.equal(rows.find(r=>r.key==='KillFame').left,100);
+  assert.equal(rows.find(r=>r.key==='KillFame').right,70);
   assert.equal(rows.find(r=>r.key==='LifetimeStatistics.PvE.Total').right,undefined);
   assert.equal(rows.find(r=>r.key==='LifetimeStatistics.Gathering.All.Total').right,5);
+});
+test('kill assists count participants other than the killer',()=>{
+  const participants=[
+    {Id:'killer',Name:'Self'},
+    {Id:'a1',Name:'Ally1'},
+    {Id:'a2',Name:'Ally2'}
+  ];
+  assert.equal(eventAssists({EventId:1,Killer:{Id:'killer',Name:'Self'},Participants:participants}),2);
+  assert.equal(eventAssists({EventId:2,Killer:{Name:'Self'},Participants:[{Name:'Self'},{Name:'Ally1'}]}),1);
+  assert.equal(eventAssists({EventId:3,Killer:{Id:'killer',Name:'Self'},Participants:[{Id:'killer',Name:'Self'}]}),0);
+  assert.equal(eventAssists({EventId:4,Killer:{Id:'killer'},numberOfParticipants:4,Participants:[]}),0);
+  assert.equal(eventAssists({EventId:5,Killer:{Name:'Self'},numberOfParticipants:4}),3);
+  assert.equal(eventAssists({EventId:6,Killer:{Name:'Self'},numberOfParticipants:1}),0);
+  assert.equal(eventAssists(null),0);
+});
+test('assist summary deduplicates events and totals assists',()=>{
+  const kills=[
+    {EventId:1,Killer:{Id:'k'},Participants:[{Id:'k'},{Id:'a'},{Id:'b'}]},
+    {EventId:1,Killer:{Id:'k'},Participants:[{Id:'k'},{Id:'a'},{Id:'b'}]},
+    {EventId:2,Killer:{Id:'k'},Participants:[{Id:'k'}]},
+    {EventId:3,Killer:{Id:'k'},numberOfParticipants:3}
+  ];
+  assert.deepEqual(assistSummary(kills),{kills:3,assists:4,killsWithAssists:2});
+  assert.deepEqual(assistSummary(null),{kills:0,assists:0,killsWithAssists:0});
 });

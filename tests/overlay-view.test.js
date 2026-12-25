@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, DEFAULT_LOOT_OVERLAY, formatBuffTime, overlayBody } from '../src/overlay-view.js';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, formatBuffTime, overlayBody } from '../src/overlay-view.js';
 
 const zone = {
   name: 'Test Zone <b>',
@@ -25,10 +25,7 @@ test('overlay defaults cover expected widgets and position', () => {
   assert.equal(DEFAULT_OVERLAY.scaleX, 1);
   assert.equal(DEFAULT_OVERLAY.scaleY, 1);
   assert.equal('scale' in DEFAULT_OVERLAY, false);
-  const expectedLoot = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 };
-  assert.deepEqual(DEFAULT_LOOT_OVERLAY, expectedLoot);
-  assert.deepEqual(DEFAULT_OVERLAY.loot, expectedLoot);
-  assert.notEqual(DEFAULT_OVERLAY.loot, DEFAULT_LOOT_OVERLAY);
+  assert.equal('loot' in DEFAULT_OVERLAY, false);
   assert.equal('zone' in DEFAULT_OVERLAY, false);
 });
 

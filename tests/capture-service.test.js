@@ -199,9 +199,8 @@ test('capture service starts helper, decodes records and exposes loot/dps state'
   }
 });
 
-test('capture service emits onLoot only for new loot rows of the local character', async () => {
+test('capture service records item loot rows and skips silver', async () => {
   let captureProc = null;
-  const lootEvents = [];
   const { spawnImpl } = harness({
     adapters: [wifi],
     onCapture: proc => {
@@ -212,7 +211,6 @@ test('capture service emits onLoot only for new loot rows of the local character
   const service = createCaptureService({
     helperPath: 'fake-helper.exe',
     itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
-    onLoot: row => lootEvents.push(row),
     spawnImpl
   });
   try {
@@ -249,13 +247,15 @@ test('capture service emits onLoot only for new loot rows of the local character
     captureProc.stdout.write(record(t0 + 100, packet([own, ally, silver], { challenge: 9 })));
     await delay(20);
 
-    assert.equal(lootEvents.length, 1);
-    assert.equal(lootEvents[0].looter, 'Hero');
-    assert.equal(lootEvents[0].lootedFrom, 'Chest');
-    assert.equal(lootEvents[0].itemId, 'T4_BAG');
-    assert.equal(lootEvents[0].itemIndex, 1841);
-    assert.equal(lootEvents[0].quantity, 2);
-    assert.equal(typeof lootEvents[0].id, 'number');
+    const rows = service.state().loot.rows;
+    const local = rows.filter(row => row.looter === 'Hero');
+    assert.equal(rows.length, 2);
+    assert.equal(local.length, 1);
+    assert.equal(local[0].lootedFrom, 'Chest');
+    assert.equal(local[0].itemId, 'T4_BAG');
+    assert.equal(local[0].itemIndex, 1841);
+    assert.equal(local[0].quantity, 2);
+    assert.equal(typeof local[0].id, 'number');
   } finally {
     service.destroy();
   }
@@ -295,71 +295,8 @@ test('capture service reports cluster changes from join responses', async () => 
   }
 });
 
-test('capture service serves own loot rows through a cursor feed', async () => {
-  let captureProc = null;
-  const { spawnImpl } = harness({
-    adapters: [wifi],
-    onCapture: proc => {
-      captureProc = proc;
-      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
-    }
-  });
-  const service = createCaptureService({
-    helperPath: 'fake-helper.exe',
-    itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
-    spawnImpl
-  });
-  try {
-    await service.start('');
-    const guid = guidBuffer('cc'.repeat(16));
-    const t0 = Date.now();
-    const join = command(6, responseBody(2, 0, [
-      [0, types.compressedLong, 100],
-      [1, types.byteArray, guid],
-      [2, types.string, 'Hero']
-    ]));
-    const loot = (objectId, looter, item, qty) => command(6, eventBody(278, [
-      [0, types.compressedLong, objectId],
-      [1, types.string, 'Chest'],
-      [2, types.string, looter],
-      [4, types.compressedLong, item],
-      [5, types.compressedLong, qty]
-    ]));
-    captureProc.stdout.write(record(t0, packet([join], { challenge: 11 })));
-    captureProc.stdout.write(record(t0 + 100, packet([loot(500, 'Hero', 1841, 1), loot(500, 'Ally', 4123, 2)], { challenge: 11 })));
-    await delay(20);
-
-    let feed = service.lootFeed(0);
-    assert.deepEqual(feed.rows.map(r => [r.id, r.itemId, r.looter]), [[1, 'T4_BAG', 'Hero']]);
-    assert.equal(feed.cursor, 2);
-    assert.equal(feed.more, false);
-    assert.equal(typeof feed.at, 'number');
-    assert.deepEqual(service.lootFeed(2).rows, []);
-    assert.equal(service.lootFeed(2).cursor, 2);
-
-    const bulk = [];
-    for (let i = 0; i < 12; i++) bulk.push(loot(501, 'Hero', 4123, i + 2));
-    captureProc.stdout.write(record(t0 + 200, packet(bulk, { challenge: 11 })));
-    await delay(20);
-    feed = service.lootFeed(0);
-    assert.equal(feed.rows.length, 12);
-    assert.equal(feed.more, true);
-    assert.equal(feed.cursor, 13);
-    const rest = service.lootFeed(feed.cursor);
-    assert.deepEqual(rest.rows.map(r => r.id), [14]);
-    assert.equal(rest.more, false);
-    assert.equal(rest.cursor, 14);
-    const all = service.lootFeed(0, { ownOnly: false });
-    assert.equal(all.rows.length, 12);
-    assert.equal(all.more, true);
-  } finally {
-    service.destroy();
-  }
-});
-
 test('capture service records local loot from inventory move requests', async () => {
   let captureProc = null;
-  const lootEvents = [];
   const { spawnImpl } = harness({
     adapters: [wifi],
     onCapture: proc => {
@@ -370,7 +307,6 @@ test('capture service records local loot from inventory move requests', async ()
   const service = createCaptureService({
     helperPath: 'fake-helper.exe',
     itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' },
-    onLoot: row => lootEvents.push(row),
     spawnImpl
   });
   try {
@@ -421,12 +357,13 @@ test('capture service records local loot from inventory move requests', async ()
     captureProc.stdout.write(record(t0 + 100, packet([wrongMove, moveOne], { challenge: 21 })));
     await delay(20);
 
-    assert.equal(lootEvents.length, 1);
-    assert.equal(lootEvents[0].looter, 'Hero');
-    assert.equal(lootEvents[0].lootedFrom, 'Corpse');
-    assert.equal(lootEvents[0].itemId, 'T4_BAG');
-    assert.equal(lootEvents[0].quantity, 3);
-    assert.deepEqual(service.lootFeed(0).rows.map(r => [r.itemId, r.looter]), [['T4_BAG', 'Hero']]);
+    let rows = service.state().loot.rows;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].looter, 'Hero');
+    assert.equal(rows[0].lootedFrom, 'Corpse');
+    assert.equal(rows[0].itemId, 'T4_BAG');
+    assert.equal(rows[0].quantity, 3);
+    assert.deepEqual(rows.map(r => [r.itemId, r.looter]), [['T4_BAG', 'Hero']]);
 
     const takeAll = command(6, requestBody(39, [
       [0, types.byteArray, containerGuid],
@@ -437,10 +374,10 @@ test('capture service records local loot from inventory move requests', async ()
     captureProc.stdout.write(record(t0 + 200, packet([takeAll], { challenge: 21 })));
     await delay(20);
 
-    assert.equal(lootEvents.length, 2);
-    assert.equal(lootEvents[1].itemId, 'T5_SWORD');
-    assert.equal(lootEvents[1].quantity, 1);
-    assert.equal(service.lootFeed(0).rows.length, 2);
+    rows = service.state().loot.rows;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].itemId, 'T5_SWORD');
+    assert.equal(rows[0].quantity, 1);
   } finally {
     service.destroy();
   }

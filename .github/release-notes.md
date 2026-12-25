@@ -1,10 +1,8 @@
-- История маршрутов Авалона теперь строит полный маршрут «откуда → зоны Авалона → куда»: у каждой поездки есть карточка с временем, числом порталов и обратным отсчётом до закрытия, подробное окно с таймлайном остановок и кнопка сохранения поездки в «Мои маршруты» с готовыми таймерами.
-- Время до закрытия портала автоматически считывается из игровой подсказки (на русском, английском и других языках) и попадает в историю, подробное окно и сохранённый маршрут.
-- Таймеры маршрутов теперь поддерживают интервал до 24 часов.
-- Дополнительная оптимизация: буферизованный захват трафика без лишних аллокаций, объединённые запросы оверлея, облегчённый опрос сводки захвата и более лёгкие анимации — нагрузка на процессор ниже.
-- Исправлено поведение оверлея при Alt+Tab: оверлей остаётся над AO Liana и Albion Online, не перекрывает другие приложения и не мешает переключению окон.
-- Avalon route history now builds the full "from → Avalon zones → to" journey: each trip has a card with time, portal count and closing countdown, a detailed view with the stop timeline, and a one-click button to save the trip to My routes with timers ready.
-- Portal closing time is detected automatically from the in-game tooltip (Russian, English and other languages) and flows into history, the detail view and the saved route.
-- Route timers now support intervals up to 24 hours.
-- Further performance improvements: buffered traffic capture without extra allocations, combined overlay snapshot requests, a lighter capture summary poll and cheaper animations keep CPU load lower.
-- Fixed overlay behavior with Alt+Tab: the overlay stays above AO Liana and Albion Online, does not cover other apps and no longer interferes with window switching.
+- В «Статистике игроков» теперь считаются ассисты в убийствах: в профиле, финансах PvP, карточках событий и сравнении игроков; история за неделю сохраняет участников убийств.
+- Финансы PvP точнее оценивают добычу: уровни зачарования нормализуются, неторгуемые предметы пропускаются, цена ищется по ближайшему качеству, а средняя по городам отбрасывает устаревшие и явно завышенные предложения и при отсутствии продаж использует цены покупки.
+- Неработавший оверлей подбираемых предметов удалён из интерфейса, настроек, маршрутов и сборки.
+- Сборка приложения теперь очищает старые файлы перед пересборкой.
+- Player statistics now count assists in kills: in the profile, PvP finances, event cards and player comparison; week history keeps kill participants.
+- PvP finances value loot more accurately: enchantment levels are normalized, non-tradable items are skipped, prices fall back to the nearest quality, and city averages ignore stale or absurd listings and use buy prices as a fallback.
+- Removed the non-working picked-up items overlay from the interface, settings, routes and build.
+- The desktop build now cleans stale files before rebuilding.

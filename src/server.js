@@ -32,7 +32,7 @@ const captureStatsPath=process.env.AO_LIANA_CAPTURE_STATS || (process.env.AVALON
 const capturePreferencePath=process.env.AO_LIANA_CAPTURE_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-adapter.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
 let traversalRecorder=null;
-const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,preferencePath:capturePreferencePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade),onClusterChange:()=>{if(traversalRecorder)traversalRecorder.clusterChange();}});
+const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,preferencePath:capturePreferencePath,onTrade:trade=>tradeHistory.record(trade),onClusterChange:()=>{if(traversalRecorder)traversalRecorder.clusterChange();}});
 const npcapInstaller=createNpcapInstaller({
   dataDir: process.env.AO_LIANA_NPCAP_DIR || legacyDataPath(),
   scriptPath: path.join(root, 'npcap-install.ps1'),
@@ -56,7 +56,7 @@ const overlay=createOverlayService({
   onSignal: line => console.log('AO-OVERLAY:' + line)
 });
 const savedOverlay=overlay.get();
-if(savedOverlay.enabled || savedOverlay.loot.enabled) overlay.update({ enabled: false, loot: { enabled: false } });
+if(savedOverlay.enabled) overlay.update({ enabled: false });
 const desktop=createDesktopSettings({
   configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('desktop.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
@@ -139,8 +139,6 @@ const files = new Map([
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
-  ['/loot-overlay', ['loot-overlay.html', 'text/html; charset=utf-8']],
-  ['/loot-overlay.js', ['loot-overlay.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/data/zones.json', ['data/zones.json', 'application/json']],
   ['/data/recipes.json', ['data/recipes-source.json', 'application/json']],
@@ -376,7 +374,7 @@ const server = http.createServer(async (req, res) => {
       if (isOverlay) {
         if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
         if (req.method === 'GET' && url.pathname === '/api/overlay/snapshot') {
-          const base = { config: overlay.get(), move: overlay.move(), lootEdit: overlay.lootEdit() };
+          const base = { config: overlay.get(), move: overlay.move() };
           if (url.searchParams.get('light') === '1') return send(res, 200, base);
           return send(res, 200, {
             ...base,
@@ -388,17 +386,11 @@ const server = http.createServer(async (req, res) => {
         }
         if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs(), routeRev: routePlanner.revision() });
         if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
-        if (req.method === 'GET' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.lootEdit());
-        if (req.method === 'GET' && url.pathname === '/api/overlay/loot-feed') {
-          const after = Number(url.searchParams.get('after') || 0);
-          return send(res, 200, capture.lootFeed(Number.isFinite(after) ? after : 0));
-        }
         if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
           const before = overlay.get();
           const wasEnabled = before.enabled;
-          const wasLootEnabled = before.loot.enabled;
           const next = overlay.update(body);
-          if ((next.enabled && !wasEnabled) || (next.loot.enabled && !wasLootEnabled)) ensureCapture(true);
+          if (next.enabled && !wasEnabled) ensureCapture(true);
           return send(res, 200, next);
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
@@ -409,7 +401,6 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ...detected, kind });
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
-        if (req.method === 'POST' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.setLootEdit(body.active));
         return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, withNpcap(capture.state()));
@@ -526,12 +517,12 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
   desktop.signal();
-  if (overlay.get().enabled || overlay.get().loot.enabled) ensureCapture(true);
+  if (overlay.get().enabled) ensureCapture(true);
 });
 // Overlays need live capture: if the helper died or failed to start, retry quietly with backoff.
 const captureWatch = setInterval(() => {
   const current = overlay.get();
-  if (!current.enabled && !current.loot.enabled) return;
+  if (!current.enabled) return;
   const status = capture.status();
   if (status === 'stopped' || status === 'error') ensureCapture();
 }, 5000);
