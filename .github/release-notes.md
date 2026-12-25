@@ -1,2 +1,2 @@
-- Исправлены визуальные баги: карточка Discord в боковой панели выровнена ровно — строка hit0ky. больше не съезжает вниз, верхний и нижний отступы одинаковые.
-- Fixed visual bugs: the Discord card in the sidebar is aligned evenly — the hit0ky. row no longer shifts down and top/bottom padding is symmetric.
+- Исправлены визуальные баги: в карточке Discord подписи hit0ky. и AO Liana выровнены по центру строк, строка hit0ky. больше не съезжает вниз.
+- Fixed visual bugs: in the Discord card the hit0ky. and AO Liana labels are vertically centered in their rows, and the hit0ky. row no longer shifts down.

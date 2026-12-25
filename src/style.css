@@ -440,7 +440,7 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .discord-id:hover{background:#2a1c3c;border-color:#7541c4}
 .discord-id .discord-mark{width:18px;height:18px;flex:none;fill:#8b93ff;stroke:none;color:#8b93ff}
 .discord-id span{min-width:0}
-.discord-id strong{display:block;font-size:12.5px;font-weight:800;color:var(--text);letter-spacing:.02em;overflow-wrap:anywhere;line-height:1.2}
+.discord-id strong{display:block;margin-top:0;font-size:12.5px;font-weight:800;color:var(--text);letter-spacing:.02em;overflow-wrap:anywhere;line-height:1.2}
 .discord-id small{display:block;font-size:9px;color:var(--muted);margin-top:1px;line-height:1.2}
 .discord-id:hover strong{color:var(--gold2)}
 .discord-copy{display:grid;place-items:center;flex:none;width:30px;padding:0;border:1px solid #372a45;border-radius:8px;background:#22192e;color:var(--muted);cursor:pointer;transition:color .15s,background .15s,border-color .15s}

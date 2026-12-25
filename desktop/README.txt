@@ -1,4 +1,4 @@
-AO Liana 2.7.8 for Windows x64
+AO Liana 2.7.9 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.8:
-- Fixed visual bugs: the Discord card in the sidebar is aligned evenly — the hit0ky. row no longer shifts down and top/bottom padding is symmetric.
+What's new in 2.7.9:
+- Fixed visual bugs: the Discord card in the sidebar is aligned evenly — the hit0ky. and AO Liana labels are vertically centered in their rows, and the hit0ky. row no longer shifts down.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -150,7 +150,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.8 для Windows x64
+AO Liana 2.7.9 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -159,8 +159,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.8:
-- Исправлены визуальные баги: карточка Discord в боковой панели выровнена ровно — строка hit0ky. больше не съезжает вниз, верхний и нижний отступы одинаковые.
+Что нового в 2.7.9:
+- Исправлены визуальные баги: карточка Discord в боковой панели выровнена ровно — подписи hit0ky. и AO Liana расположены по центру строк, а строка hit0ky. больше не съезжает вниз.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
