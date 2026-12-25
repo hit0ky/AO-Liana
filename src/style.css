@@ -1264,8 +1264,22 @@ html[data-theme="light"] .nav button.active{background:linear-gradient(145deg,#e
 .meta-filter{padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font-size:11px;font-weight:700;transition:background .16s,border-color .16s,color .16s}
 .meta-filter:hover{border-color:var(--gold);color:var(--text)}
 .meta-filter.active{background:linear-gradient(135deg,#2a1c3c,#22192e);border-color:#7541c4;color:var(--gold2)}
+.meta-filter-favorite{display:inline-flex;align-items:center;gap:5px}
+.meta-filter-favorite .icon{width:13px;height:13px}
+.meta-filter-favorite.active .icon{fill:currentColor}
+.meta-filter-count{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:10px;line-height:1}
+.meta-star{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;border:1px solid transparent;color:#76678a;flex:none;padding:0;background:transparent;transition:color .16s,background .16s,border-color .16s,transform .16s}
+.meta-star .icon{width:16px;height:16px}
+.meta-star:hover{color:var(--gold2);background:#2a1c3c;border-color:#4a3760;transform:scale(1.06)}
+.meta-star.active{color:#f4c65e;background:#2a2130;border-color:#5a4a2a}
+.meta-star.active .icon{fill:currentColor}
+.meta-build-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meta-build-name .meta-star{margin-left:auto}
 html[data-theme="light"] .meta-filter:hover{border-color:var(--teal);color:#172133}
 html[data-theme="light"] .meta-filter.active{background:linear-gradient(100deg,#ece5ff,#daf3f5);border-color:#9fa9e0;color:#4630a6}
+html[data-theme="light"] .meta-star{color:#8e99ab}
+html[data-theme="light"] .meta-star:hover{color:var(--teal2);background:#e4f4f6;border-color:#8fc5cd}
+html[data-theme="light"] .meta-star.active{color:#b57706;background:#fdf3dc;border-color:#dfbd7c}
 .meta-results{max-height:min(480px,68vh);padding:6px}
 .meta-result{padding:9px 8px;gap:11px}
 .meta-result .item-frame{width:42px;height:42px;flex:none}

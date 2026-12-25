@@ -100,6 +100,68 @@ export function metaAutocompleteHtml(matches, active, lang, helpers = {}) {
   }).join('');
 }
 
+export const META_FAVORITES_KEY = 'avalon-favorite-builds';
+export const MAX_META_FAVORITES = 20;
+const ITEM_ID = /^T\d+_[A-Z0-9_@.-]{2,90}$/;
+const familyId = id => String(id || '').toUpperCase().replace(/^T\d+_/, '').replace(/@\d+$/, '');
+
+export function favoriteBuildKey(weaponId, build) {
+  return [familyId(weaponId) || '?', ...META_SLOTS.map(slot => familyId(build?.items?.[slot]) || '-')].join('|');
+}
+
+function normalizeFavorite(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const items = {};
+  for (const slot of META_SLOTS) {
+    const id = raw.items?.[slot];
+    items[slot] = typeof id === 'string' && ITEM_ID.test(id) ? id : null;
+  }
+  if (!items.MainHand) return null;
+  const weapon = /^[A-Z0-9_]{2,80}$/.test(familyId(raw.weapon)) ? familyId(raw.weapon) : familyId(items.MainHand);
+  if (!/^[A-Z0-9_]{2,80}$/.test(weapon)) return null;
+  const filter = META_FILTERS.some(item => item.id === raw.filter) ? raw.filter : 'all';
+  const names = Array.isArray(raw.weaponNames) ? raw.weaponNames.slice(0, 2).map(name => String(name ?? '').slice(0, 80)) : [];
+  while (names.length < 2) names.push('');
+  const build = {
+    items,
+    count: Math.max(0, Math.round(Number(raw.count) || 0)),
+    share: Math.min(1, Math.max(0, Number(raw.share) || 0)),
+    ip: Number(raw.ip) > 0 ? Math.round(Number(raw.ip)) : null
+  };
+  return {
+    key: favoriteBuildKey(weapon, build),
+    weapon,
+    weaponNames: names,
+    filter,
+    ...build,
+    savedAt: Number(raw.savedAt) || 0
+  };
+}
+
+export function readMetaFavorites(storage) {
+  try {
+    const data = JSON.parse(storage?.getItem?.(META_FAVORITES_KEY) || '[]');
+    if (!Array.isArray(data)) return [];
+    const seen = new Set();
+    return data.map(normalizeFavorite).filter(item => item && !seen.has(item.key) && seen.add(item.key)).slice(0, MAX_META_FAVORITES);
+  } catch {
+    return [];
+  }
+}
+
+export function writeMetaFavorites(storage, favorites) {
+  try {
+    storage.setItem(META_FAVORITES_KEY, JSON.stringify((Array.isArray(favorites) ? favorites : []).slice(0, MAX_META_FAVORITES)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createMetaFavorite({ weapon, weaponNames, filter, build, savedAt = Date.now() }) {
+  return normalizeFavorite({ weapon, weaponNames, filter, savedAt, items: build?.items, count: build?.count, share: build?.share, ip: build?.ip });
+}
+
 export function buildCost(build, prices = {}) {
   let total = 0;
   let missing = 0;
@@ -131,6 +193,66 @@ export function metaResultsHtml(state, lang, helpers = {}) {
   const itemLabel = helpers.itemLabel || (id => id);
   const tierLabel = helpers.tierLabel || (() => '');
   const number = value => Math.round(Number(value) || 0).toLocaleString(localeOf(lang));
+
+  const cardFor = (build, index, { titleHtml, pillHtml = '', favoriteKey = '', favorite = false } = {}) => {
+    const cost = buildCost(build, state.priceMap || {});
+    let priceHtml;
+    if (state.pricesLoading) {
+      priceHtml = '<span class="meta-price-loading">' + esc(t('Считаем цены…')) + '</span>';
+    } else if (cost.total > 0) {
+      priceHtml = '<b>≈ ' + esc(number(cost.total)) + '</b><small>' + esc(t('серебра')) + (cost.missing ? ' · ' + esc(t('Часть предметов без цены')) : '') + '</small>';
+    } else {
+      priceHtml = '<b>—</b><small>' + esc(t('Нет цен')) + '</small>';
+    }
+    const items = META_SLOTS.map(slot => {
+      const id = build.items?.[slot];
+      if (!id) {
+        const emptyLabel = slot === 'OffHand' ? t('Без оффхенда') : '—';
+        return '<div class="meta-item meta-item-empty"><span class="item-frame"><span class="item-fallback">' + I('diamond') + '</span></span>' +
+          '<div><b>' + esc(emptyLabel) + '</b></div></div>';
+      }
+      const name = itemLabel(id);
+      const tier = tierLabel(id);
+      return '<div class="meta-item" title="' + esc(name + (tier ? ' · ' + tier : '')) + '">' + itemImage(id) +
+        '<div><b>' + esc(name) + '</b>' + (tier ? '<small>' + esc(tier) + '</small>' : '') + '</div></div>';
+    }).join('');
+    const starTitle = favorite ? 'Убрать из избранного' : 'Добавить в избранное';
+    const star = favoriteKey
+      ? '<button class="meta-star' + (favorite ? ' active' : '') + '" type="button" data-meta-favorite="' + esc(favoriteKey) + '" title="' + esc(t(starTitle)) + '" aria-label="' + esc(t(starTitle)) + '" aria-pressed="' + (favorite ? 'true' : 'false') + '">' + I('star') + '</button>'
+      : '';
+    return '<article class="panel meta-build' + (favorite ? ' favorite' : '') + '">' +
+      '<div class="meta-build-rank">#' + (index + 1) + '</div>' +
+      '<div class="meta-build-body"><div class="meta-build-top">' +
+      '<div class="meta-build-title"><div class="meta-build-name"><b>' + titleHtml + '</b>' + pillHtml + star + '</div>' +
+      '<div class="meta-build-stats"><span>' + esc(t('Использований')) + ': <b>' + number(build.count) + '</b></span>' +
+      '<span>' + esc(t('Доля')) + ': <b>' + number(Math.round((Number(build.share) || 0) * 100)) + '%</b></span>' +
+      (build.ip ? '<span>' + esc(t('Средний IP')) + ': <b>' + number(build.ip) + '</b></span>' : '') +
+      '</div></div></div>' +
+      '<div class="meta-items">' + items + '</div></div>' +
+      '<div class="meta-build-price"><span>' + esc(t('Цена сета')) + '</span>' + priceHtml + '</div>' +
+      '</article>';
+  };
+
+  const favorites = Array.isArray(state.favorites) ? state.favorites : [];
+  const favoriteKeys = new Set(favorites.map(item => item.key));
+  if (state.favoritesOnly === true) {
+    if (!favorites.length) {
+      return '<section class="panel"><div class="empty">' + esc(t('Избранных сборок пока нет — нажмите на звёздочку у сборки, чтобы сохранить её.')) + '</div></section>';
+    }
+    const summary = '<section class="panel meta-summary"><div class="panel-head">' +
+      '<div class="panel-title">' + I('star') + esc(t('Избранные сборки')) + '<span class="pill">' + favorites.length + '</span></div>' +
+      '<div class="panel-tools">' + (state.pricesLoading ? '<span class="meta-price-loading">' + esc(t('Считаем цены…')) + '</span>' : '') +
+      '<button class="btn small" type="button" data-action="meta-refresh" title="' + esc(t('Обновить')) + '">' + I('refresh') + esc(t('Обновить')) + '</button></div></div></section>';
+    return summary + '<div class="meta-builds">' + favorites.map((favorite, index) => {
+      const title = weaponLabel({ name: favorite.weaponNames }, lang) || favorite.weapon;
+      return cardFor(favorite, index, {
+        titleHtml: esc(title),
+        pillHtml: '<span class="pill">' + esc(filterLabel(favorite.filter, lang)) + '</span>',
+        favoriteKey: favorite.key,
+        favorite: true
+      });
+    }).join('') + '</div>';
+  }
 
   if (state.loading) {
     return '<section class="panel meta-status"><div class="panel-body meta-loading">' +
@@ -175,39 +297,14 @@ export function metaResultsHtml(state, lang, helpers = {}) {
   if (!builds.length) {
     list = '<section class="panel"><div class="empty">' + esc(t('В последних боях не нашлось сборок с этим оружием. Попробуйте другой фильтр или обновите позже.')) + '</div></section>';
   } else {
+    const weaponId = data.weapon || state.weapon?.id || '';
     list = '<div class="meta-builds">' + builds.map((build, index) => {
-      const cost = buildCost(build, state.priceMap || {});
-      let priceHtml;
-      if (state.pricesLoading) {
-        priceHtml = '<span class="meta-price-loading">' + esc(t('Считаем цены…')) + '</span>';
-      } else if (cost.total > 0) {
-        priceHtml = '<b>≈ ' + esc(number(cost.total)) + '</b><small>' + esc(t('серебра')) + (cost.missing ? ' · ' + esc(t('Часть предметов без цены')) : '') + '</small>';
-      } else {
-        priceHtml = '<b>—</b><small>' + esc(t('Нет цен')) + '</small>';
-      }
-      const items = META_SLOTS.map(slot => {
-        const id = build.items?.[slot];
-        if (!id) {
-          const emptyLabel = slot === 'OffHand' ? t('Без оффхенда') : '—';
-          return '<div class="meta-item meta-item-empty"><span class="item-frame"><span class="item-fallback">' + I('diamond') + '</span></span>' +
-            '<div><b>' + esc(emptyLabel) + '</b></div></div>';
-        }
-        const name = itemLabel(id);
-        const tier = tierLabel(id);
-        return '<div class="meta-item" title="' + esc(name + (tier ? ' · ' + tier : '')) + '">' + itemImage(id) +
-          '<div><b>' + esc(name) + '</b>' + (tier ? '<small>' + esc(tier) + '</small>' : '') + '</div></div>';
-      }).join('');
-      return '<article class="panel meta-build">' +
-        '<div class="meta-build-rank">#' + (index + 1) + '</div>' +
-        '<div class="meta-build-body"><div class="meta-build-top">' +
-        '<div class="meta-build-title"><b>' + esc(t('Сборка')) + ' #' + (index + 1) + '</b>' +
-        '<div class="meta-build-stats"><span>' + esc(t('Использований')) + ': <b>' + number(build.count) + '</b></span>' +
-        '<span>' + esc(t('Доля')) + ': <b>' + number(Math.round((Number(build.share) || 0) * 100)) + '%</b></span>' +
-        (build.ip ? '<span>' + esc(t('Средний IP')) + ': <b>' + number(build.ip) + '</b></span>' : '') +
-        '</div></div></div>' +
-        '<div class="meta-items">' + items + '</div></div>' +
-        '<div class="meta-build-price"><span>' + esc(t('Цена сета')) + '</span>' + priceHtml + '</div>' +
-        '</article>';
+      const favoriteKey = favoriteBuildKey(weaponId, build);
+      return cardFor(build, index, {
+        titleHtml: esc(t('Сборка')) + ' #' + (index + 1),
+        favoriteKey,
+        favorite: favoriteKeys.has(favoriteKey)
+      });
     }).join('') + '</div>';
   }
 
@@ -224,6 +321,8 @@ export function metaBody(state, lang, helpers = {}) {
   const query = state.weapon ? weaponLabel(state.weapon, lang) : (state.query || '');
   const matches = Array.isArray(state.matches) ? state.matches : [];
   const resultsOpen = Boolean(state.open);
+  const favoritesOnly = state.favoritesOnly === true;
+  const favoriteCount = Array.isArray(state.favorites) ? state.favorites.length : 0;
   return heading('', t('Билды и мета'), '', button(t('Обновить'), 'refresh', 'meta-refresh', 'small')) +
     '<div class="meta-layout">' +
     '<section class="panel meta-search-panel"><div class="panel-head"><div class="panel-title">' + I('swords') + esc(t('Поиск сборок')) + '</div></div>' +
@@ -238,7 +337,8 @@ export function metaBody(state, lang, helpers = {}) {
     '<button class="btn primary meta-find-btn" type="submit">' + I('search') + esc(t('Найти')) + '</button>' +
     '</div></form>' +
     '<div class="meta-filters" role="tablist" aria-label="' + esc(t('Фильтр боёв')) + '">' +
-    META_FILTERS.map(filter => '<button type="button" role="tab" aria-selected="' + (state.filter === filter.id) + '" class="meta-filter' + (state.filter === filter.id ? ' active' : '') + '" data-meta-filter="' + filter.id + '" title="' + esc(t(filter.title)) + '">' + esc(t(filter.label)) + '</button>').join('') +
+    META_FILTERS.map(filter => '<button type="button" role="tab" aria-selected="' + (!favoritesOnly && state.filter === filter.id) + '" class="meta-filter' + (!favoritesOnly && state.filter === filter.id ? ' active' : '') + '" data-meta-filter="' + filter.id + '" title="' + esc(t(filter.title)) + '">' + esc(t(filter.label)) + '</button>').join('') +
+    '<button type="button" role="tab" aria-selected="' + favoritesOnly + '" class="meta-filter meta-filter-favorite' + (favoritesOnly ? ' active' : '') + '" data-meta-favorites="1" title="' + esc(t('Избранные сборки')) + '">' + I('star') + esc(t('Избранное')) + (favoriteCount ? '<span class="meta-filter-count">' + favoriteCount + '</span>' : '') + '</button>' +
     '</div></div></section>' +
     '<div id="meta-output">' + metaResultsHtml(state, lang, helpers) + '</div>' +
     '</div>';

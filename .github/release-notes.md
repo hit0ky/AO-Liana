@@ -1,6 +1,8 @@
 - Боковая панель перестроена: по два раздела в строке с крупными плитками вместо ряда мелких кнопок.
 - Из DPS-метра и лут-логера убрана дублирующая панель «Статистика игрока» — счётчики славы, могущества и остального всегда видны в верхней панели.
 - Раздел лут-логера снова называется «Лут-логер».
+- В разделе «Билды и мета» появилось избранное: нажмите звёздочку на сборке, чтобы сохранить её, и открывайте любимые сборки вкладкой «Избранное» с ценами сета.
 - Sidebar rebuilt: two sections per row with larger tiles instead of a row of small buttons.
 - Removed the duplicate player stats panel from the DPS meter and loot logger — fame, might and other counters remain in the top bar.
 - The loot logger section is named "Лут-логер" again.
+- Builds & Meta now has favorites: tap the star on a build to save it and open your favorite builds from the "Избранное" tab with set prices.

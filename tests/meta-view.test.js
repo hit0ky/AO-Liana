@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { META_SLOTS, META_FILTERS, displayName, weaponLabel, weaponAltLabel, weaponIndex, searchWeapons, metaAutocompleteHtml, buildCost, metaResultsHtml, metaBody } from '../src/meta-view.js';
+import { META_SLOTS, META_FILTERS, META_FAVORITES_KEY, MAX_META_FAVORITES, displayName, weaponLabel, weaponAltLabel, weaponIndex, searchWeapons, metaAutocompleteHtml, buildCost, metaResultsHtml, metaBody, favoriteBuildKey, readMetaFavorites, writeMetaFavorites, createMetaFavorite } from '../src/meta-view.js';
 import { translate } from '../src/i18n.js';
 const readJson = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
@@ -194,6 +194,86 @@ test('results render builds, items, price estimates and escape user data', () =>
   assert.match(noPrices, /No prices/);
 });
 
+test('meta favorites normalize, persist and drop invalid entries', () => {
+  const storage = {
+    data: new Map(),
+    getItem(key) { return this.data.has(key) ? this.data.get(key) : null; },
+    setItem(key, value) { this.data.set(key, String(value)); }
+  };
+  const build = {
+    count: 12, share: 0.5, ip: 1100,
+    items: {
+      MainHand: 'T4_MAIN_HOLYSTAFF_AVALON', OffHand: null, Head: 'T4_HEAD_CLOTH',
+      Armor: 'T4_ARMOR_CLOTH', Shoes: 'T4_SHOES_CLOTH', Cape: 'T4_CAPE'
+    }
+  };
+  const favorite = createMetaFavorite({
+    weapon: 'T6_MAIN_HOLYSTAFF_AVALON', weaponNames: ['Hallowfall', 'Благодатный посох'],
+    filter: 'avalon', build, savedAt: 123
+  });
+  assert.equal(favorite.key, favoriteBuildKey('MAIN_HOLYSTAFF_AVALON', build));
+  assert.equal(favorite.weapon, 'MAIN_HOLYSTAFF_AVALON');
+  assert.deepEqual(favorite.weaponNames, ['Hallowfall', 'Благодатный посох']);
+  assert.equal(favorite.filter, 'avalon');
+  assert.equal(favorite.count, 12);
+  assert.equal(favorite.savedAt, 123);
+  assert.equal(createMetaFavorite({ weapon: 'MAIN_SWORD', build: { items: { MainHand: 'T4_MAIN_SWORD' } } }).items.OffHand, null);
+  assert.equal(createMetaFavorite({ weapon: 'MAIN_SWORD', build: { items: {} } }), null);
+  assert.equal(writeMetaFavorites(storage, [favorite, favorite, { garbage: true }]), true);
+  const restored = readMetaFavorites(storage);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].items.Head, 'T4_HEAD_CLOTH');
+  assert.equal(writeMetaFavorites(storage, [favorite, { ...favorite, items: { ...favorite.items, Head: '<script>' } }]), true);
+  const sanitized = readMetaFavorites(storage);
+  assert.equal(sanitized.length, 2);
+  assert.ok(sanitized.some(item => item.items.Head === 'T4_HEAD_CLOTH'));
+  assert.ok(sanitized.some(item => item.items.Head === null));
+  assert.equal(readMetaFavorites({ getItem() { return '{broken'; } }).length, 0);
+  const many = Array.from({ length: MAX_META_FAVORITES + 5 }, (_, index) => ({ ...favorite, key: 'k' + index }));
+  assert.equal(writeMetaFavorites(storage, many), true);
+  assert.equal(JSON.parse(storage.getItem(META_FAVORITES_KEY)).length, MAX_META_FAVORITES);
+});
+
+test('results render favorite star buttons and favorites-only view', () => {
+  const build = {
+    count: 12, share: 0.5, ip: 1100,
+    items: {
+      MainHand: 'T4_MAIN_HOLYSTAFF_AVALON', OffHand: null, Head: 'T4_HEAD_CLOTH',
+      Armor: 'T4_ARMOR_CLOTH', Shoes: 'T4_SHOES_CLOTH', Cape: 'T4_CAPE'
+    }
+  };
+  const favorite = createMetaFavorite({
+    weapon: 'MAIN_HOLYSTAFF_AVALON', weaponNames: ['Hallowfall', 'Благодатный посох'],
+    filter: 'avalon', build
+  });
+  const helpers = {
+    esc: value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    I: name => '<svg data-icon="' + name + '"></svg>',
+    itemImage: id => '<span class="item-frame" data-id="' + id + '"></span>',
+    itemLabel: id => id,
+    tierLabel: () => 'T4'
+  };
+  const regular = metaResultsHtml({
+    weapon: { id: 'MAIN_HOLYSTAFF_AVALON', name: ['Hallowfall', 'Благодатный посох'] },
+    filter: 'avalon', favorites: [favorite], priceMap: {},
+    data: { weapon: 'MAIN_HOLYSTAFF_AVALON', filter: 'avalon', sample: { events: 1, weaponSets: 1 }, builds: [build] }
+  }, 'en', helpers);
+  assert.match(regular, /data-meta-favorite="/);
+  assert.match(regular, /meta-star active/);
+  assert.match(regular, /aria-pressed="true"/);
+  assert.match(regular, /Add to favorites|Remove from favorites/);
+
+  const only = metaResultsHtml({ favoritesOnly: true, favorites: [favorite], priceMap: {} }, 'en', helpers);
+  assert.match(only, /Favorite builds/);
+  assert.match(only, /Hallowfall/);
+  assert.match(only, /Avalon/);
+  assert.match(only, /meta-star active/);
+  assert.match(only, /data-action="meta-refresh"/);
+
+  const empty = metaResultsHtml({ favoritesOnly: true, favorites: [] }, 'en');
+  assert.match(empty, /No favorite builds yet/);
+});
+
 test('meta body renders search form, filters and output', () => {
   const html = metaBody({
     query: 'Hallowfall', matches: [{ id: 'MAIN_HOLYSTAFF_AVALON', sampleId: 'T4_MAIN_HOLYSTAFF_AVALON', name: ['Hallowfall', 'Благодатный посох'] }],
@@ -211,7 +291,20 @@ test('meta body renders search form, filters and output', () => {
   assert.match(html, /role="listbox"/);
   assert.match(html, /data-meta-filter="solo"/);
   assert.match(html, /class="meta-filter active"[^>]*data-meta-filter="solo"/);
+  assert.match(html, /data-meta-favorites="1"/);
+  assert.match(html, /meta-filter-favorite/);
   assert.match(html, /id="meta-output"/);
+  const favoriteBuild = { count: 2, share: 1, ip: 900, items: { MainHand: 'T4_MAIN_SWORD', OffHand: null, Head: null, Armor: null, Shoes: null, Cape: null } };
+  const favoritesHtml = metaBody({
+    query: '', matches: [], active: 0, open: false, filter: 'all', weapon: null,
+    favoritesOnly: true, favorites: [createMetaFavorite({ weapon: 'MAIN_SWORD', weaponNames: ['Sword', 'Меч'], filter: 'all', build: favoriteBuild })]
+  }, 'en', {
+    esc: value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    I: () => '', itemImage: () => '', itemLabel: id => id, tierLabel: () => ''
+  });
+  assert.match(favoritesHtml, /class="meta-filter meta-filter-favorite active"[^>]*data-meta-favorites="1"/);
+  assert.match(favoritesHtml, /meta-filter-count">1/);
+  assert.match(favoritesHtml, /aria-selected="false" class="meta-filter" data-meta-filter="all"/);
   assert.equal(META_SLOTS.length, 6);
   assert.deepEqual(META_FILTERS.map(item => item.id), ['all', 'solo', 'group', 'zvz', 'avalon']);
 });
@@ -222,7 +315,9 @@ test('meta UI strings are translated in every language', () => {
     'Сборки с авалонским снаряжением', 'Быстрый поиск по билдам', 'Загружаем последние бои и собираем сборки…',
     'Это может занять несколько секунд.', 'Не удалось загрузить сборки', 'Считаем цены…', 'Часть предметов без цены',
     'Нет цен', 'Без оффхенда', 'Сборка', 'Использований', 'Доля', 'Средний IP', 'Цена сета', 'Поиск сборок',
-    'Оружие', 'Фильтр боёв', 'Событий в выборке', 'Сборок с этим оружием', 'Обновить', 'Билды и мета', 'Оружие не найдено'
+    'Оружие', 'Фильтр боёв', 'Событий в выборке', 'Сборок с этим оружием', 'Обновить', 'Билды и мета', 'Оружие не найдено',
+    'Избранное', 'Избранные сборки', 'Сборка добавлена в избранное', 'Сборка убрана из избранного',
+    'Избранных сборок пока нет — нажмите на звёздочку у сборки, чтобы сохранить её.'
   ];
   for (const key of keys) {
     assert.equal(translate(key, 'ru'), key);

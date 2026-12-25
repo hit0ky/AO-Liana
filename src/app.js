@@ -12,7 +12,7 @@ import { killDetailHtml } from './kill-view.js';
 import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME } from './settings-view.js';
 import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml, mascotImg } from './mascot.js';
 import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-alert.js';
-import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS } from './meta-view.js';
+import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS, favoriteBuildKey, readMetaFavorites, writeMetaFavorites, createMetaFavorite, MAX_META_FAVORITES } from './meta-view.js';
 import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, ROUTE_TIMER_WARN_MS } from './route-view.js';
 import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 const $ = (s, root = document) => root.querySelector(s);
@@ -165,7 +165,7 @@ function itemImage(id){
   return '<span class="item-frame"><img src="'+esc(src)+'" alt="" loading="lazy"><span class="item-fallback">'+I('diamond')+'</span></span>';
 }
 let zones={}, recipes=[], names={}, localized={}, focusCosts={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
-let metaWeapons=[], metaState={query:'',weapon:null,matches:[],active:0,open:false,filter:'all',loading:false,error:'',data:null,priceMap:{},pricesLoading:false,request:0,priceRequest:0,region:''};
+let metaWeapons=[], metaState={query:'',weapon:null,matches:[],active:0,open:false,filter:'all',favoritesOnly:false,favorites:readMetaFavorites(window.localStorage),loading:false,error:'',data:null,priceMap:{},pricesLoading:false,request:0,priceRequest:0,region:''};
 let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:0,lastRouteRev:0,busy:false,request:0,notified:new Set(),notifications:[],notificationsEnabled:false,livePolling:false};
 const ROUTE_ERRORS={'invalid-name':'Введите название маршрута','invalid-zone':'Зона не найдена в базе Авалона','duplicate-zone':'Этот портал уже есть в маршруте','routes-limit':'Достигнут лимит маршрутов','stops-limit':'В маршруте уже 20 порталов','route-not-found':'Маршрут не найден','stop-not-found':'Портал не найден'};
 let craftSaves=[], activeCraftSave='';
@@ -1984,7 +1984,7 @@ async function loadMetaBuilds(force=false){
   if(!metaState.weapon)return;
   const token=++metaState.request,server=region;
   metaState.priceRequest++;
-  metaState.region=server;metaState.loading=true;metaState.error='';metaState.data=null;
+  metaState.region=server;metaState.loading=true;metaState.error='';metaState.data=null;metaState.favoritesOnly=false;
   metaState.priceMap={};metaState.pricesLoading=false;metaState.open=false;
   updateMetaOutput();
   try{
@@ -2003,15 +2003,42 @@ function selectMetaWeapon(family){
   const entry=metaWeapons.find(item=>item.id===family);
   if(!entry)return;
   metaState.weapon=entry;metaState.query=weaponLabel(entry,language);
-  metaState.matches=[];metaState.active=0;metaState.open=false;metaState.filter=metaState.filter||'all';
+  metaState.matches=[];metaState.active=0;metaState.open=false;metaState.filter=metaState.filter||'all';metaState.favoritesOnly=false;
   void loadMetaBuilds(false);
   if(view==='builds')renderMeta();
 }
 function setMetaFilter(filter){
-  if(!['all','solo','group','zvz','avalon'].includes(filter)||metaState.filter===filter)return;
-  metaState.filter=filter;
+  if(!['all','solo','group','zvz','avalon'].includes(filter))return;
+  if(metaState.filter===filter&&!metaState.favoritesOnly)return;
+  metaState.filter=filter;metaState.favoritesOnly=false;
   if(metaState.weapon){void loadMetaBuilds(false);if(view==='builds')renderMeta();}
   else if(view==='builds')renderMeta();
+}
+function toggleMetaFavoritesView(){
+  metaState.favoritesOnly=!metaState.favoritesOnly;metaState.open=false;
+  if(view==='builds')renderMeta();
+  if(metaState.favoritesOnly&&metaState.favorites.length)void loadMetaPrices({builds:metaState.favorites},metaState.request,region);
+  else if(!metaState.favoritesOnly&&metaState.data?.builds?.length)void loadMetaPrices(metaState.data,metaState.request,region);
+}
+function toggleMetaFavorite(key){
+  if(!key)return;
+  const existing=metaState.favorites.some(item=>item.key===key);
+  let next;
+  if(existing){
+    next=metaState.favorites.filter(item=>item.key!==key);
+  }else{
+    const data=metaState.data;
+    const build=(data?.builds||[]).find(item=>favoriteBuildKey(data?.weapon||metaState.weapon?.id,item)===key);
+    if(!build)return;
+    const favorite=createMetaFavorite({weapon:data?.weapon||metaState.weapon?.id,weaponNames:metaState.weapon?.name,filter:data?.filter||metaState.filter,build});
+    if(!favorite)return;
+    next=[favorite,...metaState.favorites].slice(0,MAX_META_FAVORITES);
+  }
+  if(!writeMetaFavorites(window.localStorage,next)){toast('Не удалось изменить избранное');return;}
+  metaState.favorites=next;
+  toast(existing?'Сборка убрана из избранного':'Сборка добавлена в избранное');
+  if(view==='builds')renderMeta();
+  if(metaState.favoritesOnly&&next.length)void loadMetaPrices({builds:next},metaState.request,region);
 }
 function renderSettings(){
   captureSettingsOpen();
@@ -2362,7 +2389,10 @@ function go(action){
     captureSettingsOpen();
     return;
   }
-  if(action==='meta-refresh'||action==='meta-retry'){void loadMetaBuilds(true);return;}
+  if(action==='meta-refresh'||action==='meta-retry'){
+    if(metaState.favoritesOnly&&metaState.favorites.length){void loadMetaPrices({builds:metaState.favorites},metaState.request,region);return;}
+    void loadMetaBuilds(true);return;
+  }
   if(action==='route-retry'){routeState.error='';routeState.loading=true;renderRoutes();void loadRoutePlanner(true);return;}
   if(action==='route-new'){modal('Новый маршрут','<label class="field">Название маршрута<input name="name" maxlength="60" required placeholder="Например, Маршрут по чёрным зонам"></label>'+actions('Создать маршрут'),'route-new');return;}
   if(action==='route-rename'){
@@ -2446,6 +2476,8 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.map-search'))hideMapSearch();
   if(!e.target.closest('.meta-input-wrap'))hideMetaResults();
   const metaPick=e.target.closest('[data-pick-meta]');if(metaPick){selectMetaWeapon(metaPick.dataset.pickMeta);return;}
+  const metaFavorite=e.target.closest('[data-meta-favorite]');if(metaFavorite){toggleMetaFavorite(metaFavorite.dataset.metaFavorite);return;}
+  const metaFavorites=e.target.closest('[data-meta-favorites]');if(metaFavorites){toggleMetaFavoritesView();return;}
   const metaFilter=e.target.closest('[data-meta-filter]');if(metaFilter){setMetaFilter(metaFilter.dataset.metaFilter);return;}
   const noteClose=e.target.closest('[data-route-note-close]');if(noteClose){dismissRouteNote(noteClose.dataset.routeNoteClose);return;}
   const routeSelect=e.target.closest('[data-route-select]');if(routeSelect){if(routeState.selected!==routeSelect.dataset.routeSelect){routeState.selected=routeSelect.dataset.routeSelect;if(view==='routes')renderRoutes();}return;}

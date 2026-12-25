@@ -8,13 +8,13 @@ A Windows desktop companion for **Albion Online**.
 
 **[⬇ Download AO Liana 2.7.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.7.5:** Reworked sidebar with two sections per row and larger tiles; removed the duplicate player stats panel from the DPS meter and loot logger — the counters stay in the top bar; the loot section is named "Лут-логер" again.
+**What's new in 2.7.5:** Reworked sidebar with two sections per row and larger tiles; removed the duplicate player stats panel from the DPS meter and loot logger — the counters stay in the top bar; the loot section is named "Лут-логер" again; Builds & Meta now has favorites — star a build to save it and open your favorite builds with a separate tab and set prices.
 
 ## Features
 
 - **Roads of Avalon** — portal search and chests; the last checked portal stays on top, earlier portals are kept in **Search history**.
 - **Avalon Routes Planner** — save your own portal routes, run timers with expiry notifications, and keep the history of portals checked today; a detected Avalon portal is recorded only after you actually traverse it, and the ordinary zone you entered Avalon from and exited to is remembered.
-- **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted.
+- **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted; star your favorite builds to keep them in the **Favorites** tab.
 - **Player Statistics** — fame, kills and deaths, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return with a clear quantity and silver amount to buy after return, focus accounting, Liana's best-city recommendation and automatically selected best crafting city, best parameters, Black Market prices and saved crafts.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
@@ -83,8 +83,8 @@ For the **v2.7.5** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.5-Windows-x64.zip` | 39,319,756 bytes | `4ee40f67ddfe398ce28768a73b5a16af17c77f7f16643a7995751e523a90e126` |
-| `AO-Liana-2.7.5-Source.zip` | 3,206,576 bytes | `783ca1d0d262b8e93deef679a0b5cd3955d1f78782bdd846a17e31d7bc6e580a` |
+| `AO-Liana-2.7.5-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.5-Source.zip` | pending | pending |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.5-Windows-x64.zip
@@ -110,13 +110,13 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 **[⬇ Скачать AO Liana 2.7.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.7.5:** Боковая панель перестроена — по два раздела в строке с крупными плитками; из DPS-метра и лут-логера убрана дублирующая панель статистики игрока — счётчики остаются в верхней панели; раздел снова называется «Лут-логер».
+**Что нового в 2.7.5:** Боковая панель перестроена — по два раздела в строке с крупными плитками; из DPS-метра и лут-логера убрана дублирующая панель статистики игрока — счётчики остаются в верхней панели; раздел снова называется «Лут-логер»; в «Билдах и мете» появилось избранное — отметьте сборку звёздочкой, чтобы открывать любимые сборки во вкладке «Избранное» с ценами сета.
 
 ## Возможности
 
 - **Дороги Авалона** — поиск порталов и сундуки; последний проверенный портал остаётся главным, предыдущие складываются в **Историю поиска**.
 - **Планировщик маршрутов Авалона** — сохранение своих маршрутов по порталам, таймеры с уведомлениями и история проверок за сегодня; портал записывается только после реального перехода, а также запоминаются обычная зона входа в Авалон и зона выхода.
-- **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя.
+- **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя; любимые сборки можно отметить звёздочкой и открывать во вкладке «Избранное».
 - **Статистика игроков** — слава, убийства и смерти, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов с понятным количеством и суммой к покупке с учётом возврата, учёт фокуса, подсказка Лианы о лучшем городе и автоматический выбор лучшего города крафта, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
@@ -185,8 +185,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.5-Windows-x64.zip` | 39,319,756 bytes | `4ee40f67ddfe398ce28768a73b5a16af17c77f7f16643a7995751e523a90e126` |
-| `AO-Liana-2.7.5-Source.zip` | 3,206,576 bytes | `783ca1d0d262b8e93deef679a0b5cd3955d1f78782bdd846a17e31d7bc6e580a` |
+| `AO-Liana-2.7.5-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.5-Source.zip` | pending | pending |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.5-Windows-x64.zip

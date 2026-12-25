@@ -14,6 +14,7 @@ What's new in 2.7.5:
 - Sidebar rebuilt: two sections per row with larger tiles.
 - Removed the duplicate player stats panel from the DPS meter and loot logger; counters stay in the top bar.
 - The loot logger section is named "Лут-логер" again.
+- Builds & Meta favorites: star a build to save it and open your favorite builds with set prices in a separate tab.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -175,6 +176,7 @@ Node.js уже входит в комплект.
 - Боковая панель перестроена: по два раздела в строке с крупными плитками.
 - Из DPS-метра и лут-логера убрана дублирующая панель статистики игрока; счётчики остаются в верхней панели.
 - Раздел лут-логера снова называется «Лут-логер».
+- В «Билдах и мете» появилось избранное: отметьте сборку звёздочкой, чтобы открывать любимые сборки с ценами сета в отдельной вкладке.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
