@@ -3562,17 +3562,28 @@ internal sealed class BuffAlertWindow : Form
 
     private readonly List<AlertItem> queue = new List<AlertItem>();
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
+    private readonly Stopwatch animClock = new Stopwatch();
     private AlertItem current;
     private Image mascot;
     private Font titleFont;
     private Font detailFont;
     private Font metaFont;
     private float fontScale;
+    private float animScale = 1f;
+    private Rectangle baseBounds;
+    private bool hiding;
     private bool closingForm;
+    private const double VisibleOpacityLevel = 0.96;
+    private const int EnterMs = 260;
+    private const int ExitMs = 220;
+    private const float EnterSlide = 18f;
+    private const float ExitSlide = 12f;
     private const int WmNcHitTest = 0x0084;
     private const int WmMouseActivate = 0x0021;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
 
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -3602,9 +3613,11 @@ internal sealed class BuffAlertWindow : Form
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Color.FromArgb(21, 16, 28);
-        Opacity = 0.96;
+        Opacity = 0;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         timer.Tick += delegate { OnAlertTick(); };
+        animTimer.Interval = 15;
+        animTimer.Tick += delegate { OnAnimTick(); };
         try
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app", "assets", "mascot-think.png");
@@ -3635,6 +3648,8 @@ internal sealed class BuffAlertWindow : Form
     private void ShowItem(AlertItem item)
     {
         if (IsDisposed || closingForm) return;
+        animTimer.Stop();
+        hiding = false;
         current = item;
         LayoutWindow(item);
         if (!Visible) Show();
@@ -3643,12 +3658,47 @@ internal sealed class BuffAlertWindow : Form
         timer.Stop();
         timer.Interval = item.DisplayMs;
         timer.Start();
+        StartEnter();
+    }
+
+    private void StartEnter()
+    {
+        if (IsDisposed || closingForm || current == null) return;
+        hiding = false;
+        animClock.Restart();
+        ApplyAnimationFrame(0.0);
+        if (!animTimer.Enabled) animTimer.Start();
+    }
+
+    private void StartExit()
+    {
+        if (IsDisposed || closingForm || current == null) return;
+        hiding = true;
+        animClock.Restart();
+        if (!animTimer.Enabled) animTimer.Start();
     }
 
     private void OnAlertTick()
     {
         timer.Stop();
-        if (IsDisposed || closingForm) return;
+        if (IsDisposed || closingForm || current == null) return;
+        StartExit();
+    }
+
+    private void OnAnimTick()
+    {
+        if (IsDisposed || closingForm) { animTimer.Stop(); return; }
+        double durationMs = hiding ? ExitMs : EnterMs;
+        double t = Math.Min(1.0, animClock.Elapsed.TotalMilliseconds / durationMs);
+        ApplyAnimationFrame(t);
+        if (t < 1.0) return;
+        animTimer.Stop();
+        if (!hiding)
+        {
+            ApplyAnimationFrame(1.0);
+            return;
+        }
+        hiding = false;
         current = null;
         if (queue.Count > 0)
         {
@@ -3658,6 +3708,31 @@ internal sealed class BuffAlertWindow : Form
             return;
         }
         Hide();
+        Opacity = 0;
+    }
+
+    private void ApplyAnimationFrame(double t)
+    {
+        if (IsDisposed || baseBounds.Width <= 0 || baseBounds.Height <= 0) return;
+        t = Math.Max(0.0, Math.Min(1.0, t));
+        double eased;
+        float offset;
+        if (hiding)
+        {
+            eased = t * t;
+            offset = -(float)(ExitSlide * animScale * eased);
+            Opacity = Math.Max(0.0, VisibleOpacityLevel * (1.0 - eased));
+        }
+        else
+        {
+            double remaining = 1.0 - t;
+            eased = 1.0 - remaining * remaining * remaining;
+            offset = -(float)(EnterSlide * animScale * (1.0 - eased));
+            Opacity = Math.Max(0.0, VisibleOpacityLevel * eased);
+        }
+        int y = baseBounds.Y + (int)Math.Round(offset);
+        if (IsHandleCreated && (Bounds.X != baseBounds.X || Bounds.Y != y))
+            NativeInput.SetWindowPos(Handle, IntPtr.Zero, baseBounds.X, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
 
     private static float DpiScale()
@@ -3740,6 +3815,8 @@ internal sealed class BuffAlertWindow : Form
         int y = area.Top + (int)Math.Round(48 * scale);
         if (y + height > area.Bottom) y = Math.Max(area.Top, area.Bottom - height - pad);
         Rectangle bounds = new Rectangle(x, y, width, height);
+        baseBounds = bounds;
+        animScale = scale;
         if (Bounds != bounds) Bounds = bounds;
         using (GraphicsPath path = RoundedRect(new Rectangle(0, 0, width, height), 16f * scale))
         {
@@ -3841,6 +3918,8 @@ internal sealed class BuffAlertWindow : Form
     {
         closingForm = true;
         timer.Stop();
+        animTimer.Stop();
+        hiding = false;
         queue.Clear();
         current = null;
         base.OnFormClosing(e);
@@ -3851,6 +3930,7 @@ internal sealed class BuffAlertWindow : Form
         base.Dispose(disposing);
         if (!disposing) return;
         try { timer.Dispose(); } catch { }
+        try { animTimer.Dispose(); } catch { }
         if (titleFont != null) { try { titleFont.Dispose(); } catch { } titleFont = null; }
         if (detailFont != null) { try { detailFont.Dispose(); } catch { } detailFont = null; }
         if (metaFont != null) { try { metaFont.Dispose(); } catch { } metaFont = null; }

@@ -1,4 +1,2 @@
-- Напоминания Лианы теперь работают только для еды, свитка славы и баффа фейма от драконов и срабатывают за 5 минут до окончания; на десктопе напоминание появляется отдельным окном поверх всех приложений на несколько секунд, а названия баффов показываются на выбранном языке интерфейса.
-- DPS-метр теперь считает только текущую группу: бывшие участники и их урон удаляются, урон до вступления в пати не засчитывается; оверлей остаётся видимым поверх Albion Online и окна AO Liana и скрывается над остальными приложениями.
-- Fixed Liana buff reminders to trigger only for food, Scroll of Fame and dragon fame buffs 5 minutes before expiry; on desktop the reminder appears as a separate window above all apps for a few seconds, and buff names are shown in the selected interface language.
-- The DPS meter now tracks only the current party: former members and their damage are removed, and pre-join damage is not counted; the overlay stays visible over Albion Online and the AO Liana window and hides over other apps.
+- Всплывающее напоминание Лианы о баффах теперь появляется плавно — с лёгким сдвигом и fade-in, а при закрытии плавно растворяется и уезжает вверх; очередь напоминаний сменяется без мигания.
+- The Liana buff reminder popup now animates smoothly: it fades and slides in on appear, fades and slides out on close, and queued reminders transition without flicker.
