@@ -1,4 +1,4 @@
-AO Liana 2.7.7 for Windows x64
+AO Liana 2.7.8 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.7:
-- Player statistics now count assists in kills: in the profile, PvP finances, event cards and player comparison; week history keeps kill participants.
-- PvP finances value loot more accurately: enchantment levels are normalized, non-tradable items are skipped, prices fall back to the nearest quality, and city averages ignore stale or absurd listings and use buy prices as a fallback.
-- Removed the non-working picked-up items overlay from the interface, settings, routes and build.
+What's new in 2.7.8:
+- Fixed visual bugs: the Discord card in the sidebar is aligned evenly — the hit0ky. row no longer shifts down and top/bottom padding is symmetric.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -152,7 +150,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.7 для Windows x64
+AO Liana 2.7.8 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -161,10 +159,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.7:
-- В «Статистике игроков» теперь считаются ассисты в убийствах: в профиле, финансах PvP, карточках событий и сравнении игроков; история за неделю сохраняет участников убийств.
-- Финансы PvP точнее оценивают добычу: уровни зачарования нормализуются, неторгуемые предметы пропускаются, цена ищется по ближайшему качеству, а средняя по городам отбрасывает устаревшие и явно завышенные предложения и при отсутствии продаж использует цены покупки.
-- Неработавший оверлей подбираемых предметов удалён из интерфейса, настроек, маршрутов и сборки.
+Что нового в 2.7.8:
+- Исправлены визуальные баги: карточка Discord в боковой панели выровнена ровно — строка hit0ky. больше не съезжает вниз, верхний и нижний отступы одинаковые.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
