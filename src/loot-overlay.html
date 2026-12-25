@@ -98,6 +98,23 @@
     .loot-collapsed-label{color:var(--teal2)}
     .loot-collapsed-name{color:#f0fcfb}
     .loot-collapsed-qty{border-color:#2f7a85;background:#0c1a20;color:var(--teal2)}
+    /* Simplified interface: flat rows, no animations or shadows for lower load */
+    html.simple-ui *,html.simple-ui *::before,html.simple-ui *::after{animation:none!important;transition:none!important}
+    html.simple-ui:not(.clear-ui),html.simple-ui:not(.clear-ui) body{background:#0b0f16}
+    html.simple-ui:not(.clear-ui) .loot-row{background:#0f1722!important}
+    html.simple-ui:not(.clear-ui) .loot-row::before,html.simple-ui:not(.clear-ui) .loot-row::after{display:none!important}
+    html.simple-ui:not(.clear-ui) .loot-icon{background:#153643!important}
+    html.simple-ui:not(.clear-ui) .loot-qty,html.simple-ui:not(.clear-ui) .loot-collapsed-qty{background:#0c1a20!important}
+    html.simple-ui:not(.clear-ui) #loot-edit,html.simple-ui:not(.clear-ui) #loot-resize{box-shadow:none!important}
+    html.simple-ui .loot-icon img{filter:none!important}
+    /* Fully transparent interface: chrome disappears, item icons and text stay opaque */
+    html.clear-ui,html.clear-ui body{background:transparent}
+    html.clear-ui .loot-row{border-color:transparent;background:transparent;box-shadow:none}
+    html.clear-ui .loot-row::before,html.clear-ui .loot-row::after{display:none}
+    html.clear-ui .loot-icon{border-color:transparent;background:transparent}
+    html.clear-ui .loot-qty,html.clear-ui .loot-collapsed-qty{border-color:transparent;background:transparent}
+    html.clear-ui .loot-head,html.clear-ui .loot-name,html.clear-ui .loot-sub,html.clear-ui .loot-collapsed-label,html.clear-ui .loot-collapsed-name,html.clear-ui .loot-qty,html.clear-ui .loot-collapsed-qty{text-shadow:0 1px 3px rgba(0,0,0,.9)}
+    html.clear-ui body.editing{background:rgba(255,255,255,.02)}
   </style>
 </head>
 <body data-corner="br">

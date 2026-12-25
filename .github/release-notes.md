@@ -1,2 +1,6 @@
-- Всплывающее напоминание Лианы о баффах теперь появляется плавно — с лёгким сдвигом и fade-in, а при закрытии плавно растворяется и уезжает вверх; очередь напоминаний сменяется без мигания.
-- The Liana buff reminder popup now animates smoothly: it fades and slides in on appear, fades and slides out on close, and queued reminders transition without flicker.
+- Полностью прозрачный режим интерфейса для оверлея и оверлея добычи: фон, рамки и подложки исчезают, остаются только иконки и текст; включается переключателем «Прозрачный интерфейс» в настройках оверлея.
+- Добавлен упрощённый интерфейс для слабых ПК: в «Настройках → Производительность» отключаются анимации, переходы, размытие, тени, фильтры и фоновые градиенты в приложении и оверлеях.
+- Улучшена производительность: кэширование трекера и лут-сводки, ускоренная обработка Photon-пакетов, дедупликация загрузки иконок и снижение нагрузки от опроса оверлеев в фоне.
+- Fully transparent interface mode for the overlay and loot overlay: background, borders and backing panels disappear, leaving only icons and text; toggle it with "Transparent interface" in the overlay settings.
+- Added a simplified interface for low-end PCs: Settings → Performance turns off animations, transitions, blur, shadows, filters and background gradients in the app and overlays.
+- Performance improvements: tracker and loot summary caching, faster Photon packet processing, image request deduplication and lighter overlay polling while hidden.

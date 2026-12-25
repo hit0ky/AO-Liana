@@ -87,9 +87,13 @@ function applyTheme(next,save=true){
   if(save){try{localStorage.setItem('avalon-window-theme',theme);}catch{}}
 }
 applyTheme(theme,false);
+let simplifiedUi=false;
+try{simplifiedUi=localStorage.getItem('avalon-simplified-ui')==='1';}catch{}
+function syncSimplifiedUi(){document.documentElement.classList.toggle('simple-ui',simplifiedUi);}
+syncSimplifiedUi();
 const fmt = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractionDigits:1});
 const uid = () => Math.random().toString(36).slice(2,10);
-const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+const reduceMotion = () => simplifiedUi || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
   breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
 const typeName = t => String(t||'').split(',').map(p=>types[p.trim().toLowerCase()]||p.trim()).filter(Boolean).join(' · ')||'Другая зона';
@@ -203,7 +207,7 @@ function shell(body){
     '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
     '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
     '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.7.2 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.7.3 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -339,7 +343,7 @@ function updateTopStats(){
   const el=$('#top-stats');if(!el)return;
   const stats=capture.data?.stats||{};
   const trackingMs=Number(capture.data?.trackingMs)||0;
-  const key=language+'|'+(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0)+'|'+Math.floor(trackingMs/1000);
+  const key=language+'|'+(stats.pveFame||0)+'|'+(stats.fameCredits||0)+'|'+(stats.might||0)+'|'+(stats.favor||0);
   if(el===lastTopStatsEl&&key===lastTopStatsKey){updateTrackingElapsed();return;}
   const html=topStatsMarkup(stats,trackingMs);
   if(el===lastTopStatsEl&&html===lastTopStats){updateTrackingElapsed();return;}
@@ -1588,9 +1592,12 @@ async function changeOverlayLootRows(rows){
   const value=Math.min(5,Math.max(1,Math.round(Number(rows)||5)));
   if(await saveOverlayLoot({rows:value},true))toast('Количество строк сохранено');
 }
-function overlayOpacityControl(attr,value){
+function overlayOpacityControl(attr,value,disabled=false){
   const pct=Math.round(Math.min(100,Math.max(20,Number(value)*100||85)));
-  return '<label class="overlay-opacity"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"></label>';
+  return '<label class="overlay-opacity'+(disabled?' disabled':'')+'"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"'+(disabled?' disabled':'')+'></label>';
+}
+function overlayTransparentControl(attr,checked,icon){
+  return '<label class="focus-toggle overlay-check overlay-transparent-toggle"><input type="checkbox" data-'+attr+' '+(checked?'checked':'')+'>'+I(icon)+'<span>Прозрачный интерфейс</span></label>';
 }
 function renderOverlay(){
   const c=overlayState.config;
@@ -1619,7 +1626,9 @@ function renderOverlay(){
         ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
         :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
-    overlayOpacityControl('overlay-opacity',c.opacity)+
+    overlayOpacityControl('overlay-opacity',c.opacity,c.transparent===true)+
+    overlayTransparentControl('overlay-transparent',c.transparent===true,'overlay')+
+    '<p class="muted overlay-alert-note">В прозрачном режиме фон и рамки исчезают, а иконки и текст остаются видимыми.</p>'+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
     '<p class="muted overlay-alert-note">Лиана напомнит за 5 минут до конца еды, свитка славы и баффа дракона.</p>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
@@ -1632,7 +1641,9 @@ function renderOverlay(){
         ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-loot-edit','full')
         :'<div class="notice overlay-on">Оверлей предметов включён.</div>'+button('Настроить оверлей','move','overlay-loot-edit','full'))
       :'<p class="muted">Оверлей предметов выключен.</p>')+
-    overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity)+
+    overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity,c?.loot?.transparent===true)+
+    overlayTransparentControl('overlay-loot-transparent',c?.loot?.transparent===true,'diamond')+
+    '<p class="muted overlay-alert-note">В прозрачном режиме фон и рамки исчезают, а иконки предметов и текст остаются видимыми.</p>'+
     (lootOn?button(lootCollapsed?'Развернуть оверлей':'Свернуть в полоску',lootCollapsed?'expand':'collapse','overlay-loot-collapse','full'):'')+
     button(lootOn?'Выключить оверлей':'Включить оверлей',lootOn?'close':'play','overlay-loot-toggle',lootOn?'danger full':'primary full')+
     '</div></section></div></div>');
@@ -1945,7 +1956,7 @@ function setMetaFilter(filter){
   else if(view==='builds')renderMeta();
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false,simplified:simplifiedUi},{heading,button,esc,I}));
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -2139,6 +2150,12 @@ async function saveDesktopSettings(patch){
     if(view==='settings')renderSettings();
     return false;
   }
+}
+function setSimplifiedUi(enabled){
+  simplifiedUi=enabled===true;
+  syncSimplifiedUi();
+  try{localStorage.setItem('avalon-simplified-ui',simplifiedUi?'1':'0');}catch{}
+  toast(simplifiedUi?'Упрощённый интерфейс включён':'Упрощённый интерфейс выключен');
 }
 function changeTheme(next){
   if(!THEMES.some(item=>item.id===next))return;
@@ -2434,6 +2451,15 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}
   if(t.dataset.overlayLootOpacity!==undefined){void saveOverlayLoot({opacity:Number(t.value)/100},true,true);return;}
+  if(t.dataset.overlayTransparent!==undefined){
+    const c=overlayState.config;if(!c)return;
+    void saveOverlay({transparent:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Прозрачный интерфейс включён':'Прозрачный интерфейс выключен');});
+    return;
+  }
+  if(t.dataset.overlayLootTransparent!==undefined){
+    void saveOverlayLoot({transparent:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Прозрачный интерфейс включён':'Прозрачный интерфейс выключен');});
+    return;
+  }
   if(t.dataset.overlayLootRows!==undefined){void changeOverlayLootRows(Number(t.value));return;}
   if(t.dataset.overlayLootCorner!==undefined){void changeOverlayLootCorner(t.value);return;}
   if(t.dataset.overlayStealth!==undefined){
@@ -2454,6 +2480,7 @@ document.addEventListener('change',e=>{
     void saveOverlay({widgets},true);return;
   }
   if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
+  if(t.dataset.settingSimplified!==undefined){setSimplifiedUi(t.checked);return;}
   if(t.dataset.settingResolution!==undefined){void changeWindowResolution(t.value);return;}
   if(t.dataset.settingAutostart!==undefined){void changeAutostart(t.checked);return;}
   if(t.dataset.settingAutoUpdateCheck!==undefined){void changeAutoUpdateCheck(t.checked);return;}
@@ -2687,12 +2714,13 @@ setInterval(()=>{if(!document.hidden)void refreshDiscordLink();},30*60*1000);
 setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
 setInterval(()=>{
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
-  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config'),json('/api/capture/state').catch(()=>null)]).then(([mv,le,cfg,cs])=>{
+  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{
     if(view!=='overlay'||!overlayState.config)return;
     const active=mv?.active===true;
     const lootActive=le?.active===true;
     const shape=x=>JSON.stringify({...x,x:0,y:0});
     const nextMove=cfg.enabled?active:false,nextLootEdit=cfg.loot?.enabled?lootActive:false;
+    const cs=capture.data;
     const nextCaptureShape=overlayCaptureShape(cs);
     const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config)||nextCaptureShape!==overlayState.captureShape;
     overlayState.config=cfg;

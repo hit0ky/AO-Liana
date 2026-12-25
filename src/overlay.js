@@ -9,6 +9,8 @@ const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
 const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
+let transparentUi = false;
+let simpleUi = false;
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
@@ -59,7 +61,7 @@ function buffViewState(value) {
 }
 
 function tickBuffs() {
-  if (!root) return;
+  if (!root || document.hidden) return;
   const now = Date.now();
   for (const el of root.querySelectorAll('.ov-buff')) {
     const ends = Number(el.dataset.buffEnds);
@@ -77,6 +79,24 @@ function tickBuffs() {
     const bar = el.querySelector('.ov-buff-bar > i');
     if (bar) bar.style.width = (duration > 0 ? Math.max(0, Math.min(100, Math.round(remaining / duration * 100))) : 0) + '%';
   }
+}
+
+function applyTransparent(active) {
+  const next = active === true;
+  if (next === transparentUi && document.documentElement.classList.contains('clear-ui') === next) return;
+  transparentUi = next;
+  document.documentElement.classList.toggle('clear-ui', transparentUi);
+}
+
+function readSimpleUi() {
+  try { return localStorage.getItem('avalon-simplified-ui') === '1'; } catch { return false; }
+}
+
+function applySimpleUi(active) {
+  const next = active === true;
+  if (next === simpleUi && document.documentElement.classList.contains('simple-ui') === next) return;
+  simpleUi = next;
+  document.documentElement.classList.toggle('simple-ui', simpleUi);
 }
 
 function render() {
@@ -123,22 +143,27 @@ function applyMove(next) {
   postHeight();
 }
 
+let stateBusy = false;
 async function poll() {
+  if (stateBusy) return;
+  stateBusy = true;
   try {
-    const [nextConfig, nextState, nextLive, nextMove] = await Promise.all([
+    const needMove = !config || !config.enabled;
+    const [nextConfig, nextState, nextMove] = await Promise.all([
       fetch('/api/overlay/config').then(res => res.json()),
       fetch('/api/capture/state').then(res => res.json()),
-      fetch('/api/overlay/live').then(res => res.json()),
-      fetch('/api/overlay/move').then(res => res.json())
+      needMove ? fetch('/api/overlay/move').then(res => res.json()) : Promise.resolve({ active: moveMode })
     ]);
     try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
     config = nextConfig;
     state = nextState;
-    detectedZone = typeof nextLive?.zone === 'string' ? nextLive.zone : '';
+    applyTransparent(config?.transparent === true);
+    applySimpleUi(readSimpleUi());
     if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
-    applyMove(nextMove?.active === true);
+    if (needMove) applyMove(nextMove?.active === true);
     render();
   } catch { }
+  stateBusy = false;
 }
 
 let liveBusy = false;
@@ -234,7 +259,9 @@ if (root) root.addEventListener('error', event => {
 
 if (hosted) window.chrome.webview.addEventListener('message', event => {
   const data = event.data;
-  if (typeof data !== 'string' || !data.startsWith('s:')) return;
+  if (typeof data !== 'string') return;
+  if (data.startsWith('t:')) { applyTransparent(data.slice(2) === '1'); return; }
+  if (!data.startsWith('s:')) return;
   const parts = data.split(':');
   const sy = Number(parts[2]);
   if (!Number.isFinite(sy)) return;
@@ -242,6 +269,8 @@ if (hosted) window.chrome.webview.addEventListener('message', event => {
   setUiScale(sy);
 });
 fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
+applySimpleUi(readSimpleUi());
+window.addEventListener('storage', event => { if (event.key === 'avalon-simplified-ui') applySimpleUi(event.newValue === '1'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });
 if (window.ResizeObserver) new ResizeObserver(() => postHeight()).observe(stage || root);
 void poll();

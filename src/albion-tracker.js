@@ -311,6 +311,10 @@ export class AlbionTracker {
     this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '', interactGuid: '' };
     this.partyGuids = new Set();
     this.partyNames = new Set();
+    this.partyNameKeys = new Set();
+    this.partyKeysDirty = true;
+    this.partyKeysLocal = '';
+    this.lootItemsCache = null;
     this.meter = null;
     this.ignoredParty = new Set();
     this.loadingNames = false;
@@ -326,6 +330,7 @@ export class AlbionTracker {
     if (scope === 'loot' || scope === 'all') {
       this.loot = [];
       this.lootTotals = { events: 0, items: new Map() };
+      this.lootItemsCache = null;
       this.discoveredItems.clear();
       this.lootContainer = null;
       this.recordedLocalLoot.clear();
@@ -363,6 +368,7 @@ export class AlbionTracker {
   }
 
   markNamesChanged() {
+    this.partyKeysDirty = true;
     this.namesDirty = true;
     if (!this.loadingNames && typeof this.onNamesChanged === 'function') this.onNamesChanged();
   }
@@ -1472,6 +1478,7 @@ export class AlbionTracker {
     total.count++;
     if (!total.itemId && itemId) total.itemId = itemId;
     this.lootTotals.items.set(key, total);
+    this.lootItemsCache = null;
     return row;
   }
 
@@ -1521,8 +1528,14 @@ export class AlbionTracker {
     const own = typeof ownName === 'string' ? cleanName(ownName) : '';
     const cap = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.trunc(limit))) : 12;
     const rows = [];
-    for (const row of this.loot) {
-      if (row.id <= since) continue;
+    let lo = 0, hi = this.loot.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.loot[mid].id <= since) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < this.loot.length; i++) {
+      const row = this.loot[i];
       if (ownOnly && own && !sameName(row.looter, own)) continue;
       rows.push({ ...row });
       if (rows.length >= cap) break;
@@ -1744,12 +1757,25 @@ export class AlbionTracker {
     return this.partyGuids.size > 0 || this.partyNames.size > 0;
   }
 
+  partyKeySet() {
+    const localKey = this.local.name ? this.local.name.toLowerCase() : '';
+    if (!this.partyKeysDirty && this.partyKeysLocal === localKey) return this.partyNameKeys;
+    const keys = new Set();
+    if (localKey) keys.add(localKey);
+    for (const member of this.partyNames) if (member) keys.add(member.toLowerCase());
+    for (const guid of this.partyGuids) {
+      const mapped = this.guidNames.get(guid);
+      if (mapped) keys.add(mapped.toLowerCase());
+    }
+    this.partyNameKeys = keys;
+    this.partyKeysLocal = localKey;
+    this.partyKeysDirty = false;
+    return keys;
+  }
+
   hasPartyName(name) {
     if (!name) return false;
-    if (sameName(name, this.local.name)) return true;
-    for (const member of this.partyNames) if (sameName(name, member)) return true;
-    for (const guid of this.partyGuids) if (sameName(name, this.guidNames.get(guid))) return true;
-    return false;
+    return this.partyKeySet().has(name.toLowerCase());
   }
 
   isLocalOrParty(key) {
@@ -2137,9 +2163,12 @@ export class AlbionTracker {
   }
 
   snapshot({ now = this.now() } = {}) {
-    const lootItems = [...this.lootTotals.items.values()]
-      .sort((a, b) => b.quantity - a.quantity)
-      .slice(0, MAX_LOOT_TOTALS);
+    if (!this.lootItemsCache) {
+      this.lootItemsCache = [...this.lootTotals.items.values()]
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, MAX_LOOT_TOTALS);
+    }
+    const lootItems = this.lootItemsCache;
     const snapshot = {
       loot: {
         rows: this.loot.slice(-MAX_SNAPSHOT_LOOT).reverse(),

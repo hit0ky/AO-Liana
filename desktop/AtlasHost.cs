@@ -1229,6 +1229,7 @@ internal sealed class AtlasWindow : Form
     private double lootOverlayScaleX = 1.0;
     private double lootOverlayScaleY = 1.0;
     private double lootOverlayOpacity = 0.94;
+    private bool lootOverlayTransparent;
     private int lootOverlayRows = 5;
     private bool lootOverlayCollapsed;
     private bool lootOverlayEdit;
@@ -1238,6 +1239,7 @@ internal sealed class AtlasWindow : Form
     private bool pendingMove;
     private bool pendingHidden;
     private double pendingOpacity = 0.85;
+    private bool pendingTransparent;
     private double pendingScaleX = 1.0;
     private double pendingScaleY = 1.0;
     private int? pendingX;
@@ -1634,10 +1636,10 @@ internal sealed class AtlasWindow : Form
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
                 Path.Combine(baseDir, "app", "data", "zones.json"),
                 Port);
-            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity);
+            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity, pendingTransparent);
             if (lootOverlayEnabled)
             {
-                ApplyLootConfigure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit);
+                ApplyLootConfigure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit, lootOverlayTransparent);
                 if (pendingLootRows.Count > 0)
                 {
                     var queued = new List<string>(pendingLootRows);
@@ -1889,6 +1891,7 @@ internal sealed class AtlasWindow : Form
             lootOverlayX = null;
             lootOverlayY = null;
             lootOverlayOpacity = 0.94;
+            lootOverlayTransparent = false;
             lootOverlayRows = 5;
             lootOverlayCollapsed = false;
             pendingLootRows.Clear();
@@ -1905,11 +1908,13 @@ internal sealed class AtlasWindow : Form
             int lootRows = 5;
             bool lootEdit = false;
             bool lootCollapsed = false;
+            bool lootTransparent = false;
             int? lootX = null, lootY = null;
             for (int i = 1; i < lootParts.Length; i++)
             {
                 if (lootParts[i] == "edit") lootEdit = true;
                 else if (lootParts[i] == "collapsed") lootCollapsed = true;
+                else if (lootParts[i] == "transparent") lootTransparent = true;
                 else if (lootParts[i].StartsWith("rows=", StringComparison.Ordinal))
                 {
                     int parsedRows;
@@ -1958,10 +1963,11 @@ internal sealed class AtlasWindow : Form
             lootOverlayScaleX = lootScaleX;
             lootOverlayScaleY = lootScaleY;
             lootOverlayOpacity = lootOpacity;
+            lootOverlayTransparent = lootTransparent;
             lootOverlayRows = lootRows;
             lootOverlayCollapsed = lootCollapsed;
             lootOverlayEdit = lootEdit;
-            if (environment != null) ApplyLootConfigure(lootCorner, lootX, lootY, lootScaleX, lootScaleY, lootOpacity, lootRows, lootCollapsed, lootEdit);
+            if (environment != null) ApplyLootConfigure(lootCorner, lootX, lootY, lootScaleX, lootScaleY, lootOpacity, lootRows, lootCollapsed, lootEdit, lootTransparent);
             return;
         }
         if (signal == "hide")
@@ -1972,6 +1978,7 @@ internal sealed class AtlasWindow : Form
             pendingMove = false;
             pendingHidden = false;
             pendingOpacity = 0.85;
+            pendingTransparent = false;
             pendingScaleX = 1.0;
             pendingScaleY = 1.0;
             if (overlay != null) overlay.HideOverlay();
@@ -1983,13 +1990,14 @@ internal sealed class AtlasWindow : Form
         string corner = parts.Length > 0 && parts[0].Length > 0 ? parts[0] : "tr";
         int x = 0, y = 0;
         bool hasPos = parts.Length >= 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out y);
-        bool move = false, hidden = false;
+        bool move = false, hidden = false, transparent = false;
         double scaleX = 1.0, scaleY = 1.0;
         double opacity = 0.85;
         for (int i = 3; i < parts.Length; i++)
         {
             if (parts[i] == "move") move = true;
             else if (parts[i] == "hidden") hidden = true;
+            else if (parts[i] == "transparent") transparent = true;
             else if (parts[i].StartsWith("opacity=", StringComparison.Ordinal))
             {
                 double parsedOpacity;
@@ -2021,25 +2029,26 @@ internal sealed class AtlasWindow : Form
         pendingMove = move;
         pendingHidden = hidden;
         pendingOpacity = opacity;
+        pendingTransparent = transparent;
         pendingScaleX = scaleX;
         pendingScaleY = scaleY;
-        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, scaleX, scaleY, opacity);
+        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, scaleX, scaleY, opacity, transparent);
     }
 
-    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double scaleX, double scaleY, double opacity)
+    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double scaleX, double scaleY, double opacity, bool transparent)
     {
         if (closing || environment == null) return;
         if (overlay == null || overlay.IsDisposed)
             overlay = new OverlayWindow(environment);
-        overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
+        overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity, transparent);
     }
 
-    private void ApplyLootConfigure(string corner, int? x, int? y, double scaleX, double scaleY, double opacity, int rows, bool collapsed, bool edit)
+    private void ApplyLootConfigure(string corner, int? x, int? y, double scaleX, double scaleY, double opacity, int rows, bool collapsed, bool edit, bool transparent)
     {
         if (closing || environment == null) return;
         if (lootOverlay == null || lootOverlay.IsDisposed)
             lootOverlay = new LootOverlayWindow(environment);
-        lootOverlay.Configure(corner, x, y, scaleX, scaleY, opacity, rows, collapsed, edit);
+        lootOverlay.Configure(corner, x, y, scaleX, scaleY, opacity, rows, collapsed, edit, transparent);
     }
 
     private void HandleLootEvent(string json)
@@ -2055,7 +2064,7 @@ internal sealed class AtlasWindow : Form
         if (lootOverlay == null || lootOverlay.IsDisposed)
         {
             lootOverlay = new LootOverlayWindow(environment);
-            lootOverlay.Configure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit);
+            lootOverlay.Configure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit, lootOverlayTransparent);
         }
         lootOverlay.PushLoot(json);
     }
@@ -2105,6 +2114,7 @@ internal sealed class OverlayWindow : Form
     private bool hidden;
     private bool hoverHot;
     private double opacityLevel = OpacityLevel;
+    private bool transparentInterface;
     private double scaleX = 1.0;
     private double scaleY = 1.0;
     private double postedScaleX = 1.0;
@@ -2125,6 +2135,8 @@ internal sealed class OverlayWindow : Form
     private const int HotspotHeight = 40;
     private const double MinScale = 0.5;
     private const double MaxScale = 2.0;
+    private static readonly Color NormalBackColor = Color.FromArgb(13, 17, 23);
+    private static readonly Color ClearKeyColor = Color.FromArgb(1, 0, 1);
     private const double OpacityLevel = 0.85;
     private const double HiddenOpacityLevel = 0.1;
     private const double FollowTau = 0.038;
@@ -2163,10 +2175,12 @@ internal sealed class OverlayWindow : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.FromArgb(13, 17, 23);
+        AllowTransparency = true;
+        BackColor = NormalBackColor;
         Opacity = OpacityLevel;
         Size = new Size(PanelWidth, panelHeight);
         web = new WebView2 { Dock = DockStyle.Fill };
+        web.DefaultBackgroundColor = Color.Transparent;
         Controls.Add(web);
         animTimer.Interval = 15;
         animTimer.Tick += delegate { OnAnimTick(); };
@@ -2182,11 +2196,14 @@ internal sealed class OverlayWindow : Form
         ApplyClickThrough(!moveMode && !hoverHot);
     }
 
-    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden, double nextScaleX, double nextScaleY, double nextOpacity)
+    public void ShowCorner(string nextCorner, int? x, int? y, bool move, bool hidden, double nextScaleX, double nextScaleY, double nextOpacity, bool transparent)
     {
         corner = string.IsNullOrEmpty(nextCorner) ? "tr" : nextCorner;
         moveMode = move;
         this.hidden = hidden;
+        bool transparencyChanged = transparent != transparentInterface;
+        transparentInterface = transparent;
+        ApplyInterfaceTransparency();
         opacityLevel = Math.Round(Math.Max(0.2, Math.Min(1.0, nextOpacity)), 2);
         if (!resizing)
         {
@@ -2210,6 +2227,8 @@ internal sealed class OverlayWindow : Form
         active = true;
         if (!foregroundTimer.Enabled) foregroundTimer.Start();
         UpdateForegroundVisibility(true);
+        ApplyOpacity();
+        if (transparencyChanged) PostTransparency();
         PostScale();
     }
 
@@ -2256,10 +2275,36 @@ internal sealed class OverlayWindow : Form
 
     private void ApplyOpacity()
     {
+        double content = transparentInterface ? 1.0 : opacityLevel;
         double next = hidden && !moveMode && !hoverHot
             ? HiddenOpacityLevel
-            : (moveMode || hoverHot ? Math.Max(OpacityLevel, opacityLevel) : opacityLevel);
+            : (moveMode || hoverHot ? Math.Max(OpacityLevel, content) : content);
         if (Math.Abs(Opacity - next) > 0.001) Opacity = next;
+    }
+
+    private void ApplyInterfaceTransparency()
+    {
+        if (transparentInterface)
+        {
+            if (TransparencyKey != ClearKeyColor) TransparencyKey = ClearKeyColor;
+            if (BackColor != ClearKeyColor) BackColor = ClearKeyColor;
+        }
+        else
+        {
+            if (TransparencyKey != Color.Empty) TransparencyKey = Color.Empty;
+            if (BackColor != NormalBackColor) BackColor = NormalBackColor;
+        }
+    }
+
+    private void PostTransparency()
+    {
+        if (IsDisposed) return;
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null) core.PostWebMessageAsString("t:" + (transparentInterface ? "1" : "0"));
+        }
+        catch { }
     }
 
     private void ApplyZoom()
@@ -2329,6 +2374,7 @@ internal sealed class OverlayWindow : Form
             {
                 ApplyZoom();
                 SyncClickThrough();
+                PostTransparency();
                 PostScale();
                 if (!args.IsSuccess) PortalLog.Write("overlay navigation failed " + args.WebErrorStatus);
             };
@@ -2719,6 +2765,7 @@ internal sealed class LootOverlayWindow : Form
     private double postedScaleX = 1.0;
     private double postedScaleY = 1.0;
     private double activeOpacity = VisibleOpacity;
+    private bool transparentInterface;
     private int rows = 5;
     private bool collapsed;
     private bool editMode;
@@ -2739,6 +2786,8 @@ internal sealed class LootOverlayWindow : Form
     private const int HideDelayMs = 3000;
     private const double MinScale = 0.5;
     private const double MaxScale = 2.0;
+    private static readonly Color NormalBackColor = Color.FromArgb(21, 16, 28);
+    private static readonly Color ClearKeyColor = Color.FromArgb(1, 0, 1);
     private const double VisibleOpacity = 0.94;
     private const double WarmOpacity = 0.01;
     private const double FollowTau = 0.038;
@@ -2779,10 +2828,12 @@ internal sealed class LootOverlayWindow : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.FromArgb(21, 16, 28);
+        AllowTransparency = true;
+        BackColor = NormalBackColor;
         Opacity = 0;
         Size = new Size(PanelWidth, panelHeight);
         web = new WebView2 { Dock = DockStyle.Fill };
+        web.DefaultBackgroundColor = Color.Transparent;
         Controls.Add(web);
         hideTimer.Interval = HideDelayMs;
         hideTimer.Tick += delegate { OnHideTick(); };
@@ -2808,15 +2859,18 @@ internal sealed class LootOverlayWindow : Form
         ApplyPassThrough(true, !editMode);
     }
 
-    public void Configure(string nextCorner, int? x, int? y, double nextScaleX, double nextScaleY, double nextOpacity, int nextRows, bool nextCollapsed, bool edit)
+    public void Configure(string nextCorner, int? x, int? y, double nextScaleX, double nextScaleY, double nextOpacity, int nextRows, bool nextCollapsed, bool edit, bool transparent)
     {
         if (IsDisposed || closingForm) return;
         string next = string.IsNullOrEmpty(nextCorner) ? "br" : nextCorner;
         bool cornerChanged = next != corner;
         bool editChanged = edit != editMode;
+        bool transparencyChanged = transparent != transparentInterface;
         double clampedOpacity = Math.Round(Math.Max(0.2, Math.Min(1.0, nextOpacity)), 2);
         int clampedRows = Math.Max(1, Math.Min(5, nextRows));
-        bool optionsChanged = nextCollapsed != collapsed || clampedRows != rows || Math.Abs(clampedOpacity - activeOpacity) > 0.0001;
+        bool optionsChanged = nextCollapsed != collapsed || clampedRows != rows || Math.Abs(clampedOpacity - activeOpacity) > 0.0001 || transparencyChanged;
+        transparentInterface = transparent;
+        ApplyInterfaceTransparency();
         int? prevX = savedX;
         int? prevY = savedY;
         corner = next;
@@ -2935,7 +2989,26 @@ internal sealed class LootOverlayWindow : Form
 
     private double BrightOpacity()
     {
-        return Math.Max(VisibleOpacity, activeOpacity);
+        return transparentInterface ? 1.0 : Math.Max(VisibleOpacity, activeOpacity);
+    }
+
+    private double ContentOpacity()
+    {
+        return transparentInterface ? 1.0 : activeOpacity;
+    }
+
+    private void ApplyInterfaceTransparency()
+    {
+        if (transparentInterface)
+        {
+            if (TransparencyKey != ClearKeyColor) TransparencyKey = ClearKeyColor;
+            if (BackColor != ClearKeyColor) BackColor = ClearKeyColor;
+        }
+        else
+        {
+            if (TransparencyKey != Color.Empty) TransparencyKey = Color.Empty;
+            if (BackColor != NormalBackColor) BackColor = NormalBackColor;
+        }
     }
 
     public void PushLoot(string rowJson)
@@ -2996,6 +3069,8 @@ internal sealed class LootOverlayWindow : Form
         foregroundAllowed = true;
         lootVisible = false;
         queue.Clear();
+        transparentInterface = false;
+        ApplyInterfaceTransparency();
         if (IsDisposed) return;
         PostClear();
         PostEdit(false);
@@ -3160,7 +3235,7 @@ internal sealed class LootOverlayWindow : Form
             return;
         }
         if (!Visible) Show();
-        double targetOpacity = editMode ? BrightOpacity() : activeOpacity;
+        double targetOpacity = editMode ? BrightOpacity() : ContentOpacity();
         if (Math.Abs(Opacity - targetOpacity) > 0.001) Opacity = targetOpacity;
         ApplyPassThrough(true, !editMode);
     }
@@ -3450,7 +3525,7 @@ internal sealed class LootOverlayWindow : Form
         {
             CoreWebView2 core = web.CoreWebView2;
             if (core != null)
-                core.PostWebMessageAsJson("{\"type\":\"edit\",\"active\":" + (active ? "true" : "false") + ",\"corner\":\"" + EffectiveCorner() + "\",\"collapsed\":" + (collapsed ? "true" : "false") + ",\"rows\":" + rows + ",\"opacity\":" + activeOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}");
+                core.PostWebMessageAsJson("{\"type\":\"edit\",\"active\":" + (active ? "true" : "false") + ",\"corner\":\"" + EffectiveCorner() + "\",\"collapsed\":" + (collapsed ? "true" : "false") + ",\"rows\":" + rows + ",\"opacity\":" + activeOpacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ",\"transparent\":" + (transparentInterface ? "true" : "false") + "}");
         }
         catch { }
     }

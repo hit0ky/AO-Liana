@@ -83,24 +83,34 @@ class Reader {
     }
     return value;
   }
+  varintNumber(maxBytes) {
+    let value = 0;
+    let factor = 1;
+    for (let i = 0; i < maxBytes; i++) {
+      const b = this.u8();
+      value += (b & 0x7f) * factor;
+      if ((b & 0x80) === 0) return value;
+      factor *= 128;
+    }
+    return value;
+  }
   compressedInt() {
-    const v = this.varint(5);
-    const z = (v >> 1n) ^ -(v & 1n);
-    return Number(z);
+    const v = this.varintNumber(5);
+    return (v & 1) ? -Math.ceil(v / 2) : v / 2;
   }
   compressedLong() {
     const v = this.varint(10);
     return safeBig((v >> 1n) ^ -(v & 1n));
   }
   string() {
-    const n = Number(this.varint(5));
+    const n = this.varintNumber(5);
     this.need(n);
     const s = this.buf.toString('utf8', this.pos, this.pos + n);
     this.pos += n;
     return s;
   }
   count() {
-    const n = Number(this.varint(5));
+    const n = this.varintNumber(5);
     if (!Number.isSafeInteger(n) || n < 0 || n > MAX_ELEMENTS) throw new Error('Corrupt collection length');
     return n;
   }
@@ -364,8 +374,7 @@ export class PhotonDecoder {
       }
       let offset = 12;
       if (flags === 0xcc) offset += 4;
-      const keys = [...this.fragments.keys()];
-      if (keys.length && timestamp - (this.lastExpire || 0) > 1000) {
+      if (this.fragments.size && timestamp - (this.lastExpire || 0) > 1000) {
         this.lastExpire = timestamp;
         this.expire(timestamp);
       }

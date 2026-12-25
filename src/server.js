@@ -167,11 +167,28 @@ async function cachedFile(relative) {
   return body;
 }
 const imageCache = new Map();
+const imageInflight = new Map();
 const IMAGE_CACHE_LIMIT = 200;
 function rememberImage(key, body) {
   if (body.length > 512 * 1024) return;
   if (imageCache.size >= IMAGE_CACHE_LIMIT) imageCache.delete(imageCache.keys().next().value);
   imageCache.set(key, body);
+}
+async function loadImage(key, url) {
+  const hit = imageCache.get(key);
+  if (hit) return hit;
+  let pending = imageInflight.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) return null;
+      const body = Buffer.from(await response.arrayBuffer());
+      rememberImage(key, body);
+      return body;
+    })().finally(() => imageInflight.delete(key));
+    imageInflight.set(key, pending);
+  }
+  return pending;
 }
 async function upstream(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json' } });
@@ -456,24 +473,14 @@ const server = http.createServer(async (req, res) => {
     }
     const imageId = url.pathname.match(/^\/item-image\/([A-Z0-9_@.-]{2,100})$/);
     if (imageId) {
-      const key = 'item:' + imageId[1];
-      const hit = imageCache.get(key);
-      if (hit) return sendImage(res, hit);
-      const response = await fetch('https://render.albiononline.com/v1/item/' + encodeURIComponent(imageId[1]) + '.png?quality=1', { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
-      const body = Buffer.from(await response.arrayBuffer());
-      rememberImage(key, body);
+      const body = await loadImage('item:' + imageId[1], 'https://render.albiononline.com/v1/item/' + encodeURIComponent(imageId[1]) + '.png?quality=1');
+      if (!body) return send(res, 404, { error: 'Иконка не найдена' });
       return sendImage(res, body);
     }
     const spellName = url.pathname.match(/^\/spell-image\/([A-Za-z0-9_]{2,80})$/);
     if (spellName) {
-      const key = 'spell:' + spellName[1];
-      const hit = imageCache.get(key);
-      if (hit) return sendImage(res, hit);
-      const response = await fetch('https://render.albiononline.com/v1/spell/' + encodeURIComponent(spellName[1]) + '.png', { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) return send(res, 404, { error: 'Иконка не найдена' });
-      const body = Buffer.from(await response.arrayBuffer());
-      rememberImage(key, body);
+      const body = await loadImage('spell:' + spellName[1], 'https://render.albiononline.com/v1/spell/' + encodeURIComponent(spellName[1]) + '.png');
+      if (!body) return send(res, 404, { error: 'Иконка не найдена' });
       return sendImage(res, body);
     }
     const asset = url.pathname.match(/^\/assets\/([A-Za-z0-9_-]+)\.png$/);
@@ -504,7 +511,7 @@ server.listen(port, '127.0.0.1', () => {
 const captureWatch = setInterval(() => {
   const current = overlay.get();
   if (!current.enabled && !current.loot.enabled) return;
-  const status = capture.state().status;
+  const status = capture.status();
   if (status === 'stopped' || status === 'error') ensureCapture();
 }, 5000);
 captureWatch.unref?.();
@@ -513,7 +520,7 @@ const encodeAlertField = value => Buffer.from(String(value ?? ''), 'utf8').toStr
 const alertWatch = setInterval(() => {
   if (!DESKTOP_MODE) return;
   if (overlay.get().buffAlerts === false) { alertSeen.clear(); return; }
-  if (capture.state().status !== 'running') { alertSeen.clear(); return; }
+  if (capture.status() !== 'running') { alertSeen.clear(); return; }
   let alerts = [];
   try { alerts = collectBuffAlerts(capture.buffs(), Date.now(), alertSeen); } catch { return; }
   for (const alert of alerts) {

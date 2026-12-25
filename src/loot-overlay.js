@@ -32,6 +32,8 @@ let lastHeight = 0;
 let heightFrame = 0;
 let editing = false;
 let collapsed = false;
+let transparentUi = false;
+let simpleUi = false;
 let maxRows = 5;
 let latestRow = null;
 let corner = 'br';
@@ -175,6 +177,24 @@ function applyCollapsed(active) {
   scheduleHeight();
 }
 
+function applyTransparent(active) {
+  const next = active === true;
+  if (next === transparentUi && document.documentElement.classList.contains('clear-ui') === next) return;
+  transparentUi = next;
+  document.documentElement.classList.toggle('clear-ui', transparentUi);
+}
+
+function readSimpleUi() {
+  try { return localStorage.getItem('avalon-simplified-ui') === '1'; } catch { return false; }
+}
+
+function applySimpleUi(active) {
+  const next = active === true;
+  if (next === simpleUi && document.documentElement.classList.contains('simple-ui') === next) return;
+  simpleUi = next;
+  document.documentElement.classList.toggle('simple-ui', simpleUi);
+}
+
 function applyEditing(active) {
   const next = active === true;
   if (next === editing) return;
@@ -269,6 +289,7 @@ function handleMessage(raw) {
     if (typeof data.corner === 'string') { localDragPosition = false; setCorner(data.corner); }
     if (typeof data.collapsed === 'boolean') applyCollapsed(data.collapsed);
     if (typeof data.rows === 'number') applyRows(data.rows);
+    if (typeof data.transparent === 'boolean') applyTransparent(data.transparent);
     applyEditing(data.active === true);
     return;
   }
@@ -285,7 +306,7 @@ function syncLanguage() {
 }
 
 async function pollState() {
-  if (stateBusy) return;
+  if (stateBusy || document.hidden) return;
   stateBusy = true;
   try {
     const [cfg, edit] = await Promise.all([
@@ -301,6 +322,8 @@ async function pollState() {
       }
       applyCollapsed(loot.collapsed === true);
       applyRows(loot.rows);
+      applyTransparent(loot.transparent === true);
+      applySimpleUi(readSimpleUi());
       if (!pointerMode && performance.now() - lastScaleMsg > 1500) setUiScale(loot.scaleY);
     }
     applyEditing(cfg?.loot?.enabled === true && edit?.active === true);
@@ -312,7 +335,7 @@ async function pollState() {
 
 // Rows also arrive over WebView2 messages; this feed keeps the overlay working even if a message is missed.
 async function pollLoot() {
-  if (feedBusy || !lootEnabled) return;
+  if (feedBusy || !lootEnabled || document.hidden) return;
   feedBusy = true;
   try {
     const res = await fetch('/api/overlay/loot-feed?after=' + feedAfter).then(r => r.json());
@@ -404,7 +427,10 @@ Promise.all([
 
 refreshLabels();
 document.body.dataset.corner = corner;
+applySimpleUi(readSimpleUi());
+window.addEventListener('storage', event => { if (event.key === 'avalon-simplified-ui') applySimpleUi(event.newValue === '1'); });
 if (window.ResizeObserver) new ResizeObserver(scheduleHeight).observe(stage || root);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncLanguage(); void pollState(); void pollLoot(); } });
 setInterval(syncLanguage, 1000);
 setInterval(() => void pollState(), 500);
 setInterval(() => void pollLoot(), 250);

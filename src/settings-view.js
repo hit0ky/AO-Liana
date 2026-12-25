@@ -350,6 +350,7 @@ export function settingsBody(settings, prefs = {}, h = {}) {
   const I = typeof h.I === 'function' ? h.I : () => '';
   const region = prefs.region || 'eu';
   const theme = THEMES.some(item => item.id === prefs.theme) ? prefs.theme : DEFAULT_THEME;
+  const simplified = prefs.simplified === true;
 
   const header = '<div class="page-head"><div><h1>' + esc(t('Настройки')) + '</h1>' +
     '<p>' + esc(t('Язык, регион, тема оформления, размер окна и автозапуск с Albion Online.')) + '</p></div></div>';
@@ -393,6 +394,17 @@ export function settingsBody(settings, prefs = {}, h = {}) {
             '</div>' +
             '<div class="section-label settings-section-label">' + esc(t('Тема окна')) + '</div>' +
             '<div class="theme-grid" role="radiogroup" aria-label="' + esc(t('Тема окна')) + '">' + themeOptions + '</div>' +
+          '</div>' +
+        '</section>' +
+        '<section class="panel settings-panel">' +
+          '<div class="panel-head"><div class="panel-title">' + I('overlay') + esc(t('Производительность')) + '</div></div>' +
+          '<div class="pad stack">' +
+            '<label class="settings-toggle">' +
+              '<input type="checkbox" data-setting-simplified' + (simplified ? ' checked' : '') + '>' +
+              '<span><b>' + esc(t('Упрощённый интерфейс')) + '</b>' +
+              '<small>' + esc(t('Отключает анимации, размытие, тени и фоновые эффекты в приложении и оверлеях для большей производительности.')) + '</small></span>' +
+            '</label>' +
+            '<p class="muted settings-hint">' + esc(t('Подходит для слабых компьютеров: интерфейс остаётся полностью рабочим, но рисуется проще.')) + '</p>' +
           '</div>' +
         '</section>' +
       '</div>' +

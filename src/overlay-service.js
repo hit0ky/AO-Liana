@@ -38,6 +38,7 @@ function sanitizeLoot(patch, base) {
   if (rows !== null) next.rows = rows;
   const opacity = opacityValue(patch.opacity);
   if (opacity !== null) next.opacity = opacity;
+  if (typeof patch.transparent === 'boolean') next.transparent = patch.transparent;
   applyScale(next, patch);
   return next;
 }
@@ -55,6 +56,7 @@ function sanitize(patch, base) {
   if (patch.y === null || typeof patch.y === 'number') next.y = coord(patch.y);
   const opacity = opacityValue(patch.opacity);
   if (opacity !== null) next.opacity = opacity;
+  if (typeof patch.transparent === 'boolean') next.transparent = patch.transparent;
   applyScale(next, patch);
   if (patch.loot && typeof patch.loot === 'object' && !Array.isArray(patch.loot)) next.loot = sanitizeLoot(patch.loot, base.loot);
   return next;
@@ -75,7 +77,7 @@ export function createOverlayService({ configPath = '', onSignal = () => {} } = 
     const coords = config.x === null || config.y === null ? '::' : ':' + config.x + ':' + config.y;
     const opacity = Math.abs(config.opacity - OVERLAY_OPACITY_DEFAULT) > 0.0001 ? ':opacity=' + config.opacity : '';
     const scale = scaleSuffix(config.scaleX, config.scaleY);
-    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : '') + opacity + scale);
+    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : '') + opacity + scale + (config.transparent ? ':transparent' : ''));
   };
   const lootSignal = () => {
     if (!config.loot.enabled) {
@@ -88,7 +90,7 @@ export function createOverlayService({ configPath = '', onSignal = () => {} } = 
     const scale = scaleSuffix(config.loot.scaleX, config.loot.scaleY);
     const rows = config.loot.rows !== LOOT_ROWS_DEFAULT ? ':rows=' + config.loot.rows : '';
     const opacity = Math.abs(config.loot.opacity - LOOT_OPACITY_DEFAULT) > 0.0001 ? ':opacity=' + config.loot.opacity : '';
-    onSignal('loot-show:' + config.loot.corner + coords + scale + (config.loot.collapsed ? ':collapsed' : '') + rows + opacity + (lootEditing ? ':edit' : ''));
+    onSignal('loot-show:' + config.loot.corner + coords + scale + (config.loot.collapsed ? ':collapsed' : '') + rows + opacity + (config.loot.transparent ? ':transparent' : '') + (lootEditing ? ':edit' : ''));
   };
   const signal = () => { mainSignal(); lootSignal(); };
   return {

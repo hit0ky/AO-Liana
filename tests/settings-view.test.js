@@ -72,6 +72,25 @@ test('settings view renders loading, error and full controls in both languages',
   assert.doesNotMatch(spanish, /Автозапуск/);
 });
 
+test('settings view renders simplified interface toggle and translates it', () => {
+  const settings = { version: 1, autostart: false, width: 0, height: 0 };
+  const off = settingsBody(settings, { language: 'ru' });
+  assert.doesNotMatch(off, /data-setting-simplified checked/);
+  assert.match(off, /Упрощённый интерфейс/);
+  assert.match(off, /Производительность/);
+  const on = settingsBody(settings, { language: 'ru', simplified: true });
+  assert.match(on, /data-setting-simplified checked/);
+  const english = settingsBody(settings, { language: 'en', simplified: true });
+  assert.match(english, /Simplified interface/);
+  assert.match(english, /Performance/);
+  assert.match(english, /data-setting-simplified checked/);
+  assert.equal(english.includes('Упрощённый интерфейс'), false);
+  const german = settingsBody(settings, { language: 'de' });
+  assert.match(german, /Vereinfachte Oberfläche/);
+  const spanish = settingsBody(settings, { language: 'es' });
+  assert.match(spanish, /Interfaz simplificado/);
+});
+
 test('settings view escapes injected values through provided helpers', () => {
   const calls = [];
   const html = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {

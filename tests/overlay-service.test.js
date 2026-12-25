@@ -231,7 +231,7 @@ test('overlay service migrates legacy stored scale for both overlays', () => {
     assert.equal(service.get().scaleX, 1.3);
     assert.equal(service.get().scaleY, 1.3);
     assert.equal('scale' in service.get(), false);
-    assert.deepEqual(service.get().loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 0.75, scaleY: 0.75 });
+    assert.deepEqual(service.get().loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 0.75, scaleY: 0.75 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -243,20 +243,20 @@ test('overlay service sanitizes, persists and signals the loot overlay config', 
     const configPath = path.join(dir, 'overlay.json');
     const signals = [];
     const service = createOverlayService({ configPath, onSignal: value => signals.push(value) });
-    assert.deepEqual(service.get().loot, { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 });
+    assert.deepEqual(service.get().loot, { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1, scaleY: 1 });
     service.update({ enabled: true, corner: 'tr' });
     assert.deepEqual(signals, ['show:tr::']);
 
     const enabled = service.update({ loot: { enabled: true } });
-    assert.deepEqual(enabled.loot, { enabled: true, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 });
+    assert.deepEqual(enabled.loot, { enabled: true, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1, scaleY: 1 });
     assert.deepEqual(signals.slice(-2), ['show:tr::', 'loot-show:br']);
 
     const moved = service.update({ loot: { corner: 'tl', scaleX: 1.257, scaleY: 0.756 } });
-    assert.deepEqual(moved.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1.26, scaleY: 0.76 });
+    assert.deepEqual(moved.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.26, scaleY: 0.76 });
     assert.deepEqual(signals.slice(-2), ['show:tr::', 'loot-show:tl:sx=1.26:sy=0.76']);
 
     const sanitized = service.update({ loot: { corner: 'nowhere', scaleX: 'big', enabled: 'yes' } });
-    assert.deepEqual(sanitized.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1.26, scaleY: 0.76 });
+    assert.deepEqual(sanitized.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.26, scaleY: 0.76 });
     assert.equal(service.update({ loot: { scaleX: 9 } }).loot.scaleX, 2);
     assert.equal(service.update({ loot: { scaleY: 0.01 } }).loot.scaleY, 0.5);
     assert.equal(service.update({ loot: { scaleY: Number.NaN } }).loot.scaleY, 0.5);
@@ -264,9 +264,9 @@ test('overlay service sanitizes, persists and signals the loot overlay config', 
     assert.equal(signals[signals.length - 1], 'loot-show:tl:sx=2:sy=0.5');
 
     const stored = JSON.parse(readFileSync(configPath, 'utf8'));
-    assert.deepEqual(stored.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 2, scaleY: 0.5 });
+    assert.deepEqual(stored.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 2, scaleY: 0.5 });
     const reloaded = createOverlayService({ configPath });
-    assert.deepEqual(reloaded.get().loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 2, scaleY: 0.5 });
+    assert.deepEqual(reloaded.get().loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 2, scaleY: 0.5 });
     const reloadSignals = [];
     const listening = createOverlayService({ configPath, onSignal: value => reloadSignals.push(value) });
     listening.signal();
@@ -294,11 +294,11 @@ test('overlay service stores and signals the custom loot overlay position', () =
     assert.deepEqual(signals, ['hide', 'loot-show:br']);
 
     const placed = service.update({ loot: { x: 320.4, y: -12.6 } });
-    assert.deepEqual(placed.loot, { enabled: true, collapsed: false, corner: 'br', x: 320, y: -13, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 });
+    assert.deepEqual(placed.loot, { enabled: true, collapsed: false, corner: 'br', x: 320, y: -13, rows: 5, opacity: 0.94, transparent: false, scaleX: 1, scaleY: 1 });
     assert.equal(signals[signals.length - 1], 'loot-show:br:320:-13');
 
     const scaled = service.update({ loot: { x: 50, y: 60, scaleX: 1.25, scaleY: 0.8 } });
-    assert.deepEqual(scaled.loot, { enabled: true, collapsed: false, corner: 'br', x: 50, y: 60, rows: 5, opacity: 0.94, scaleX: 1.25, scaleY: 0.8 });
+    assert.deepEqual(scaled.loot, { enabled: true, collapsed: false, corner: 'br', x: 50, y: 60, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.25, scaleY: 0.8 });
     assert.equal(signals[signals.length - 1], 'loot-show:br:50:60:sx=1.25:sy=0.8');
     service.setLootEdit(true);
     assert.equal(signals[signals.length - 1], 'loot-show:br:50:60:sx=1.25:sy=0.8:edit');
@@ -315,11 +315,11 @@ test('overlay service stores and signals the custom loot overlay position', () =
     assert.equal(signals[signals.length - 1], 'loot-show:br:sx=1.25:sy=0.8');
 
     const reset = service.update({ loot: { x: null, y: null } });
-    assert.deepEqual(reset.loot, { enabled: true, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1.25, scaleY: 0.8 });
+    assert.deepEqual(reset.loot, { enabled: true, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.25, scaleY: 0.8 });
     assert.equal(signals[signals.length - 1], 'loot-show:br:sx=1.25:sy=0.8');
 
     const again = service.update({ loot: { x: 111, y: 222 } });
-    assert.deepEqual(again.loot, { enabled: true, collapsed: false, corner: 'br', x: 111, y: 222, rows: 5, opacity: 0.94, scaleX: 1.25, scaleY: 0.8 });
+    assert.deepEqual(again.loot, { enabled: true, collapsed: false, corner: 'br', x: 111, y: 222, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.25, scaleY: 0.8 });
     const stored = JSON.parse(readFileSync(configPath, 'utf8'));
     assert.equal(stored.loot.x, 111);
     assert.equal(stored.loot.y, 222);
@@ -395,6 +395,40 @@ test('overlay service accepts and persists the buffs widget', () => {
     const stored = JSON.parse(readFileSync(configPath, 'utf8'));
     assert.deepEqual(stored.widgets, ['buffs', 'portal']);
     assert.deepEqual(createOverlayService({ configPath }).get().widgets, ['buffs', 'portal']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('overlay service sanitizes, persists and signals transparent interface', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-clear-'));
+  try {
+    const configPath = path.join(dir, 'overlay.json');
+    const signals = [];
+    const service = createOverlayService({ configPath, onSignal: value => signals.push(value) });
+    assert.equal(service.get().transparent, false);
+    assert.equal(service.get().loot.transparent, false);
+
+    const on = service.update({ enabled: true, corner: 'bl', transparent: true });
+    assert.equal(on.transparent, true);
+    assert.deepEqual(signals, ['show:bl:::transparent']);
+    const loot = service.update({ loot: { enabled: true, transparent: true } });
+    assert.equal(loot.loot.transparent, true);
+    assert.deepEqual(signals.slice(-2), ['show:bl:::transparent', 'loot-show:br:transparent']);
+    assert.equal(service.update({ transparent: 'yes' }).transparent, true);
+    assert.equal(service.update({ loot: { transparent: 'no' } }).loot.transparent, true);
+
+    const stored = JSON.parse(readFileSync(configPath, 'utf8'));
+    assert.equal(stored.transparent, true);
+    assert.equal(stored.loot.transparent, true);
+    const reloadSignals = [];
+    createOverlayService({ configPath, onSignal: value => reloadSignals.push(value) }).signal();
+    assert.deepEqual(reloadSignals, ['show:bl:::transparent', 'loot-show:br:transparent']);
+
+    const off = service.update({ transparent: false, loot: { transparent: false } });
+    assert.equal(off.transparent, false);
+    assert.equal(off.loot.transparent, false);
+    assert.deepEqual(signals.slice(-2), ['show:bl::', 'loot-show:br']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

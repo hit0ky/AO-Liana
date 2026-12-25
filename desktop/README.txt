@@ -1,4 +1,4 @@
-AO Liana 2.7.2 for Windows x64
+AO Liana 2.7.3 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.2:
-- The Liana buff reminder popup now animates smoothly: it fades and slides in on appear, fades and slides out on close, and queued reminders transition without flicker.
+What's new in 2.7.3:
+- Fully transparent interface mode for the overlay and loot overlay: background, borders and backing panels disappear, leaving only icons and text.
+- Added a simplified interface for low-end PCs: Settings -> Performance turns off animations, transitions, blur, shadows, filters and background gradients in the app and overlays.
+- Improved tracker, Photon packet and overlay performance.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -158,7 +160,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.2 для Windows x64
+AO Liana 2.7.3 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -167,8 +169,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.2:
-- Всплывающее напоминание Лианы о баффах теперь появляется плавно — с лёгким сдвигом и fade-in, а при закрытии плавно растворяется и уезжает вверх; очередь напоминаний сменяется без мигания.
+Что нового в 2.7.3:
+- Полностью прозрачный режим интерфейса для оверлея и оверлея добычи: фон, рамки и подложки исчезают, остаются только иконки и текст.
+- Добавлен упрощённый интерфейс для слабых ПК: в «Настройках -> Производительность» отключаются анимации, переходы, размытие, тени, фильтры и фоновые градиенты в приложении и оверлеях.
+- Повышена производительность трекера, обработки Photon-пакетов и оверлеев.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

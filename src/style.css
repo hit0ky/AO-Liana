@@ -460,6 +460,11 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .overlay-opacity-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:650;color:#d6cce1}
 .overlay-opacity-head b{color:var(--teal2);font-variant-numeric:tabular-nums}
 .overlay-opacity input[type=range]{width:100%;margin:0;padding:0;border:0;background:transparent;accent-color:var(--teal);cursor:pointer}
+.overlay-opacity.disabled{opacity:.6}
+.overlay-opacity input[type=range]:disabled{cursor:not-allowed}
+.overlay-transparent-toggle{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(145deg,#0d1a1e,#0b080f);font-weight:600}
+.overlay-transparent-toggle .icon{color:var(--teal)}
+html[data-theme="light"] .overlay-transparent-toggle{background:linear-gradient(145deg,#f5f9fc,#eef2f8);border-color:var(--line)}
 /* Topbar live stats */
 .topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;height:auto;min-height:65px;padding-top:6px;padding-bottom:6px}
 .crumb{min-width:0;white-space:nowrap}
@@ -1447,3 +1452,16 @@ html[data-theme="light"] .route-check-badge{background:#e3f7ee;border-color:#8bc
 .buff-alert-time{color:var(--teal2)}
 html[data-theme="light"] .buff-alert-card{background:#fff;border-color:var(--teal-line);box-shadow:0 10px 28px #23334d33}
 @media(prefers-reduced-motion:reduce){.buff-alert,.buff-alert-mascot .mascot-img{transition:none!important;animation:none!important}}
+
+/* Simplified interface: flat background, no animations, blur, shadows or decorative filters */
+html.simple-ui,html.simple-ui body{background:var(--bg)!important}
+html.simple-ui *,html.simple-ui *::before,html.simple-ui *::after{animation:none!important;transition:none!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;scroll-behavior:auto!important}
+html.simple-ui .update-spinner,html.simple-ui .update-pill-spin{animation:update-spin .8s linear infinite!important}
+html.simple-ui .update-progress.indeterminate i{animation:update-slide 1.2s ease-in-out infinite!important}
+html.simple-ui .mascot-img,html.simple-ui .brand-mark,html.simple-ui .map-svg .node-disc,html.simple-ui .map-svg .node:hover .node-disc{filter:none!important}
+html.simple-ui .metric,html.simple-ui .zone-emblem,html.simple-ui .buff-alert-mascot{background:var(--panel)!important}
+html.simple-ui .metric-icon{background:var(--panel2)!important}
+html.simple-ui .overlay-checks{background:var(--bg)!important}
+html.simple-ui .dps-bar{background:var(--bar)!important}
+html.simple-ui .fame-track i{background:var(--teal)!important}
+html.simple-ui .welcome-lang{background:var(--panel)!important}

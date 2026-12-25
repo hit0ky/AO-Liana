@@ -782,6 +782,7 @@ export function createCaptureService({
   }
 
   function state() {
+    const now = Date.now();
     const traffic = {
       datagrams: decoder.stats.packets,
       events: decoder.stats.events,
@@ -802,8 +803,8 @@ export function createCaptureService({
       lastPacketAt,
       trackingMs: Math.round(trackingElapsed()),
       traffic,
-      ...tracker.snapshot({ now: Date.now() }),
-      serverTime: Date.now()
+      ...tracker.snapshot({ now }),
+      serverTime: now
     };
   }
 
@@ -895,5 +896,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, status: () => status, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }
