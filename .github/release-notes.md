@@ -1,2 +1,2 @@
-- Исправлены визуальные баги: в карточке Discord подписи hit0ky. и AO Liana выровнены по центру строк, строка hit0ky. больше не съезжает вниз.
-- Fixed visual bugs: in the Discord card the hit0ky. and AO Liana labels are vertically centered in their rows, and the hit0ky. row no longer shifts down.
+- Исправлен расчёт рыночных цен везде: финансы PvP, стоимость убийств и смертей, цена сборок и калькулятор крафта игнорируют трофейные лоты, устаревшие котировки и оторванные цены покупки/продажи.
+- Fixed market price calculation everywhere: PvP finances, kill and death values, meta build costs and the crafting calculator now ignore absurd listings, stale quotes and detached buy/sell prices.

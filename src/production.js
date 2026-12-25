@@ -1,5 +1,6 @@
 // City production bonuses for ordinary crafting and refining.
 // Sources are listed in README.md.
+import { robustAverage, marketCityPrices } from './valuation.js';
 const craftingCities = {
   Thetford: ['mace','naturestaff','firestaff','leather_armor','cloth_helmet'],
   Lymhurst: ['sword','bow','arcanestaff','leather_helmet','leather_shoes'],
@@ -125,9 +126,18 @@ export function recommendedHideout(recipe, focus=false, daily=0, options={}) {
   const cityRate=Math.max(...Object.keys(craftingCities).map(city=>productionBonus(recipe,city,focus,daily).rate));
   return bonus.rate>cityRate?{...candidate,rate:bonus.rate,cityRate}:null;
 }
-export function cheapestMarketRow(rows,id,cities) {
-  return rows.filter(r=>r.item_id===id&&r.quality===1&&cities.includes(r.city)&&Number(r.sell_price_min)>0)
-    .sort((a,b)=>a.sell_price_min-b.sell_price_min || (Date.parse(b.sell_price_min_date)||0)-(Date.parse(a.sell_price_min_date)||0))[0]||null;
+export function cheapestMarketRow(rows,id,cities,now=Date.now()) {
+  const prices=marketCityPrices(rows,id,1,{cities,now});
+  let best=null;
+  for(const row of rows){
+    if(!row||row.item_id!==id||Number(row.quality)!==1||!cities.includes(row.city)||!(Number(row.sell_price_min)>0))continue;
+    const price=prices[row.city];
+    if(!(price>0))continue;
+    const time=Date.parse(row.sell_price_min_date)||0,bestTime=Date.parse(best?.sell_price_min_date)||0;
+    if(!best||price<best.sell_price_min||(price===best.sell_price_min&&time>bestTime))
+      best={...row,sell_price_min:price};
+  }
+  return best;
 }
 export function bestCraftCity(recipe,focus=false,daily=0) {
   return Object.keys(craftingCities).map(city=>({city,rate:productionBonus(recipe,city,focus,daily).rate}))
@@ -175,13 +185,10 @@ export function salePriceAvailable(rows, itemId, city, mode='order', options={})
   return Number(row?.[field])>0;
 }
 export function estimatedSalePrice(rows, itemId, cities, options={}) {
-  const mode=options.mode||'order', field=mode==='instant'?'buy_price_max':'sell_price_min';
+  const mode=options.mode||'order',now=options.now??Date.now();
   const marketPrice=quality=>{
-    const values=cities.map(city=>{
-      const row=rows.find(r=>r.item_id===itemId&&r.quality===quality&&r.city===city);
-      return Number(row?.[field]);
-    }).filter(value=>value>0);
-    return values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
+    const values=Object.values(marketCityPrices(rows,itemId,quality,{mode,cities,now}));
+    return values.length?robustAverage(values):null;
   };
   if(options.quality){
     const averages={};
@@ -194,24 +201,21 @@ export function estimatedSalePrice(rows, itemId, cities, options={}) {
   return marketPrice(1);
 }
 export function bestSaleMarket(rows, itemId, cities, options={}) {
-  const quality=!!options.quality, premium=options.premium!==false;
+  const quality=!!options.quality,premium=options.premium!==false,now=options.now??Date.now();
   let best=null;
   for(const city of cities){
     for(const mode of ['order','instant']){
-      const field=mode==='instant'?'buy_price_max':'sell_price_min';
       let price=null;
       if(quality){
         const prices={};
         for(let q=1;q<=4;q++){
-          const row=rows.find(r=>r.item_id===itemId&&r.quality===q&&r.city===city);
-          const value=Number(row?.[field]);
-          if(value>0)prices[q]=value;
+          const map=marketCityPrices(rows,itemId,q,{mode,cities,now});
+          if(map[city]>0)prices[q]=map[city];
         }
         price=averageQualityPrice(prices,true);
       }else{
-        const row=rows.find(r=>r.item_id===itemId&&r.quality===1&&r.city===city);
-        const value=Number(row?.[field]);
-        price=value>0?value:null;
+        const map=marketCityPrices(rows,itemId,1,{mode,cities,now});
+        price=map[city]>0?map[city]:null;
       }
       if(price===null)continue;
       const net=price*(1-marketFees(premium,mode).total/100);

@@ -154,6 +154,21 @@ test('market average rejects absurd listings, stale quotes and uses buy fallback
   assert.deepEqual(averageMarketPrices([
     {item_id:'T4_BAG',quality:1,city:'A',sell_price_min:5000,sell_price_min_date:'2026-11-01T00:00:00Z'}
   ],['A'],now),{});
+  const soup=averageMarketPrices([
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'A',sell_price_min:5682,sell_price_min_date:'2026-12-24T21:30:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'B',sell_price_min:5895,sell_price_min_date:'2026-12-25T17:45:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'C',sell_price_min:6397,sell_price_min_date:'2026-12-25T17:45:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'D',sell_price_min:9800000,sell_price_min_date:'2026-12-25T07:35:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'E',sell_price_min:39111011,sell_price_min_date:'2026-12-25T15:35:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'F',sell_price_min:41110111,sell_price_min_date:'2026-12-25T16:20:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'G',sell_price_min:67111011,sell_price_min_date:'2026-12-25T19:40:00Z'}
+  ],['A','B','C','D','E','F','G'],now);
+  assert.equal(soup['T5_MEAL_SOUP|1'],(5682+5895+6397)/3);
+  assert.equal(averageMarketPrices([
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'A',sell_price_min:67111011,sell_price_min_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'B',sell_price_min:0,buy_price_max:5000,buy_price_max_date:'2026-12-25T17:00:00Z'},
+    {item_id:'T5_MEAL_SOUP',quality:1,city:'C',sell_price_min:0,buy_price_max:6000,buy_price_max_date:'2026-12-25T17:00:00Z'}
+  ],['A','B','C'],now)['T5_MEAL_SOUP|1'],5500);
   const buys=averageMarketPrices([
     {item_id:'T4_BAG',quality:1,city:'A',sell_price_min:0,buy_price_max:80,buy_price_max_date:'2026-12-25T17:00:00Z'},
     {item_id:'T4_BAG',quality:1,city:'B',sell_price_min:0,buy_price_max:100,buy_price_max_date:'2026-12-25T17:00:00Z'}

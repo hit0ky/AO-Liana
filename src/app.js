@@ -3,7 +3,7 @@ import { translate, localize, cityLabel, normalizeLanguage, localeOf } from './i
 import { marketId, itemNames, tierLabel, searchItems, makeSearchIndex, tierChoices, enchantableRefinement, craftOutputId, isSelectableCraft, enchantedMaterialId, isEnchantableMaterial, focusCostFor } from './item-search.js';
 import { craftSnapshot, readCraftSaves, writeCraftSaves } from './craft-saves.js';
 import { statisticGroups, statisticDetailRows, recentEventEntries, eventEntries, comparisonRows, eventAssists, assistSummary } from './player-stats.js';
-import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices } from './valuation.js';
+import { valuationEvents, valuationEntries, summarizeValuation, mergeHistory, averageMarketPrices, marketCityPrices } from './valuation.js';
 import { calculateSplit, validateSplit, defaultSplit, readSplit, saveSplit, splitText, readSplitSaves, saveSplitSaves } from './loot-split.js';
 import { splitBody, splitResult } from './split-view.js';
 import { captureShell, captureLive, captureStatus, captureAdapterBody, lootCsv, dpsChatText, topStats, formatTracking, npcapBanner, NPCAP_ERROR_CODES, NPCAP_FUNCTIONAL_CODES, NPCAP_INSTALL_CODES, NPCAP_INSTALL_URL, npcapCaptureErrorMessage, npcapInstallErrorMessage } from './capture-view.js';
@@ -269,7 +269,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.7.9 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.0 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -1114,8 +1114,9 @@ async function loadPrices(automatic=false){
       else delete craft.priceTimes[key];
       found++;
     }
+    const referenceCities=mode==='order'&&craft.city!=='Black Market'?cities:saleCities;
     function estimateSale(){
-      const estimateCities=mode==='order'&&craft.city!=='Black Market'?cities:saleCities;
+      const estimateCities=referenceCities;
       let estimate=estimatedSalePrice(data,item,estimateCities,{quality:qualityItem,mode});
       if(!(estimate>0))estimate=estimatedSalePrice(data,item,saleCities,{quality:qualityItem,mode:mode==='order'?'instant':'order'});
       if(!(estimate>0)){
@@ -1140,10 +1141,10 @@ async function loadPrices(automatic=false){
       if(id===item&&qualityItem){
         if(craft.manualPrices.sale)continue;
         craft.qualityPrices={};
-        const times=[];
+        const times=[],instant=mode==='instant';
         for(let q=1;q<=4;q++){
           const row=data.find(x=>x.item_id===id&&x.quality===q&&x.city===craft.city);
-          const instant=mode==='instant',price=instant?row?.buy_price_max:row?.sell_price_min;
+          const price=marketCityPrices(data,id,q,{mode,cities:referenceCities})[craft.city];
           const date=instant?row?.buy_price_max_date:row?.sell_price_min_date;
           if(price>0){craft.qualityPrices[q]=price;found++;if(date&&Number.isFinite(Date.parse(date)))times.push(date);}
         }
@@ -1160,7 +1161,7 @@ async function loadPrices(automatic=false){
       }
       const row=id===item?data.find(x=>x.item_id===id&&x.quality===1&&x.city===craft.city):cheapestMarketRow(data,id,cities);
       if(id===item){
-        const instant=mode==='instant',price=instant?row?.buy_price_max:row?.sell_price_min;
+        const instant=mode==='instant',price=marketCityPrices(data,id,1,{mode,cities:referenceCities})[craft.city];
         if(price>0)apply('sale',price,instant?row?.buy_price_max_date:row?.sell_price_min_date,v=>{craft.sale=v;craft.priceCities.sale=craft.city;if(craft.estimatedPrices)delete craft.estimatedPrices.sale;});
         else if(!craft.manualPrices.sale)estimateSale();
       }else if(row){

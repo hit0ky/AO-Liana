@@ -4,19 +4,58 @@ function valuationItemId(value){
   const text=String(value||'').replace(/_LEVEL([1-4])$/, '_LEVEL$1@$1');
   return /^T\d+_[A-Z0-9_@.-]+$/.test(text)&&!/NONTRADABLE|NOTRADABLE/i.test(text)?text:'';
 }
-function usablePriceDate(value,now){
+export function usablePriceDate(value,now){
   if(!value)return true;
   const time=Date.parse(value);
   if(!Number.isFinite(time)||time<Date.UTC(2000,0,1))return true;
   return now-time<=MARKET_PRICE_MAX_AGE_MS;
 }
-function robustAverage(values){
+export function robustAverage(values){
   const sorted=[...values].sort((a,b)=>a-b);
+  if(!sorted.length)return 0;
   if(sorted.length===1)return sorted[0];
-  if(sorted.length===2)return sorted[1]<=sorted[0]*10?(sorted[0]+sorted[1])/2:sorted[0];
-  const median=sorted[Math.floor((sorted.length-1)/2)];
-  const kept=sorted.filter(value=>value<=median*10);
+  let bestStart=0,bestCount=0;
+  for(let start=0;start<sorted.length;start++){
+    const limit=sorted[start]*4;
+    let end=start;
+    while(end<sorted.length&&sorted[end]<=limit)end++;
+    if(end-start>bestCount){bestCount=end-start;bestStart=start;}
+  }
+  const kept=sorted.slice(bestStart,bestStart+bestCount);
   return kept.reduce((sum,value)=>sum+value,0)/kept.length;
+}
+function rawCityPrices(rows,itemId,quality,field,dateField,cities,now){
+  const allowed=Array.isArray(cities)?new Set(cities):null,prices=new Map();
+  for(const row of rows){
+    if(!row||row.item_id!==itemId||Number(row.quality)!==Number(quality))continue;
+    if(allowed&&!allowed.has(row.city))continue;
+    const price=Number(row[field]);
+    if(price>0&&usablePriceDate(row[dateField],now))prices.set(row.city,price);
+  }
+  return prices;
+}
+function referencePrice(primary,secondary){
+  if(!primary.size)return 0;
+  const value=robustAverage([...primary.values()]);
+  if(secondary.size){
+    const other=robustAverage([...secondary.values()]);
+    if(other>0&&value>other*10)return other;
+  }
+  return value;
+}
+export function marketCityPrices(rows,itemId,quality,options={}){
+  const mode=options.mode==='instant'?'instant':'order';
+  const cities=Array.isArray(options.cities)?options.cities:null;
+  const now=options.now??Date.now();
+  const sell=rawCityPrices(rows,itemId,quality,'sell_price_min','sell_price_min_date',cities,now);
+  const buy=rawCityPrices(rows,itemId,quality,'buy_price_max','buy_price_max_date',cities,now);
+  const primary=mode==='instant'?buy:sell,secondary=mode==='instant'?sell:buy;
+  const reference=referencePrice(primary,secondary);
+  if(!(reference>0))return {};
+  const result={};
+  for(const [city,price] of primary)
+    result[city]=price>reference*4||price<reference/4?reference:price;
+  return result;
 }
 function priceFor(item,prices){
   const id=item.id;
@@ -70,8 +109,8 @@ export function averageMarketPrices(rows,cities,now=Date.now()) {
   }
   const result={};
   for(const [key,entry] of markets){
-    const values=entry.sell.size?[...entry.sell.values()]:[...entry.buy.values()];
-    if(values.length)result[key]=robustAverage(values);
+    const value=entry.sell.size?referencePrice(entry.sell,entry.buy):robustAverage([...entry.buy.values()]);
+    if(value>0)result[key]=value;
   }
   return result;
 }

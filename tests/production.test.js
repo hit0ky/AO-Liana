@@ -113,6 +113,13 @@ test('material prices select the cheapest available sell offer by city',()=>{
   ];
   assert.equal(cheapestMarketRow(rows,'T4_METALBAR',['Martlock','Caerleon']).city,'Caerleon');
   assert.equal(cheapestMarketRow(rows,'T4_CLOTH',['Martlock']),null);
+  const outliers=[
+    {item_id:'T4_METALBAR',city:'Martlock',quality:1,sell_price_min:120},
+    {item_id:'T4_METALBAR',city:'Caerleon',quality:1,sell_price_min:90},
+    {item_id:'T4_METALBAR',city:'Lymhurst',quality:1,sell_price_min:1}
+  ];
+  assert.equal(cheapestMarketRow(outliers,'T4_METALBAR',['Martlock','Caerleon','Lymhurst']).city,'Caerleon');
+  assert.equal(cheapestMarketRow(outliers,'T4_METALBAR',['Martlock','Caerleon','Lymhurst']).sell_price_min,90);
 });
 test('best crafting city follows the item specialty',()=>{
   assert.equal(bestCraftCity({shopcategory:'armor',craftingcategory:'plate_shoes'}).city,'Martlock');
@@ -145,6 +152,15 @@ test('best sale market compares cities and sale modes after fees',()=>{
   assert.equal(best.mode,'instant');
   assert.ok(Math.abs(best.net-1080*0.96)<1e-8);
   assert.equal(bestSaleMarket(rows,'T4_HAMMER',['Caerleon']),null);
+  const outlierRows=[
+    {item_id:'T4_BAG',city:'Caerleon',quality:1,sell_price_min:9800000},
+    {item_id:'T4_BAG',city:'Martlock',quality:1,sell_price_min:1100},
+    {item_id:'T4_BAG',city:'Lymhurst',quality:1,sell_price_min:1200}
+  ];
+  const outlierBest=bestSaleMarket(outlierRows,'T4_BAG',['Caerleon','Martlock','Lymhurst']);
+  assert.equal(outlierBest.city,'Lymhurst');
+  assert.equal(outlierBest.mode,'order');
+  assert.equal(outlierBest.price,1200);
 });
 test('best sale market averages quality prices for expected revenue',()=>{
   const rows=[1,2,3,4].map(q=>({item_id:'T4_BAG',city:'Caerleon',quality:q,
@@ -191,6 +207,11 @@ test('estimated sale price averages available markets by mode and quality',()=>{
   assert.ok(Math.abs(estimatedSalePrice(rows,'T5_ROBE',['A','B'],{quality:true,mode:'order'})-weighted)<1e-8);
   assert.equal(estimatedSalePrice(rows,'T5_ROBE',['B','C'],{quality:true,mode:'order'}),200);
   assert.equal(estimatedSalePrice(rows,'T5_MISSING',['A','B']),null);
+  assert.equal(estimatedSalePrice([
+    {item_id:'T5_ROBE',city:'A',quality:1,sell_price_min:100},
+    {item_id:'T5_ROBE',city:'B',quality:1,sell_price_min:200},
+    {item_id:'T5_ROBE',city:'C',quality:1,sell_price_min:9800000}
+  ],'T5_ROBE',['A','B','C'],{mode:'order'}),150);
 });
 test('validated reference updates production and market fees',()=>{
   assert.equal(setProductionReference({}),false);
