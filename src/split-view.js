@@ -27,14 +27,13 @@ export function splitBody(state,lang,{heading,button,esc,I},saves,limit=200){
     '<div class="panel-body split-fields">'+
     field('people','Всего игроков','type="number" min="1" max="10000" step="1" placeholder="10"')+
     '<div class="split-percent">'+field('bonus','Бонус, %','type="text" inputmode="decimal" maxlength="6" placeholder="20"')+field('treasury','Казна, %','type="text" inputmode="decimal" maxlength="6" placeholder="10"')+'</div>'+
-    field('total','Всего серебра','inputmode="numeric" maxlength="30" placeholder="Например, 804 006 000"')+
+    field('total','Всего серебра','inputmode="numeric" maxlength="30" placeholder="804 006 000"')+
     field('positions','Loot+ позиции','maxlength="60000" placeholder="1 6 4"')+
-    '<div class="muted split-help">Бонусные игроки получают указанное число процентов сверх обычной доли. Казна считается от всей суммы.</div>'+
     '<div class="split-actions">'+button('Рассчитать','chart','split-calculate','primary')+button('Сохранить','download','split-save')+'</div></div></section>'+
     '<section class="panel" id="split-panel"><div class="panel-head"><div class="panel-title">'+I('chart')+'Результат</div></div>'+
     '<div class="panel-body" id="split-result">'+splitResult(state,lang,limit)+'</div></section></div>'+
     '<section class="panel below"><div class="panel-head"><div class="panel-title">'+I('layers')+'Сохранённые расчёты</div></div>'+
     '<div class="panel-body">'+(saves.length?saves.map(s=>'<div class="split-saved"><b>'+esc(s.name)+'</b>'+
       '<button class="btn" data-action="split-load-'+esc(s.id)+'">Открыть</button><button class="btn icon-btn" aria-label="Удалить" data-action="split-delete-'+esc(s.id)+'">'+I('trash')+'</button></div>').join(''):
-      '<div class="empty">Сохранённых расчётов пока нет.</div>')+'</div></section>';
+      '<div class="empty">Расчётов пока нет.</div>')+'</div></section>';
 }

@@ -1,5 +1,6 @@
 import { overlayBody, formatBuffTime } from './overlay-view.js';
 import { translate, normalizeLanguage } from './i18n.js';
+import { readPerfPrefs, PERF_PREFS_KEY, perfDelay, createAdaptiveTimer } from './perf.js';
 
 const root = document.getElementById('overlay-body');
 const stage = document.getElementById('ov-stage');
@@ -9,8 +10,9 @@ const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
 const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
-let transparentUi = false;
 let simpleUi = false;
+let perfPrefs = readPerfPrefs();
+let simpleRaw = null, perfRaw = null, noAnim = false;
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
@@ -62,8 +64,10 @@ function buffViewState(value) {
 
 function tickBuffs() {
   if (!root || document.hidden) return;
+  const buffs = root.querySelectorAll('.ov-buff');
+  if (!buffs.length) return;
   const now = Date.now();
-  for (const el of root.querySelectorAll('.ov-buff')) {
+  for (const el of buffs) {
     const ends = Number(el.dataset.buffEnds);
     if (!Number.isFinite(ends) || ends <= 0) continue;
     const duration = Number(el.dataset.buffDur) || 0;
@@ -81,13 +85,6 @@ function tickBuffs() {
   }
 }
 
-function applyTransparent(active) {
-  const next = active === true;
-  if (next === transparentUi && document.documentElement.classList.contains('clear-ui') === next) return;
-  transparentUi = next;
-  document.documentElement.classList.toggle('clear-ui', transparentUi);
-}
-
 function readSimpleUi() {
   try { return localStorage.getItem('avalon-simplified-ui') === '1'; } catch { return false; }
 }
@@ -97,6 +94,30 @@ function applySimpleUi(active) {
   if (next === simpleUi && document.documentElement.classList.contains('simple-ui') === next) return;
   simpleUi = next;
   document.documentElement.classList.toggle('simple-ui', simpleUi);
+}
+
+function applyAnimations(active) {
+  const next = active === true;
+  if (next === noAnim && document.documentElement.classList.contains('no-anim') === next) return;
+  noAnim = next;
+  document.documentElement.classList.toggle('no-anim', noAnim);
+}
+
+function syncUiPrefs() {
+  let simpleValue = '', perfValue = '';
+  try {
+    simpleValue = localStorage.getItem('avalon-simplified-ui') || '';
+    perfValue = localStorage.getItem(PERF_PREFS_KEY) || '';
+  } catch { }
+  if (simpleValue !== simpleRaw) {
+    simpleRaw = simpleValue;
+    applySimpleUi(readSimpleUi());
+  }
+  if (perfValue !== perfRaw) {
+    perfRaw = perfValue;
+    perfPrefs = readPerfPrefs();
+  }
+  applyAnimations(perfPrefs.animations === false);
 }
 
 function render() {
@@ -157,8 +178,7 @@ async function poll() {
     try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
     config = nextConfig;
     state = nextState;
-    applyTransparent(config?.transparent === true);
-    applySimpleUi(readSimpleUi());
+    syncUiPrefs();
     if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
     if (needMove) applyMove(nextMove?.active === true);
     render();
@@ -219,7 +239,7 @@ document.addEventListener('pointermove', event => {
   accX -= dx;
   accY -= dy;
   post((pointerMode === 'resize' ? 'r:' : 'd:') + dx + ':' + dy);
-});
+}, { passive: true });
 
 function finishInteraction() {
   if (!pointerMode) return;
@@ -260,7 +280,6 @@ if (root) root.addEventListener('error', event => {
 if (hosted) window.chrome.webview.addEventListener('message', event => {
   const data = event.data;
   if (typeof data !== 'string') return;
-  if (data.startsWith('t:')) { applyTransparent(data.slice(2) === '1'); return; }
   if (!data.startsWith('s:')) return;
   const parts = data.split(':');
   const sy = Number(parts[2]);
@@ -268,12 +287,26 @@ if (hosted) window.chrome.webview.addEventListener('message', event => {
   lastScaleMsg = performance.now();
   setUiScale(sy);
 });
+const pollTimer = createAdaptiveTimer(() => poll(), () => perfDelay(perfPrefs, 'overlay'));
+const liveTimer = createAdaptiveTimer(() => pollLive(), () => perfDelay(perfPrefs, 'overlay'));
+const buffTimer = createAdaptiveTimer(() => tickBuffs(), () => perfDelay(perfPrefs, 'buffs'));
+const timers = [pollTimer, liveTimer, buffTimer];
+const startTimers = () => { for (const timer of timers) timer.start(); };
+const stopTimers = () => { for (const timer of timers) timer.stop(); };
+const rescheduleTimers = () => { for (const timer of timers) timer.reschedule(); };
 fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
-applySimpleUi(readSimpleUi());
-window.addEventListener('storage', event => { if (event.key === 'avalon-simplified-ui') applySimpleUi(event.newValue === '1'); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });
+syncUiPrefs();
+window.addEventListener('storage', event => {
+  if (event.key !== 'avalon-simplified-ui' && event.key !== PERF_PREFS_KEY) return;
+  syncUiPrefs();
+  if (event.key === PERF_PREFS_KEY) rescheduleTimers();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopTimers(); return; }
+  syncUiPrefs();
+  void poll();
+  startTimers();
+});
 if (window.ResizeObserver) new ResizeObserver(() => postHeight()).observe(stage || root);
 void poll();
-setInterval(() => void poll(), 1000);
-setInterval(() => void pollLive(), 250);
-setInterval(tickBuffs, 250);
+if (!document.hidden) startTimers();

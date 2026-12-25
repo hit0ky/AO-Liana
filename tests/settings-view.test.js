@@ -91,6 +91,72 @@ test('settings view renders simplified interface toggle and translates it', () =
   assert.match(spanish, /Interfaz simplificado/);
 });
 
+test('core settings stay open while secondary sections collapse with persisted state', () => {
+  const settings = { version: 1, autostart: false, width: 0, height: 0, transparent: true };
+  const html = settingsBody(settings, { language: 'ru' });
+  for (const id of ['settings-language-panel', 'settings-startup-panel', 'settings-performance-panel', 'settings-interface-panel']) {
+    assert.match(html, new RegExp('<section class="panel settings-panel settings-core" id="' + id + '">'));
+    assert.doesNotMatch(html, new RegExp('<details[^>]*id="' + id + '"'));
+  }
+  assert.equal((html.match(/<details class="panel settings-panel settings-accordion/g) || []).length, 3);
+  assert.match(html, /<summary class="panel-head settings-summary">/);
+  assert.match(html, /settings-chevron/);
+  assert.match(html, /settings-static-head/);
+  assert.match(html, /data-action="settings-expand-all"/);
+  assert.match(html, /data-action="settings-collapse-all"/);
+  assert.match(html, /Развернуть всё/);
+  assert.match(html, /Свернуть всё/);
+  assert.doesNotMatch(html, / open>/);
+  assert.doesNotMatch(html, /data-setting-window-transparent/);
+  assert.match(html, /id="capture-adapter-panel"><summary class="panel-head settings-summary"/);
+  assert.match(html, /settings-panel-actions/);
+  assert.match(html, /id="update-panel"><summary class="panel-head settings-summary"/);
+  assert.match(html, /id="npcap-panel"><summary class="panel-head settings-summary"/);
+
+  const languagePanel = html.match(/<section[^>]*id="settings-language-panel"[\s\S]*?<\/section>/)[0];
+  assert.match(languagePanel, /Язык и регион/);
+  assert.doesNotMatch(languagePanel, /Тема окна/);
+  assert.doesNotMatch(languagePanel, /<details/);
+  const interfacePanel = html.match(/<section[^>]*id="settings-interface-panel"[\s\S]*?<\/section>/)[0];
+  assert.match(interfacePanel, /Интерфейс/);
+  assert.match(interfacePanel, /Тема окна/);
+  assert.match(interfacePanel, /data-setting-theme/);
+  assert.match(interfacePanel, /data-setting-resolution/);
+  assert.doesNotMatch(interfacePanel, /<details/);
+  assert.match(interfacePanel, /settings-interface-layout/);
+
+  const open = settingsBody(settings, { language: 'ru', openSections: ['settings-interface-panel', 'update-panel', 'capture-adapter-panel'] });
+  assert.match(open, /id="update-panel" open>/);
+  assert.match(open, /id="capture-adapter-panel" open>/);
+  assert.doesNotMatch(open, /id="npcap-panel" open>/);
+  assert.doesNotMatch(open, /id="settings-interface-panel"[^>]* open/);
+  assert.match(open, /Прозрачный интерфейс<\/span>/);
+
+  const desktop = settingsBody(settings, { language: 'ru', windowTransparency: true });
+  assert.match(desktop, /data-setting-window-transparent checked/);
+  assert.match(desktop, /Фон, рамки и подложки программы исчезают/);
+  const desktopOff = settingsBody({ ...settings, transparent: false }, { language: 'ru', windowTransparency: true });
+  assert.doesNotMatch(desktopOff, /data-setting-window-transparent checked/);
+
+  const desktopFull = settingsBody(settings, { language: 'ru', desktop: true, windowTransparency: true });
+  assert.match(desktopFull, /id="uninstall-panel"><summary class="panel-head settings-summary"/);
+
+  const en = settingsBody(settings, { language: 'en', windowTransparency: true });
+  assert.match(en, /Expand all/);
+  assert.match(en, /Collapse all/);
+  assert.match(en, /Transparent interface/);
+  assert.match(en, />Interface</);
+  assert.doesNotMatch(en, /Развернуть всё/);
+  const de = settingsBody(settings, { language: 'de', windowTransparency: true });
+  assert.match(de, /Alle ausklappen/);
+  assert.match(de, /Transparente Oberfläche/);
+  assert.match(de, />Oberfläche</);
+  const es = settingsBody(settings, { language: 'es', windowTransparency: true });
+  assert.match(es, /Expandir todo/);
+  assert.match(es, /Interfaz transparente/);
+  assert.match(es, />Interfaz</);
+});
+
 test('settings view escapes injected values through provided helpers', () => {
   const calls = [];
   const html = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {
@@ -100,7 +166,7 @@ test('settings view escapes injected values through provided helpers', () => {
     I: name => '<svg data-icon="' + name + '"></svg>'
   });
   assert.match(html, /data-icon="globe"/);
-  assert.match(html, /data-icon="resize"/);
+  assert.match(html, /data-icon="settings"/);
   assert.match(html, /data-icon="play"/);
   assert.match(html, /data-icon="download"/);
   assert.match(html, /id="update-panel"/);

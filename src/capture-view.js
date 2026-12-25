@@ -298,10 +298,10 @@ export function captureStatus(data, lang, h) {
       (NPCAP_DIAGNOSTIC_CODES.includes(data.error) ? npcapDiagnosticsHtml(data.error, 'ru', { collapsible: true, open: true }) : '');
   }
   if (status === 'running' && data?.lastPacketAt && Date.now() - data.lastPacketAt > 20000) {
-    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Убедитесь, что игра запущена и вы находитесь в мире, либо выберите другой адаптер в настройках — его можно сменить во время захвата. Если используется VPN, zapret или GearUP, попробуйте по очереди VPN/TUN и физический адаптер (для GearUP включите Routing Mode), а если пакеты всё равно не поступают — переключите способ захвата на WinDivert в настройках → «Захват трафика».</div>';
+    html += '<div class="notice capture-hint">Пакеты Albion Online не поступают. Смените адаптер в настройках (можно сменить во время захвата), а при VPN, zapret или GearUP попробуйте по очереди VPN/TUN и физический адаптер.</div>';
   }
   if (status === 'running' && (data?.traffic?.events || 0) > 0 && data?.identity && !data.identity.auto) {
-    html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники уже загруженных персонажей появятся после смены локации или перезахода в игру, либо укажите имя из группы в строке игрока. Чтобы видеть всю группу с первого боя, запускайте захват до входа в Albion Online.</div>';
+    html += '<div class="notice capture-hint">Захват запущен после входа в игру: ники появятся после смены локации или укажите имя из группы в строке игрока.</div>';
   }
   return html;
 }
@@ -400,21 +400,24 @@ export function captureAdapterBody(ui = {}, h = {}) {
     ? (windivertAvailable || backendMode === 'windivert'
       ? (backendMode === 'windivert'
         ? (windivertAvailable
-          ? '<p class="muted settings-hint capture-windivert-hint">WinDivert перехватывает игровые пакеты на системном уровне — на том же уровне, где работает zapret, поэтому видит трафик через zapret, VPN и WARP. Сетевой адаптер при этом не используется: выберите адаптер в списке ниже, чтобы переключиться на захват через Npcap. При запуске Windows запросит права администратора (UAC).</p>'
-          : '<p class="muted settings-hint capture-windivert-missing">' + (errorText[windivertError] || errorText.windivert_missing) + ' Выберите адаптер в списке ниже, чтобы переключиться на Npcap, или нажмите «Обновить адаптеры» и проверьте установку WinDivert.</p>')
-        : (hasVpnAdapter(adapters) ? '<p class="muted settings-hint capture-windivert-hint">Если пакеты не поступают через VPN или zapret, переключите способ захвата на WinDivert.</p>' : ''))
+          ? '<p class="muted settings-hint capture-windivert-hint">WinDivert работает на том же уровне, где работает zapret, поэтому видит трафик через zapret, VPN и WARP. Сетевой адаптер не используется: выберите адаптер ниже, чтобы переключиться на захват через Npcap. При запуске Windows запросит права администратора (UAC).</p>'
+          : '<p class="muted settings-hint capture-windivert-missing">' + (errorText[windivertError] || errorText.windivert_missing) + ' Выберите адаптер ниже, чтобы переключиться на Npcap, или нажмите «Обновить адаптеры».</p>')
+        : (hasVpnAdapter(adapters) ? '<p class="muted settings-hint capture-windivert-hint">При VPN или zapret переключите способ захвата на WinDivert.</p>' : ''))
       : '<p class="muted settings-hint capture-windivert-missing">WinDivert не найден. Установите zapret (Flowseal) или положите WinDivert.dll и WinDivert64.sys рядом с capture-host.exe, затем нажмите «Обновить адаптеры».</p>')
     : '';
   const gearupHint = gearup
     ? (backendMode === 'windivert'
-      ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация): в Process Mode трафик игры упаковывается драйвером GearUP в туннель и может быть не виден пассивному захвату. Если пакеты не поступают, смените режим GearUP и перезапустите захват.</p>'
+      ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP. Включите Routing Mode: в Process Mode трафик скрыт в туннеле GearUP.</p>'
       : (windivertAvailable || backendMode === 'windivert'
-        ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. GearUP заворачивает игровые пакеты в свой туннель, поэтому через Npcap захват часто не видит Albion Online. Переключите способ захвата на WinDivert и включите в GearUP режим Routing Mode (маршрутизация). Если WinDivert не используется, в Routing Mode можно выбрать адаптер GearUP в списке ниже. В Process Mode игровые пакеты скрыты внутри туннеля GearUP.</p>'
-        : '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация) и выберите адаптер GearUP в списке ниже: через Npcap на физическом адаптере игровые пакеты не видны, а в Process Mode они скрыты внутри туннеля GearUP. Для захвата без привязки к адаптеру нужен WinDivert.</p>'))
+        ? '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP. Переключите способ захвата на WinDivert и включите Routing Mode: через Npcap туннель GearUP часто не виден, а в Process Mode пакеты скрыты.</p>'
+        : '<p class="muted settings-hint capture-gearup-hint">Обнаружен GearUP. Включите Routing Mode и выберите адаптер GearUP в списке ниже (в Process Mode пакеты скрыты).</p>'))
     : '';
-  return '<div class="panel-head"><div class="panel-title">' + I('route') + 'Захват трафика</div>' +
-    '<div class="panel-tools">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div></div>' +
+  const head = '<summary class="panel-head settings-summary"><div class="panel-title">' + I('route') + 'Захват трафика</div>' +
+    '<div class="panel-tools settings-summary-tools"><span class="settings-summary-meta">' + (backendMode === 'windivert' ? 'WinDivert' : 'Npcap') + '</span>' +
+    '<span class="settings-chevron" aria-hidden="true">' + I('down') + '</span></div></summary>';
+  return head +
     '<div class="pad stack">' +
+      '<div class="settings-panel-actions">' + button('Обновить адаптеры', 'route', 'capture-adapters-refresh', 'small') + '</div>' +
       '<label class="field settings-field"><span>Способ захвата</span>' +
         '<select id="capture-backend" aria-label="Способ захвата"' + disabled + '>' + backendOptions + '</select></label>' +
       '<label class="field settings-field"><span>Сетевой адаптер</span>' +
@@ -422,10 +425,10 @@ export function captureAdapterBody(ui = {}, h = {}) {
       windivertHints +
       gearupHint +
       error +
-      '<p class="muted settings-hint capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN, виртуальные, неактивные и loopback. Если «Авто» выбирает не тот адаптер, выберите нужный вручную.</p>' +
+      '<p class="muted settings-hint capture-adapters-note">Показаны все адаптеры Npcap, включая VPN/TUN и виртуальные.</p>' +
       (running ? '<p class="muted settings-hint">Захват активен. Смените адаптер или способ захвата — захват перезапустится автоматически.</p>' : '') +
       (hasVpnAdapter(adapters)
-        ? '<p class="muted settings-hint">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в списке адаптеров: игровые пакеты могут идти мимо физического адаптера. Если пакеты не поступают, переключитесь на другой адаптер.</p>'
+        ? '<p class="muted settings-hint">Обнаружен VPN/прокси-адаптер. При VPN выберите его в списке адаптеров.</p>'
         : '') +
     '</div>';
 }
@@ -435,7 +438,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
   const isLoot = view === 'loot';
   const title = isLoot ? 'Лут-логер' : 'DPS-метр';
   const subtitle = isLoot
-    ? 'Живой журнал добычи из игровых событий: кто, что и откуда забрал.'
+    ? 'Живой журнал добычи: кто, что и откуда.'
     : 'Урон и исцеление вашей группы в реальном времени.';
   const actions = isLoot
     ? button('Экспорт CSV', 'download', 'capture-export-loot') + button('Очистить лог', 'trash', 'capture-reset-loot')
@@ -458,9 +461,9 @@ export function captureShell(view, data, lang, h, ui = {}) {
     (ui.adaptersError ? '<div class="notice capture-error">' + (errorText[ui.adaptersError] || errorText.helper_failed) +
       (NPCAP_ERROR_CODES.includes(ui.adaptersError) ? ' ' + npcapAction(ui.npcap) : '') + '</div>' +
       (NPCAP_DIAGNOSTIC_CODES.includes(ui.adaptersError) ? npcapDiagnosticsHtml(ui.adaptersError, 'ru', { collapsible: true, open: true }) : '') : '') +
-    '<div class="muted capture-note">Ники и состав группы определяются по игровым событиям: запускайте захват до входа в Albion Online, чтобы вся группа распозналась сразу. Пассивный захват пакетов Photon через Npcap или WinDivert: приложение не читает память игры, не изменяет клиент и не рисует поверх игры. Установщик Npcap можно запустить прямо из приложения; WinDivert используется, если установлен zapret или трафик идёт через VPN.</div>' +
-    (hasVpnAdapter(adapters) ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Если Albion Online работает через VPN, выберите его в настройках → «Захват трафика» или переключите способ захвата на WinDivert: игровые пакеты могут идти мимо физического адаптера.</div>' : '') +
-    (gearup ? '<div class="muted capture-note capture-gearup-note">Обнаружен GearUP Booster. Включите в GearUP режим Routing Mode (маршрутизация) и выберите адаптер GearUP в настройках → «Захват трафика» или переключите способ захвата на WinDivert: в Process Mode игровые пакеты скрыты внутри туннеля GearUP.</div>' : '') +
+    '<div class="muted capture-note">Ники и группа определяются по игровым событиям — запускайте захват до входа в игру. Захват пассивный: без чтения памяти и изменения клиента.</div>' +
+    (hasVpnAdapter(adapters) ? '<div class="muted capture-note">Обнаружен VPN/прокси-адаптер. Выберите его в настройках → «Захват трафика» или включите WinDivert.</div>' : '') +
+    (gearup ? '<div class="muted capture-note capture-gearup-note">Обнаружен GearUP. Включите Routing Mode и выберите адаптер GearUP в настройках → «Захват трафика» или перейдите на WinDivert.</div>' : '') +
     '</div></section>' +
     '<div id="capture-live" class="capture-live">' + captureLive(view, data, lang, h, ui) + '</div>';
 }
@@ -514,7 +517,7 @@ function playerStatsPanel(data, lang, h) {
     statBox(I, 'might', might, 'Могущество') +
     statBox(I, 'favor', favor, 'Благосклонность') +
     '</div><div class="capture-tracking">' + I('clock') + '<span>Время отслеживания: <b data-tracking-elapsed>' + formatTracking(data?.trackingMs) + '</b></span></div>' +
-    '<div class="muted capture-note">Получено за всё время отслеживания из игровых событий: слава PvE, свободка (очки славы воителя), могущество и благосклонность. Статистика сохраняется между запусками, а время идёт только при активном захвате.</div></div></section>';
+    '<div class="muted capture-note">Статистика за всё время; время идёт только при активном захвате.</div></div></section>';
 }
 
 function lootLive(data, lang, h) {
@@ -539,9 +542,9 @@ function lootLive(data, lang, h) {
       }).join('') + '</div></div></section>';
   }
   html += '<section class="panel capture-log"><div class="panel-head"><div class="panel-title">' + I('chest') + 'Журнал лута</div>' +
-    '<div class="panel-tools muted">Показаны последние события · всего: ' + numFmt(loot.totalEvents, lang) + '</div></div>';
+    '<div class="panel-tools muted">Всего: ' + numFmt(loot.totalEvents, lang) + '</div></div>';
   if (!rows.length) {
-    html += '<div class="empty">Лут пока не обнаружен. Запустите захват и играйте в Albion Online.</div>';
+    html += '<div class="empty">Лут пока не обнаружен.</div>';
   } else {
     html += '<div class="capture-table-wrap"><table class="table capture-table"><thead><tr>' +
       '<th>Время</th><th>Кто лутал</th><th>Откуда</th><th>Предмет</th><th class="capture-num">Кол-во</th></tr></thead><tbody>' +

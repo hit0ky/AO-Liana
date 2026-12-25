@@ -296,6 +296,7 @@ export class AlbionTracker {
     this.spellDebuffs = spellEffects && spellEffects.debuffs && typeof spellEffects.debuffs === 'object' ? spellEffects.debuffs : {};
     this.spellLong = spellEffects && spellEffects.long && typeof spellEffects.long === 'object' ? spellEffects.long : {};
     this.activeBuffs = new Map();
+    this.buffClusterCarry = false;
     this.pendingBuffs = new Map();
     this.entities = new Map();
     this.guidNames = new Map();
@@ -324,6 +325,7 @@ export class AlbionTracker {
     this.tradeSessions = new Map();
     this.pendingTradeInvite = null;
     this.onTrade = null;
+    this.onClusterChange = null;
   }
 
   reset(scope = 'all') {
@@ -344,12 +346,16 @@ export class AlbionTracker {
     }
     if (scope === 'all') {
       this.activeBuffs.clear();
+      this.buffClusterCarry = false;
       this.tradeSessions.clear();
       this.pendingTradeInvite = null;
     }
   }
 
-  handleClusterChange() {
+  handleClusterChange(reason = 'cluster') {
+    if (reason === 'cluster' && typeof this.onClusterChange === 'function') {
+      try { this.onClusterChange(); } catch { }
+    }
     if (this.meter) {
       for (const row of this.meter.rows.values()) this.syncMeterRow(row);
     }
@@ -363,6 +369,7 @@ export class AlbionTracker {
     for (const [key, buff] of this.activeBuffs) {
       if (!(buff.endsAt > now)) this.activeBuffs.delete(key);
     }
+    this.buffClusterCarry = true;
     this.tradeSessions.clear();
     this.pendingTradeInvite = null;
   }
@@ -762,7 +769,7 @@ export class AlbionTracker {
     const guid = guidHex(params[1]);
     const name = typeof params[2] === 'string' ? params[2].trim() : '';
     const objectId = idKey(params[0]);
-    if (objectId && this.local.objectId !== objectId) this.handleClusterChange();
+    if (objectId && this.local.objectId !== objectId) this.handleClusterChange(this.local.objectId ? 'cluster' : 'initial');
     if (params[54] !== undefined) {
       const interactGuid = guidHex(params[54]);
       if (interactGuid) this.local.interactGuid = interactGuid;
@@ -2075,6 +2082,7 @@ export class AlbionTracker {
     const count = ids && typeof ids.length === 'number' ? ids.length : 0;
     if (!count) {
       this.activeBuffs.clear();
+      this.buffClusterCarry = false;
       return;
     }
     if (!this.spellRegs.length) return;
@@ -2114,19 +2122,27 @@ export class AlbionTracker {
       const buffName = this.spellBuffs[String(spellId)];
       const name = buffName || this.spellDebuffs[String(spellId)];
       if (!name || !(durationMs > 0)) continue;
-      const startKey = idKey(listAt(starts, i));
+      const rawStart = listAt(starts, i);
+      const rawStartKey = idKey(rawStart);
+      const startKey = rawStartKey && rawStartKey !== '0' ? rawStartKey : '';
       const key = spellId + '|' + startKey + '|' + casterKey;
-      let existing = this.activeBuffs.get(key);
-      if (!existing && this.activeBuffs.size) {
+      const existing = this.activeBuffs.get(key);
+      let prior = existing && existing.endsAt > ts ? existing : null;
+      if (!prior && this.activeBuffs.size) {
         for (const buff of this.activeBuffs.values()) {
           if (buff.id === spellId && buff.casterKey === casterKey && buff.durationMs === durationMs && buff.endsAt > ts) {
-            if (!existing || buff.endsAt > existing.endsAt) existing = buff;
+            if (!prior || buff.endsAt > prior.endsAt) prior = buff;
           }
         }
       }
-      const startMs = dotNetTicksToMs(listAt(starts, i));
+      const startMs = dotNetTicksToMs(rawStart);
       const serverStart = startMs > 0 && startMs <= ts + 60000 ? startMs : 0;
-      const startedAt = serverStart || (existing && existing.endsAt > ts ? existing.startedAt : ts);
+      let startedAt = serverStart;
+      if (!startedAt) {
+        if (this.buffClusterCarry && prior) startedAt = prior.startedAt;
+        else if (startKey && existing && existing.endsAt > ts) startedAt = existing.startedAt;
+        else startedAt = ts;
+      }
       const endsAt = startedAt + durationMs;
       if (!(endsAt > ts)) continue;
       const stackCount = Math.max(1, Math.trunc(num(listAt(stacks, i), 1)) || 1);
@@ -2136,6 +2152,7 @@ export class AlbionTracker {
       });
     }
     this.activeBuffs = next;
+    this.buffClusterCarry = false;
   }
 
   buffs(now = this.now()) {
@@ -2143,11 +2160,24 @@ export class AlbionTracker {
     for (const buff of this.activeBuffs.values()) {
       if (!(buff.endsAt > now)) continue;
       const current = bySpell.get(buff.id);
-      if (!current || buff.endsAt > current.endsAt || (buff.endsAt === current.endsAt && buff.stacks > current.stacks)) {
+      if (!current ||
+        buff.endsAt > current.endsAt ||
+        (buff.endsAt === current.endsAt && buff.startedAt > current.startedAt) ||
+        (buff.endsAt === current.endsAt && buff.startedAt === current.startedAt && buff.stacks > current.stacks)) {
         bySpell.set(buff.id, buff);
       }
     }
+    let bestFood = null;
+    for (const buff of bySpell.values()) {
+      if (!/^FOOD_/i.test(buff.name)) continue;
+      if (!bestFood ||
+        buff.startedAt > bestFood.startedAt ||
+        (buff.startedAt === bestFood.startedAt && buff.endsAt > bestFood.endsAt)) {
+        bestFood = buff;
+      }
+    }
     return [...bySpell.values()]
+      .filter(buff => !/^FOOD_/i.test(buff.name) || buff === bestFood)
       .sort((a, b) => a.endsAt - b.endsAt || a.id - b.id)
       .slice(0, MAX_BUFFS)
       .map(buff => ({

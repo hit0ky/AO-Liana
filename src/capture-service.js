@@ -73,6 +73,7 @@ export function createCaptureService({
   preferencePath = '',
   onLoot = null,
   onTrade = null,
+  onClusterChange = null,
   spawnImpl = spawn
 } = {}) {
   const devHelper = path.join(rootDir, 'desktop', 'capture-host.exe');
@@ -201,6 +202,10 @@ export function createCaptureService({
   tracker.onTrade = trade => {
     if (typeof onTrade !== 'function') return;
     try { onTrade(trade); } catch {}
+  };
+  tracker.onClusterChange = () => {
+    if (typeof onClusterChange !== 'function') return;
+    try { onClusterChange(); } catch {}
   };
   let child = null;
   let stdoutBuffer = Buffer.alloc(0);

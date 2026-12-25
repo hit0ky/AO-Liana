@@ -97,9 +97,9 @@ export function tradeHistoryBody(data, lang, h) {
     metric('star', favorites.length, 'Избранные', I) +
     metric('clock', recent.length + ' / ' + limit, 'Последние', I) +
     '</div>' +
-    '<div class="notice trades-note">История сохраняется локально на компьютере. Избранные трейды не удаляются и показываются отдельным списком.</div>' +
+    '<div class="notice trades-note">История сохраняется локально на компьютере. Избранные трейды не удаляются.</div>' +
     '<div class="trades-layout">' +
-    tradePanel('star', 'Избранные трейды', favorites, 'Избранных трейдов пока нет. Нажмите на звёздочку у трейда, чтобы сохранить его навсегда.', favorites.length ? String(favorites.length) : '', lang, h) +
-    tradePanel('clock', 'Последние трейды', recent, 'Завершённых трейдов пока нет. Запустите захват и совершите трейд в Albion Online.', 'до ' + limit, lang, h) +
+    tradePanel('star', 'Избранные трейды', favorites, 'Избранных трейдов пока нет — отметьте звёздочкой.', favorites.length ? String(favorites.length) : '', lang, h) +
+    tradePanel('clock', 'Последние трейды', recent, 'Завершённых трейдов пока нет.', 'до ' + limit, lang, h) +
     '</div>';
 }

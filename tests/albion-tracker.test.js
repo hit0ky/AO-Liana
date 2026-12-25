@@ -47,6 +47,24 @@ test('join response and NewCharacter establish the local identity', () => {
   assert.equal(rows[0].isLocal, true);
 });
 
+test('cluster change callback fires on real object id changes but not initial join', () => {
+  const tracker = new AlbionTracker({ now: () => 0 });
+  let changes = 0;
+  tracker.onClusterChange = () => { changes++; };
+  const heroGuid = guid(0x22);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: heroGuid, 2: 'Hero' }, 10));
+  assert.equal(changes, 0);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 200, 1: heroGuid, 2: 'Hero' }, 20));
+  assert.equal(changes, 1);
+  tracker.handleMessage(ev(EVENTS.NEW_CHARACTER, { 0: 300, 1: 'Hero', 7: heroGuid }, 30));
+  assert.equal(changes, 2);
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 300, 1: heroGuid, 2: 'Hero' }, 40));
+  assert.equal(changes, 2);
+  tracker.onClusterChange = () => { throw new Error('boom'); };
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 400, 1: heroGuid, 2: 'Hero' }, 50));
+  assert.equal(tracker.snapshot({ now: 60 }).identity.objectId, '400');
+});
+
 test('logs item loot, skips silver pickups and resolves container names and item ids', () => {
   const tracker = new AlbionTracker({ itemIndex: { 1841: 'T4_BAG', 4123: 'T5_SWORD' } });
   tracker.handleMessage(ev(EVENTS.NEW_LOOT, { 0: 500, 3: 'Corpse' }, 10));
@@ -1415,6 +1433,68 @@ test('preserves buff timers across cluster re-entry when starts are omitted', ()
   tracker.handleMessage(food(200, { 4: [ticks(400000)] }, 400000));
   snap = tracker.snapshot({ now: 400000 });
   assert.deepEqual(snap.buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]), [[4273, 400000, 1800000]]);
+});
+
+test('reapplying food or other buffs refreshes timers and replaces old food', () => {
+  const ticks = ms => BigInt(ms) * 10000n + 621355968000000000n;
+  const tracker = new AlbionTracker({ now: () => 0, spellEffects: spellData });
+  const food = (unit, ts, startTicks) => ev(11, {
+    0: unit,
+    1: [4273],
+    2: [], 3: [],
+    ...(startTicks ? { 4: [startTicks] } : {}),
+    5: Buffer.from([1]),
+    7: packTriplets([3, 3, 3]),
+    8: [1800000, 1800000, 1800000],
+    9: Buffer.from([0]),
+    10: []
+  }, ts);
+  const view = now => tracker.snapshot({ now }).buffs.map(buff => [buff.id, buff.startedAt, buff.remainingMs]);
+
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 100, 1: guid(0x11), 2: 'Hero' }, 10));
+  tracker.handleMessage(food(100, 100000, ticks(100000)));
+  assert.deepEqual(view(105000), [[4273, 100000, 1795000]]);
+
+  tracker.handleMessage(food(100, 200000, ticks(200000)));
+  assert.deepEqual(view(205000), [[4273, 200000, 1795000]]);
+
+  tracker.handleMessage(resp(OPS.JOIN, { 0: 200, 1: guid(0x11), 2: 'Hero' }, 250000));
+  tracker.handleMessage(food(200, 300000));
+  assert.deepEqual(view(300000), [[4273, 200000, 1700000]]);
+
+  tracker.handleMessage(food(200, 400000));
+  assert.deepEqual(view(400000), [[4273, 400000, 1800000]]);
+
+  tracker.handleMessage(ev(11, {
+    0: 200,
+    1: [4273, 4211],
+    2: [], 3: [],
+    4: [ticks(400000), ticks(500000)],
+    5: Buffer.from([1, 1]),
+    7: packTriplets([3, 3, 3, 3, 3]),
+    8: [1800000, 1800000, 1800000, 1200000, 1200000],
+    9: Buffer.from([0]),
+    10: []
+  }, 500000));
+  assert.deepEqual(view(500000), [[4211, 500000, 1200000]]);
+
+  const fame = (ts, startTicks) => ev(11, {
+    0: 200,
+    1: [834],
+    2: [], 3: [],
+    ...(startTicks ? { 4: [startTicks] } : {}),
+    5: Buffer.from([1]),
+    7: packTriplets([3]),
+    8: [3600000],
+    9: Buffer.from([0]),
+    10: []
+  }, ts);
+  tracker.handleMessage(fame(600000, ticks(600000)));
+  assert.deepEqual(view(600000), [[834, 600000, 3600000]]);
+  tracker.handleMessage(fame(700000));
+  assert.deepEqual(view(700000), [[834, 700000, 3600000]]);
+  tracker.handleMessage(fame(800000, ticks(800000)));
+  assert.deepEqual(view(800000), [[834, 800000, 3600000]]);
 });
 
 test('decodes live slot layout, start ticks and overflowed long buff timers', () => {

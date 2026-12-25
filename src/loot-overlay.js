@@ -1,5 +1,6 @@
 import { marketId, itemNames, tierLabel } from './item-search.js';
 import { translate, normalizeLanguage } from './i18n.js';
+import { readPerfPrefs, PERF_PREFS_KEY, perfDelay, createAdaptiveTimer } from './perf.js';
 
 const root = document.getElementById('loot-root');
 const stage = document.getElementById('loot-stage');
@@ -32,8 +33,9 @@ let lastHeight = 0;
 let heightFrame = 0;
 let editing = false;
 let collapsed = false;
-let transparentUi = false;
 let simpleUi = false;
+let perfPrefs = readPerfPrefs();
+let simpleRaw = null, perfRaw = null, noAnim = false;
 let maxRows = 5;
 let latestRow = null;
 let corner = 'br';
@@ -177,13 +179,6 @@ function applyCollapsed(active) {
   scheduleHeight();
 }
 
-function applyTransparent(active) {
-  const next = active === true;
-  if (next === transparentUi && document.documentElement.classList.contains('clear-ui') === next) return;
-  transparentUi = next;
-  document.documentElement.classList.toggle('clear-ui', transparentUi);
-}
-
 function readSimpleUi() {
   try { return localStorage.getItem('avalon-simplified-ui') === '1'; } catch { return false; }
 }
@@ -193,6 +188,30 @@ function applySimpleUi(active) {
   if (next === simpleUi && document.documentElement.classList.contains('simple-ui') === next) return;
   simpleUi = next;
   document.documentElement.classList.toggle('simple-ui', simpleUi);
+}
+
+function applyAnimations(active) {
+  const next = active === true;
+  if (next === noAnim && document.documentElement.classList.contains('no-anim') === next) return;
+  noAnim = next;
+  document.documentElement.classList.toggle('no-anim', noAnim);
+}
+
+function syncUiPrefs() {
+  let simpleValue = '', perfValue = '';
+  try {
+    simpleValue = localStorage.getItem('avalon-simplified-ui') || '';
+    perfValue = localStorage.getItem(PERF_PREFS_KEY) || '';
+  } catch { }
+  if (simpleValue !== simpleRaw) {
+    simpleRaw = simpleValue;
+    applySimpleUi(readSimpleUi());
+  }
+  if (perfValue !== perfRaw) {
+    perfRaw = perfValue;
+    perfPrefs = readPerfPrefs();
+  }
+  applyAnimations(perfPrefs.animations === false);
 }
 
 function applyEditing(active) {
@@ -289,7 +308,6 @@ function handleMessage(raw) {
     if (typeof data.corner === 'string') { localDragPosition = false; setCorner(data.corner); }
     if (typeof data.collapsed === 'boolean') applyCollapsed(data.collapsed);
     if (typeof data.rows === 'number') applyRows(data.rows);
-    if (typeof data.transparent === 'boolean') applyTransparent(data.transparent);
     applyEditing(data.active === true);
     return;
   }
@@ -322,8 +340,7 @@ async function pollState() {
       }
       applyCollapsed(loot.collapsed === true);
       applyRows(loot.rows);
-      applyTransparent(loot.transparent === true);
-      applySimpleUi(readSimpleUi());
+      syncUiPrefs();
       if (!pointerMode && performance.now() - lastScaleMsg > 1500) setUiScale(loot.scaleY);
     }
     applyEditing(cfg?.loot?.enabled === true && edit?.active === true);
@@ -382,7 +399,7 @@ document.addEventListener('pointermove', event => {
   accX -= dx;
   accY -= dy;
   post(pointerMode + ':' + dx + ':' + dy);
-});
+}, { passive: true });
 
 function finishInteraction() {
   if (!pointerMode) return;
@@ -427,12 +444,28 @@ Promise.all([
 
 refreshLabels();
 document.body.dataset.corner = corner;
-applySimpleUi(readSimpleUi());
-window.addEventListener('storage', event => { if (event.key === 'avalon-simplified-ui') applySimpleUi(event.newValue === '1'); });
+const languageTimer = createAdaptiveTimer(() => syncLanguage(), () => perfDelay(perfPrefs, 'ui'));
+const stateTimer = createAdaptiveTimer(() => pollState(), () => perfDelay(perfPrefs, 'state'));
+const lootTimer = createAdaptiveTimer(() => pollLoot(), () => perfDelay(perfPrefs, 'loot'));
+const timers = [languageTimer, stateTimer, lootTimer];
+const startTimers = () => { for (const timer of timers) timer.start(); };
+const stopTimers = () => { for (const timer of timers) timer.stop(); };
+const rescheduleTimers = () => { for (const timer of timers) timer.reschedule(); };
+syncUiPrefs();
+window.addEventListener('storage', event => {
+  if (event.key !== 'avalon-simplified-ui' && event.key !== PERF_PREFS_KEY) return;
+  syncUiPrefs();
+  if (event.key === PERF_PREFS_KEY) rescheduleTimers();
+});
 if (window.ResizeObserver) new ResizeObserver(scheduleHeight).observe(stage || root);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncLanguage(); void pollState(); void pollLoot(); } });
-setInterval(syncLanguage, 1000);
-setInterval(() => void pollState(), 500);
-setInterval(() => void pollLoot(), 250);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopTimers(); return; }
+  syncUiPrefs();
+  syncLanguage();
+  void pollState();
+  void pollLoot();
+  startTimers();
+});
 void pollState();
+if (!document.hidden) startTimers();
 scheduleHeight();

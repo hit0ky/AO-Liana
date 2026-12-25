@@ -13,6 +13,8 @@ export const ROUTE_LIMITS = Object.freeze({
 });
 export const ROUTE_CHECK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const ROUTE_DETECTED_DEDUPE_MS = 5 * 60 * 1000;
+export const ROUTE_TRAVERSAL_TTL_MS = 60 * 1000;
+export const ROUTE_TRAVERSAL_DEBOUNCE_MS = 1500;
 
 const cleanText = (value, max) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
@@ -100,6 +102,31 @@ function cleanCheck(raw, allowed) {
   };
 }
 
+const emptyTrail = () => ({
+  entrance: { zone: '', at: 0 },
+  exit: { zone: '', at: 0 }
+});
+
+const cleanTrailEntry = raw => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { zone: '', at: 0 };
+  const zone = cleanText(raw.zone, 60);
+  if (!zone) return { zone: '', at: 0 };
+  return { zone, at: timeValue(raw.at) };
+};
+
+const cleanTrail = raw => {
+  const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return {
+    entrance: cleanTrailEntry(value.entrance),
+    exit: cleanTrailEntry(value.exit)
+  };
+};
+
+const copyTrail = trail => ({
+  entrance: { ...trail.entrance },
+  exit: { ...trail.exit }
+});
+
 export function sanitizePlannerState(raw, zones = null, now = Date.now()) {
   const allowed = allowedZones(zones);
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -121,7 +148,7 @@ export function sanitizePlannerState(raw, zones = null, now = Date.now()) {
   }
   checks.sort((a, b) => a.at - b.at);
   const trimmed = checks.length > ROUTE_LIMITS.checks ? checks.slice(checks.length - ROUTE_LIMITS.checks) : checks;
-  return { version: ROUTE_PLANNER_VERSION, routes, checks: trimmed };
+  return { version: ROUTE_PLANNER_VERSION, routes, checks: trimmed, trail: cleanTrail(source.trail) };
 }
 
 const copyTimer = timer => ({ ...timer });
@@ -136,12 +163,15 @@ const copyRoute = route => ({
 const copyState = state => ({
   version: state.version,
   routes: state.routes.map(copyRoute),
-  checks: state.checks.map(check => ({ ...check }))
+  checks: state.checks.map(check => ({ ...check })),
+  trail: copyTrail(state.trail)
 });
 
 export function createRoutePlannerService({ filePath = '', zones = null, now = () => Date.now() } = {}) {
   const allowed = allowedZones(zones);
-  let state = { version: ROUTE_PLANNER_VERSION, routes: [], checks: [] };
+  let state = { version: ROUTE_PLANNER_VERSION, routes: [], checks: [], trail: emptyTrail() };
+  let location = { kind: '', zone: '' };
+  let revision = 0;
   if (filePath) {
     try { state = sanitizePlannerState(JSON.parse(readFileSync(filePath, 'utf8')), allowed, now()); } catch { }
   }
@@ -270,9 +300,68 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
       save();
       return { added: true };
     },
+    recordTraversal({ zone = '', kind = 'avalon' } = {}) {
+      const stamp = now();
+      if (kind === 'ordinary') {
+        const target = cleanText(zone, 60);
+        if (!target) return { recorded: false, kind: 'ordinary', zone: '' };
+        const wasOrdinary = location.kind === 'ordinary';
+        location = { kind: 'ordinary', zone: target };
+        if (wasOrdinary) return { recorded: true, kind: 'ordinary', zone: target, trail: copyTrail(state.trail) };
+        state.trail.exit = { zone: target, at: stamp };
+        revision++;
+        save();
+        return { recorded: true, kind: 'ordinary', zone: target, trail: copyTrail(state.trail) };
+      }
+      const target = cleanZone(zone, allowed);
+      if (!target) return { recorded: false, kind: 'avalon', zone: '' };
+      if (location.kind === 'ordinary' && location.zone) {
+        state.trail.entrance = { zone: location.zone, at: stamp };
+      }
+      location = { kind: 'avalon', zone: target };
+      state.checks.push({ zone: target, at: stamp, source: 'detected', routeId: '' });
+      pruneChecks(stamp);
+      revision++;
+      save();
+      return { recorded: true, kind: 'avalon', zone: target, trail: copyTrail(state.trail) };
+    },
+    revision: () => revision,
     clearChecks() {
       state.checks = [];
+      state.trail = emptyTrail();
+      location = { kind: '', zone: '' };
+      revision++;
       save();
+    }
+  };
+}
+
+export function createTraversalRecorder({
+  planner = null,
+  now = () => Date.now(),
+  ttl = ROUTE_TRAVERSAL_TTL_MS,
+  debounceMs = ROUTE_TRAVERSAL_DEBOUNCE_MS
+} = {}) {
+  let pending = null;
+  let lastClusterAt = -Infinity;
+  return {
+    detect({ zone = '', kind = 'avalon' } = {}) {
+      const target = cleanText(zone, 60);
+      if (!target) { pending = null; return null; }
+      pending = { zone: target, kind: kind === 'ordinary' ? 'ordinary' : 'avalon', at: now() };
+      return { ...pending };
+    },
+    cancel() { pending = null; },
+    pending: () => pending ? { ...pending } : null,
+    clusterChange() {
+      const stamp = now();
+      if (stamp - lastClusterAt < debounceMs) return null;
+      lastClusterAt = stamp;
+      const hit = pending;
+      pending = null;
+      if (!hit || stamp - hit.at < 0 || stamp - hit.at > ttl) return null;
+      if (!planner || typeof planner.recordTraversal !== 'function') return null;
+      try { return planner.recordTraversal({ zone: hit.zone, kind: hit.kind }); } catch { return null; }
     }
   };
 }

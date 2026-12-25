@@ -57,7 +57,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.equal(initial.opacity, 0.85);
     assert.equal(initial.scaleX, 1);
     assert.equal(initial.scaleY, 1);
-    assert.deepEqual(initial.loot, { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1, scaleY: 1 });
+    assert.deepEqual(initial.loot, { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 });
     assert.equal('zone' in initial, false);
 
     const feed = await (await fetch(address + '/api/overlay/loot-feed')).json();
@@ -156,15 +156,6 @@ test('overlay API validates requests, persists config and signals the host', asy
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360');
 
-    const clear = await (await post({ transparent: true })).json();
-    assert.equal(clear.transparent, true);
-    await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360:transparent');
-    const clearOff = await (await post({ transparent: false })).json();
-    assert.equal(clearOff.transparent, false);
-    await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360');
-
     const scaled = await (await post({ scaleX: 1.25, scaleY: 0.8 })).json();
     assert.equal(scaled.scaleX, 1.25);
     assert.equal(scaled.scaleY, 0.8);
@@ -225,7 +216,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     await (await postDetected({ zone: 'Casitos-Alieam' })).json();
 
     const lootOn = await (await post({ loot: { enabled: true, corner: 'tl', scaleX: 1.257, scaleY: 0.8 } })).json();
-    assert.deepEqual(lootOn.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.26, scaleY: 0.8 });
+    assert.deepEqual(lootOn.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1.26, scaleY: 0.8 });
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=1.26:sy=0.8'));
 
@@ -250,16 +241,16 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=1.26:sy=0.8'));
 
     const lootMoved = await (await post({ loot: { x: 320.4, y: -12.6 } })).json();
-    assert.deepEqual(lootMoved.loot, { enabled: true, collapsed: false, corner: 'tl', x: 320, y: -13, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.26, scaleY: 0.8 });
+    assert.deepEqual(lootMoved.loot, { enabled: true, collapsed: false, corner: 'tl', x: 320, y: -13, rows: 5, opacity: 0.94, scaleX: 1.26, scaleY: 0.8 });
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:320:-13:sx=1.26:sy=0.8'));
     const lootReset = await (await post({ loot: { x: null, y: null } })).json();
-    assert.deepEqual(lootReset.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1.26, scaleY: 0.8 });
+    assert.deepEqual(lootReset.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1.26, scaleY: 0.8 });
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=1.26:sy=0.8'));
 
     const lootBad = await (await post({ loot: { corner: 'nowhere', scaleX: 99, enabled: 'yes' } })).json();
-    assert.deepEqual(lootBad.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 2, scaleY: 0.8 });
+    assert.deepEqual(lootBad.loot, { enabled: true, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 2, scaleY: 0.8 });
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=2:sy=0.8'));
 
@@ -284,14 +275,6 @@ test('overlay API validates requests, persists config and signals the host', asy
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=2:sy=0.8:collapsed:rows=2:opacity=0.2'));
     await (await post({ loot: { collapsed: false, rows: 5, opacity: 0.94 } })).json();
-    await new Promise(resolve => setTimeout(resolve, 50));
-    assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=2:sy=0.8'));
-
-    const lootClear = await (await post({ loot: { transparent: true } })).json();
-    assert.equal(lootClear.loot.transparent, true);
-    await new Promise(resolve => setTimeout(resolve, 50));
-    assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=2:sy=0.8:transparent'));
-    await (await post({ loot: { transparent: false } })).json();
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.ok(first.output().split(/\r?\n/).map(line => line.trim()).includes('AO-OVERLAY:loot-show:tl:sx=2:sy=0.8'));
 
@@ -324,7 +307,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.equal(restored.opacity, 0.85);
     assert.equal(restored.scaleX, 1);
     assert.equal(restored.scaleY, 1);
-    assert.deepEqual(restored.loot, { enabled: false, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 2, scaleY: 0.8 });
+    assert.deepEqual(restored.loot, { enabled: false, collapsed: false, corner: 'tl', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 2, scaleY: 0.8 });
     const liveRestored = await (await fetch(address + '/api/overlay/live')).json();
     assert.equal(liveRestored.zone, '');
     assert.deepEqual(await (await fetch(address + '/api/overlay/move')).json(), { active: false });
@@ -349,10 +332,9 @@ test('server start always disables overlays while keeping saved settings', async
     x: 640,
     y: 360,
     opacity: 0.66,
-    transparent: false,
     scaleX: 1.25,
     scaleY: 0.8,
-    loot: { enabled: true, collapsed: true, corner: 'tl', x: 320, y: -13, rows: 3, opacity: 0.65, transparent: false, scaleX: 2, scaleY: 0.5 }
+    loot: { enabled: true, collapsed: true, corner: 'tl', x: 320, y: -13, rows: 3, opacity: 0.65, scaleX: 2, scaleY: 0.5 }
   };
   writeFileSync(configPath, JSON.stringify(saved));
   const server = startServer(configPath);

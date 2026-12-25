@@ -66,7 +66,7 @@ test('desktop API validates settings, persists them and emits host signals', asy
   try {
     server = await startServer({ AO_LIANA_DESKTOP_CONFIG: configPath });
     const address = server.address;
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=0;width=0;height=0')));
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=0;width=0;height=0;transparent=0')));
 
     const script = await fetch(address + '/settings-view.js');
     assert.equal(script.status, 200);
@@ -75,7 +75,7 @@ test('desktop API validates settings, persists them and emits host signals', asy
     assert.equal((await fetch(address + '/desktop-settings.js')).status, 404);
 
     const initial = await (await fetch(address + '/api/desktop/settings')).json();
-    assert.deepEqual(initial, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true });
+    assert.deepEqual(initial, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
 
     const post = (url, body, headers = {}) => fetch(address + url, {
       method: 'POST',
@@ -85,26 +85,30 @@ test('desktop API validates settings, persists them and emits host signals', asy
 
     const enabledResponse = await post('/api/desktop/settings', { autostart: true });
     assert.equal(enabledResponse.status, 200);
-    assert.deepEqual(await enabledResponse.json(), { version: 1, autostart: true, width: 0, height: 0, autoCheckUpdates: true });
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=0;height=0')));
-    assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), { version: 1, autostart: true, width: 0, height: 0, autoCheckUpdates: true });
+    assert.deepEqual(await enabledResponse.json(), { version: 1, autostart: true, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=0;height=0;transparent=0')));
+    assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), { version: 1, autostart: true, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
 
     const sized = await post('/api/desktop/settings', { resolution: '1920x1080' });
-    assert.deepEqual(await sized.json(), { version: 1, autostart: true, width: 1920, height: 1080, autoCheckUpdates: true });
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1920;height=1080')));
+    assert.deepEqual(await sized.json(), { version: 1, autostart: true, width: 1920, height: 1080, autoCheckUpdates: true, transparent: false });
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1920;height=1080;transparent=0')));
 
     const ignored = await (await post('/api/desktop/settings', { resolution: 'bad', width: 10, height: 0, autostart: 'yes' })).json();
-    assert.deepEqual(ignored, { version: 1, autostart: true, width: 1920, height: 1080, autoCheckUpdates: true });
+    assert.deepEqual(ignored, { version: 1, autostart: true, width: 1920, height: 1080, autoCheckUpdates: true, transparent: false });
 
     const custom = await (await post('/api/desktop/settings', { width: 9999, height: 9999 })).json();
-    assert.deepEqual(custom, { version: 1, autostart: true, width: 3840, height: 2160, autoCheckUpdates: true });
+    assert.deepEqual(custom, { version: 1, autostart: true, width: 3840, height: 2160, autoCheckUpdates: true, transparent: false });
 
     const auto = await (await post('/api/desktop/settings', { resolution: 'auto', autostart: false })).json();
-    assert.deepEqual(auto, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true });
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=0;width=0;height=0')));
+    assert.deepEqual(auto, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=0;width=0;height=0;transparent=0')));
 
     await post('/api/desktop/settings', { autostart: true, resolution: '1366x768' });
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1366;height=768')));
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1366;height=768;transparent=0')));
+    const transparent = await (await post('/api/desktop/settings', { transparent: true })).json();
+    assert.deepEqual(transparent, { version: 1, autostart: true, width: 1366, height: 768, autoCheckUpdates: true, transparent: true });
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1366;height=768;transparent=1')));
+    assert.equal((await (await post('/api/desktop/settings', { transparent: 'yes' })).json()).transparent, true);
 
     assert.equal((await fetch(address + '/api/desktop/settings', { method: 'PUT' })).status, 405);
     assert.equal((await fetch(address + '/api/desktop/unknown')).status, 404);
@@ -114,18 +118,18 @@ test('desktop API validates settings, persists them and emits host signals', asy
     assert.equal((await post('/api/desktop/settings', '{oops')).status, 400);
     const arrayBody = await post('/api/desktop/settings', '[]');
     assert.equal(arrayBody.status, 200);
-    assert.deepEqual(await arrayBody.json(), { version: 1, autostart: true, width: 1366, height: 768, autoCheckUpdates: true });
+    assert.deepEqual(await arrayBody.json(), { version: 1, autostart: true, width: 1366, height: 768, autoCheckUpdates: true, transparent: true });
 
     await stopServer(server.child);
     server = null;
 
     const stored = JSON.parse(readFileSync(configPath, 'utf8'));
-    assert.deepEqual(stored, { version: 1, autostart: true, width: 1366, height: 768, autoCheckUpdates: true });
+    assert.deepEqual(stored, { version: 1, autostart: true, width: 1366, height: 768, autoCheckUpdates: true, transparent: true });
 
     server = await startServer({ AO_LIANA_DESKTOP_CONFIG: configPath });
     const restored = await (await fetch(server.address + '/api/desktop/settings')).json();
     assert.deepEqual(restored, stored);
-    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1366;height=768')));
+    assert.ok(await waitFor(() => server.output().includes('AO-DESKTOP:autostart=1;width=1366;height=768;transparent=1')));
     const toggled = await (await fetch(server.address + '/api/desktop/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -134,6 +138,7 @@ test('desktop API validates settings, persists them and emits host signals', asy
     assert.equal(toggled.autoCheckUpdates, false);
     assert.equal(toggled.autostart, true);
     assert.equal(toggled.width, 1366);
+    assert.equal(toggled.transparent, true);
   } finally {
     if (server) await stopServer(server.child);
     rmSync(dir, { recursive: true, force: true });
@@ -187,7 +192,7 @@ test('desktop API tolerates malformed stored config', async () => {
     assert.ok(existsSync(configPath));
     server = await startServer({ AO_LIANA_DESKTOP_CONFIG: configPath });
     const settings = await (await fetch(server.address + '/api/desktop/settings')).json();
-    assert.deepEqual(settings, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true });
+    assert.deepEqual(settings, { version: 1, autostart: false, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
   } finally {
     if (server) await stopServer(server.child);
     rmSync(dir, { recursive: true, force: true });

@@ -261,6 +261,40 @@ test('capture service emits onLoot only for new loot rows of the local character
   }
 });
 
+test('capture service reports cluster changes from join responses', async () => {
+  let captureProc = null;
+  let changes = 0;
+  const { spawnImpl } = harness({
+    adapters: [wifi],
+    onCapture: proc => {
+      captureProc = proc;
+      proc.stderr.write(JSON.stringify({ event: 'ready', adapter: 'wifi' }) + '\n');
+    }
+  });
+  const service = createCaptureService({
+    helperPath: 'fake-helper.exe',
+    onClusterChange: () => { changes++; },
+    spawnImpl
+  });
+  try {
+    await service.start('');
+    const heroGuid = guidBuffer('dd'.repeat(16));
+    const join = (objectId, label) => command(6, responseBody(2, 0, [
+      [0, types.compressedLong, objectId],
+      [1, types.byteArray, heroGuid],
+      [2, types.string, label]
+    ]));
+    captureProc.stdout.write(record(1000, packet([join(100, 'Hero')], { challenge: 13 })));
+    await delay(15);
+    assert.equal(changes, 0);
+    captureProc.stdout.write(record(1100, packet([join(200, 'Hero')], { challenge: 13 })));
+    await delay(15);
+    assert.equal(changes, 1);
+  } finally {
+    service.destroy();
+  }
+});
+
 test('capture service serves own loot rows through a cursor feed', async () => {
   let captureProc = null;
   const { spawnImpl } = harness({

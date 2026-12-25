@@ -1,6 +1,7 @@
 import { translate, normalizeLanguage, localeOf, notesForLanguage } from './i18n.js';
 import { mascotImg } from './mascot.js';
 import { NPCAP_INSTALL_URL, NPCAP_FUNCTIONAL_CODES, npcapInstallErrorMessage, npcapCaptureErrorMessage, npcapDiagnosticsHtml, captureAdapterBody } from './capture-view.js';
+import { PERF_RATES } from './perf.js';
 
 export const WINDOW_RESOLUTIONS = [
   { id: 'auto', width: 0, height: 0, label: 'Авто (по размеру экрана)' },
@@ -42,6 +43,13 @@ const UPDATE_ERRORS = {
 };
 
 const BARE_UPDATE_ICON = () => '';
+const accordionSummary = (I, esc, icon, title, meta = '') =>
+  '<summary class="panel-head settings-summary"><div class="panel-title">' + I(icon) + esc(title) + '</div>' +
+  '<div class="panel-tools settings-summary-tools">' + (meta ? '<span class="settings-summary-meta">' + esc(meta) + '</span>' : '') +
+  '<span class="settings-chevron" aria-hidden="true">' + I('down') + '</span></div></summary>';
+const staticPanelHead = (I, esc, icon, title, meta = '') =>
+  '<div class="panel-head settings-static-head"><div class="panel-title">' + I(icon) + esc(title) + '</div>' +
+  '<div class="panel-tools settings-static-tools">' + (meta ? '<span class="settings-static-meta">' + esc(meta) + '</span>' : '') + '</div></div>';
 const safeHref = value => {
   const text = String(value ?? '');
   return /^https:\/\/github\.com\//i.test(text) ? text : '';
@@ -70,15 +78,15 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
     ? '<div class="update-notes"><b>' + esc(t('Что нового')) + '</b><ul>' + notes.map(note => '<li>' + esc(note) + '</li>').join('') + '</ul></div>'
     : '';
 
-  const head = '<div class="panel-head"><div class="panel-title">' + I('download') + esc(t('Обновления')) + '</div>' +
-    '<div class="panel-tools"><button class="btn small" data-action="update-check"' + (busy ? ' disabled' : '') + '>' +
-      I('refresh') + '<span>' + esc(t('Проверить обновления')) + '</span></button></div></div>';
+  const head = accordionSummary(I, esc, 'download', t('Обновления'), 'v' + currentVersion);
+  const checkButton = '<button class="btn small" data-action="update-check"' + (busy ? ' disabled' : '') + '>' +
+    I('refresh') + '<span>' + esc(t('Проверить обновления')) + '</span></button>';
 
   const currentRow = '<div class="update-current"><span>' + esc(t('Текущая версия')) + '</span><b>v' + esc(currentVersion) + '</b></div>';
   const autoCheckRow = '<label class="settings-toggle update-auto-check">' +
     '<input type="checkbox" data-setting-auto-update-check' + (autoCheck ? ' checked' : '') + '>' +
     '<span><b>' + esc(t('Проверять обновления автоматически')) + '</b>' +
-    '<small>' + esc(t('При запуске и раз в 30 минут. Ручная проверка по кнопке всегда доступна.')) + '</small></span></label>';
+    '<small>' + esc(t('При запуске и раз в 30 минут.')) + '</small></span></label>';
   const releaseLink = releaseUrl && latestVersion
     ? '<a class="update-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('Открыть релиз на GitHub')) + '</a>'
     : '';
@@ -139,7 +147,7 @@ export function updatePanelBody(update, prefs = {}, h = {}) {
     ? '<div class="notice settings-error update-error"><b>' + esc(t('Не удалось установить обновление')) + '</b><small>' + esc(String(update.installError)) + '</small></div>'
     : '';
 
-  return head + '<div class="pad stack">' + currentRow + autoCheckRow + installError + body + '</div>';
+  return head + '<div class="pad stack">' + '<div class="settings-panel-actions">' + checkButton + '</div>' + currentRow + autoCheckRow + installError + body + '</div>';
 }
 
 function publishedLabel(value, language) {
@@ -169,7 +177,7 @@ export function uninstallPanelBody(prefs = {}, h = {}) {
   const t = text => translate(text, language);
   const esc = typeof h.esc === 'function' ? h.esc : escape;
   const I = typeof h.I === 'function' ? h.I : BARE_UPDATE_ICON;
-  return '<div class="panel-head"><div class="panel-title">' + I('trash') + esc(t('Удаление программы')) + '</div></div>' +
+  return accordionSummary(I, esc, 'trash', t('Удаление программы')) +
     '<div class="pad stack uninstall-body">' +
       '<div class="uninstall-intro">' +
         mascotStage('angry', 'mascot-stage-sm') +
@@ -230,7 +238,7 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
   const uninstallButton = '<button class="btn danger" type="button" data-action="npcap-uninstall" title="' + esc(t('Удалить Npcap, чтобы установить заново')) + '">' + I('trash') + '<span>' + esc(t('Удалить Npcap')) + '</span></button>';
   const fileInput = canInstall ? '<input type="file" id="npcap-file" accept=".exe,application/x-msdownload,application/octet-stream" hidden>' : '';
   const fileHint = canInstall
-    ? '<p class="muted settings-hint">' + esc(t('Если автоматическая загрузка не работает из-за VPN, прокси или блокировки npcap.com, скачайте установщик npcap-*.exe вручную через браузер и нажмите «Установить из файла». Цифровая подпись установщика проверяется перед запуском.')) + '</p>'
+    ? '<p class="muted settings-hint">' + esc(t('Скачайте npcap-*.exe вручную и нажмите «Установить из файла». Цифровая подпись проверяется перед запуском.')) + '</p>'
     : '';
   let emotion = 'think';
   let headline = '';
@@ -325,7 +333,12 @@ export function npcapPanelBody(npcap = {}, prefs = {}, h = {}) {
     actions = checkButton(true);
   }
 
-  return '<div class="panel-head"><div class="panel-title">' + I('route') + esc(t('Npcap')) + '</div></div>' +
+  let meta = t('Проверяю Npcap…');
+  if (busy) meta = installStatus === 'downloading' ? t('Загрузка установщика Npcap…') : installStatus === 'uninstalling' ? t('Удаление Npcap…') : t('Идёт установка Npcap…');
+  else if (rawState === 'working') meta = t('Npcap работает');
+  else if (rawState === 'missing') meta = functional ? t('Npcap не работает') : t('Npcap не найден');
+  else if (rawState === 'error') meta = t('Не удалось проверить Npcap');
+  return accordionSummary(I, esc, 'route', t('Npcap'), meta) +
     '<div class="pad stack npcap-body">' +
       '<div class="npcap-intro">' +
         mascotStage(emotion, 'mascot-stage-sm') +
@@ -351,9 +364,14 @@ export function settingsBody(settings, prefs = {}, h = {}) {
   const region = prefs.region || 'eu';
   const theme = THEMES.some(item => item.id === prefs.theme) ? prefs.theme : DEFAULT_THEME;
   const simplified = prefs.simplified === true;
+  const openSections = new Set(Array.isArray(prefs.openSections) ? prefs.openSections : []);
+  const isOpen = id => openSections.has(id) ? ' open' : '';
 
-  const header = '<div class="page-head"><div><h1>' + esc(t('Настройки')) + '</h1>' +
-    '<p>' + esc(t('Язык, регион, тема оформления, размер окна и автозапуск с Albion Online.')) + '</p></div></div>';
+  const header = '<div class="page-head settings-head"><div><h1>' + esc(t('Настройки')) + '</h1></div>' +
+    '<div class="settings-head-actions">' +
+      '<button class="btn small" type="button" data-action="settings-expand-all">' + I('expand') + '<span>' + esc(t('Развернуть всё')) + '</span></button>' +
+      '<button class="btn small" type="button" data-action="settings-collapse-all">' + I('collapse') + '<span>' + esc(t('Свернуть всё')) + '</span></button>' +
+    '</div></div>';
 
   if (!settings) {
     const state = prefs.error
@@ -365,6 +383,20 @@ export function settingsBody(settings, prefs = {}, h = {}) {
 
   const resolution = resolutionId(settings.width, settings.height);
   const autostart = settings.autostart === true;
+  const windowTransparent = settings.transparent === true;
+
+  const languageNames = { ru: 'Русский', en: 'English', de: 'Deutsch', es: 'Español' };
+  const regionNames = { eu: 'Европа', west: 'Америка', east: 'Азия' };
+  const resolutionLabel = t(WINDOW_RESOLUTIONS.find(item => item.id === resolution)?.label || 'Авто (по размеру экрана)');
+  const languageMeta = (languageNames[language] || 'English') + ' · ' + t(regionNames[region] || regionNames.eu);
+  const themeLabel = t(THEMES.find(item => item.id === theme)?.label || 'Тёмная');
+  const interfaceMeta = themeLabel + ' · ' + resolutionLabel + (windowTransparent ? ' · ' + t('Прозрачный интерфейс') : '');
+  const perf = prefs.performance && typeof prefs.performance === 'object' ? prefs.performance : {};
+  const liveRate = Object.prototype.hasOwnProperty.call(PERF_RATES, perf.rate) ? perf.rate : 'normal';
+  const animations = perf.animations !== false;
+  const perfMeta = [simplified ? t('Упрощённый интерфейс') : '', t(PERF_RATES[liveRate].label)].filter(Boolean).join(' · ');
+  const liveRateOptions = ['fast', 'normal', 'eco'].map(id =>
+    '<option value="' + id + '"' + (liveRate === id ? ' selected' : '') + '>' + esc(t(PERF_RATES[id].label)) + '</option>').join('');
 
   const languageOptions = [['ru', 'Русский'], ['en', 'English'], ['de', 'Deutsch'], ['es', 'Español']].map(([value, label]) =>
     '<option value="' + value + '"' + (language === value ? ' selected' : '') + '>' + label + '</option>').join('');
@@ -377,60 +409,84 @@ export function settingsBody(settings, prefs = {}, h = {}) {
     '<label class="theme-option' + (theme === item.id ? ' active' : '') + '">' +
       '<input type="radio" name="window-theme" value="' + item.id + '" data-setting-theme' + (theme === item.id ? ' checked' : '') + '>' +
       '<span class="theme-preview theme-preview-' + item.id + '" aria-hidden="true"><i></i><i></i><i></i></span>' +
-      '<span class="theme-copy"><b>' + esc(t(item.label)) + '</b><small>' + esc(t(item.note)) + '</small></span>' +
+      '<span class="theme-copy"><b>' + esc(t(item.label)) + '</b></span>' +
     '</label>').join('');
 
+  const windowTransparentToggle = prefs.windowTransparency === true
+    ? '<label class="settings-toggle">' +
+        '<input type="checkbox" data-setting-window-transparent' + (windowTransparent ? ' checked' : '') + '>' +
+        '<span><b>' + esc(t('Прозрачный интерфейс')) + '</b>' +
+        '<small>' + esc(t('Фон, рамки и подложки программы исчезают — остаются иконки и текст.')) + '</small></span>' +
+      '</label>'
+    : '';
+
   return header +
-    '<div class="settings-grid">' +
-      '<div class="settings-stack">' +
-        '<section class="panel settings-panel">' +
-          '<div class="panel-head"><div class="panel-title">' + I('globe') + esc(t('Язык и регион')) + '</div></div>' +
-          '<div class="pad stack">' +
-            '<div class="form-grid">' +
-              '<label class="field settings-field"><span>' + esc(t('Язык интерфейса')) + '</span>' +
-                '<select id="language" aria-label="' + esc(t('Язык интерфейса')) + '">' + languageOptions + '</select></label>' +
-              '<label class="field settings-field"><span>' + esc(t('Регион сервера')) + '</span>' +
-                '<select id="region" aria-label="' + esc(t('Регион сервера')) + '">' + regionOptions + '</select></label>' +
+    '<div class="settings-core-grid">' +
+      '<section class="panel settings-panel settings-core" id="settings-language-panel">' +
+        staticPanelHead(I, esc, 'globe', t('Язык и регион'), languageMeta) +
+        '<div class="settings-core-body">' +
+          '<div class="form-grid">' +
+            '<label class="field settings-field"><span>' + esc(t('Язык интерфейса')) + '</span>' +
+              '<select id="language" aria-label="' + esc(t('Язык интерфейса')) + '">' + languageOptions + '</select></label>' +
+            '<label class="field settings-field"><span>' + esc(t('Регион сервера')) + '</span>' +
+              '<select id="region" aria-label="' + esc(t('Регион сервера')) + '">' + regionOptions + '</select></label>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="panel settings-panel settings-core" id="settings-startup-panel">' +
+        staticPanelHead(I, esc, 'play', t('Запуск и трей'), autostart ? t('Автозапуск с Albion включён') : t('Автозапуск с Albion выключен')) +
+        '<div class="settings-core-body">' +
+          '<label class="settings-toggle">' +
+            '<input type="checkbox" data-setting-autostart' + (autostart ? ' checked' : '') + '>' +
+            '<span><b>' + esc(t('Автозапуск с Albion Online')) + '</b>' +
+            '<small>' + esc(t('Запуск из трея вместе с Albion Online.')) + '</small></span>' +
+          '</label>' +
+        '</div>' +
+      '</section>' +
+      '<section class="panel settings-panel settings-core" id="settings-performance-panel">' +
+        staticPanelHead(I, esc, 'overlay', t('Производительность'), perfMeta) +
+        '<div class="settings-core-body perf-body">' +
+          '<label class="settings-toggle">' +
+            '<input type="checkbox" data-setting-simplified' + (simplified ? ' checked' : '') + '>' +
+            '<span><b>' + esc(t('Упрощённый интерфейс')) + '</b>' +
+            '<small>' + esc(t('Меньше анимаций и эффектов для слабых ПК.')) + '</small></span>' +
+          '</label>' +
+          '<div class="perf-controls">' +
+            '<label class="field settings-field perf-field"><span>' + esc(t('Частота обновления')) + '</span>' +
+              '<select data-setting-live-rate aria-label="' + esc(t('Частота обновления')) + '">' + liveRateOptions + '</select></label>' +
+            '<div class="perf-toggles">' +
+              '<label class="settings-toggle settings-toggle-compact">' +
+                '<input type="checkbox" data-setting-animations' + (animations ? ' checked' : '') + '>' +
+                '<span><b>' + esc(t('Плавные анимации')) + '</b>' +
+                '<small>' + esc(t('Переходы и анимации интерфейса.')) + '</small></span>' +
+              '</label>' +
             '</div>' +
-            '<div class="section-label settings-section-label">' + esc(t('Тема окна')) + '</div>' +
-            '<div class="theme-grid" role="radiogroup" aria-label="' + esc(t('Тема окна')) + '">' + themeOptions + '</div>' +
           '</div>' +
-        '</section>' +
-        '<section class="panel settings-panel">' +
-          '<div class="panel-head"><div class="panel-title">' + I('overlay') + esc(t('Производительность')) + '</div></div>' +
-          '<div class="pad stack">' +
-            '<label class="settings-toggle">' +
-              '<input type="checkbox" data-setting-simplified' + (simplified ? ' checked' : '') + '>' +
-              '<span><b>' + esc(t('Упрощённый интерфейс')) + '</b>' +
-              '<small>' + esc(t('Отключает анимации, размытие, тени и фоновые эффекты в приложении и оверлеях для большей производительности.')) + '</small></span>' +
-            '</label>' +
-            '<p class="muted settings-hint">' + esc(t('Подходит для слабых компьютеров: интерфейс остаётся полностью рабочим, но рисуется проще.')) + '</p>' +
+          '<div class="perf-actions">' +
+            '<button class="btn small" type="button" data-action="perf-reset">' + I('refresh') + '<span>' + esc(t('Сбросить')) + '</span></button>' +
+            '<button class="btn small" type="button" data-action="perf-reload">' + I('refresh') + '<span>' + esc(t('Перезагрузить интерфейс')) + '</span></button>' +
           '</div>' +
-        '</section>' +
-      '</div>' +
-      '<div class="settings-stack">' +
-        '<section class="panel settings-panel">' +
-          '<div class="panel-head"><div class="panel-title">' + I('resize') + esc(t('Окно')) + '</div></div>' +
-          '<div class="pad stack">' +
-            '<label class="field settings-field"><span>' + esc(t('Разрешение окна')) + '</span>' +
-              '<select id="window-resolution" data-setting-resolution aria-label="' + esc(t('Разрешение окна')) + '">' + resolutionOptions + '</select></label>' +
-            '<p class="muted settings-hint">' + esc(t('Выберите размер окна AO Liana. Слишком большое разрешение автоматически подстроится под экран.')) + '</p>' +
+        '</div>' +
+      '</section>' +
+      '<section class="panel settings-panel settings-core" id="settings-interface-panel">' +
+        staticPanelHead(I, esc, 'settings', t('Интерфейс'), interfaceMeta) +
+        '<div class="settings-core-body">' +
+          '<div class="settings-interface-layout">' +
+            '<div class="settings-interface-block">' +
+              '<div class="section-label settings-section-label">' + esc(t('Тема окна')) + '</div>' +
+              '<div class="theme-grid" role="radiogroup" aria-label="' + esc(t('Тема окна')) + '">' + themeOptions + '</div>' +
+            '</div>' +
+            '<div class="settings-interface-block">' +
+              '<label class="field settings-field"><span>' + esc(t('Разрешение окна')) + '</span>' +
+                '<select id="window-resolution" data-setting-resolution aria-label="' + esc(t('Разрешение окна')) + '">' + resolutionOptions + '</select></label>' +
+              windowTransparentToggle +
+            '</div>' +
           '</div>' +
-        '</section>' +
-        '<section class="panel settings-panel">' +
-          '<div class="panel-head"><div class="panel-title">' + I('play') + esc(t('Запуск и трей')) + '</div></div>' +
-          '<div class="pad stack">' +
-            '<label class="settings-toggle">' +
-              '<input type="checkbox" data-setting-autostart' + (autostart ? ' checked' : '') + '>' +
-              '<span><b>' + esc(t('Автозапуск с Albion Online')) + '</b>' +
-              '<small>' + esc(t('AO Liana появится в системном трее при входе в Windows и запустит рабочую часть вместе с Albion Online. При закрытии окна можно свернуть её в трей (оверлей и захват продолжат работать) или закрыть полностью.')) + '</small></span>' +
-            '</label>' +
-          '</div>' +
-        '</section>' +
-      '</div>' +
+        '</div>' +
+      '</section>' +
     '</div>' +
-    '<section class="panel settings-panel capture-adapter-settings" id="capture-adapter-panel">' + captureAdapterBody(prefs.capture || {}, h) + '</section>' +
-    '<section class="panel settings-panel update-panel" id="update-panel">' + updatePanelBody(prefs.update, prefs, h) + '</section>' +
-    '<section class="panel settings-panel npcap-panel" id="npcap-panel">' + npcapPanelBody(prefs.npcap, prefs, h) + '</section>' +
-    (prefs.desktop === true ? '<section class="panel settings-panel uninstall-panel" id="uninstall-panel">' + uninstallPanelBody(prefs, h) + '</section>' : '');
+    '<details class="panel settings-panel settings-accordion capture-adapter-settings" id="capture-adapter-panel"' + isOpen('capture-adapter-panel') + '>' + captureAdapterBody(prefs.capture || {}, h) + '</details>' +
+    '<details class="panel settings-panel settings-accordion update-panel" id="update-panel"' + isOpen('update-panel') + '>' + updatePanelBody(prefs.update, prefs, h) + '</details>' +
+    '<details class="panel settings-panel settings-accordion npcap-panel" id="npcap-panel"' + isOpen('npcap-panel') + '>' + npcapPanelBody(prefs.npcap, prefs, h) + '</details>' +
+    (prefs.desktop === true ? '<details class="panel settings-panel settings-accordion uninstall-panel" id="uninstall-panel"' + isOpen('uninstall-panel') + '>' + uninstallPanelBody(prefs, h) + '</details>' : '');
 }

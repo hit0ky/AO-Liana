@@ -22,11 +22,10 @@ test('overlay defaults cover expected widgets and position', () => {
   assert.equal(DEFAULT_OVERLAY.x, null);
   assert.equal(DEFAULT_OVERLAY.y, null);
   assert.equal(DEFAULT_OVERLAY.opacity, 0.85);
-  assert.equal(DEFAULT_OVERLAY.transparent, false);
   assert.equal(DEFAULT_OVERLAY.scaleX, 1);
   assert.equal(DEFAULT_OVERLAY.scaleY, 1);
   assert.equal('scale' in DEFAULT_OVERLAY, false);
-  const expectedLoot = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, transparent: false, scaleX: 1, scaleY: 1 };
+  const expectedLoot = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: 5, opacity: 0.94, scaleX: 1, scaleY: 1 };
   assert.deepEqual(DEFAULT_LOOT_OVERLAY, expectedLoot);
   assert.deepEqual(DEFAULT_OVERLAY.loot, expectedLoot);
   assert.notEqual(DEFAULT_OVERLAY.loot, DEFAULT_LOOT_OVERLAY);

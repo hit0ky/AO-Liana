@@ -11,8 +11,8 @@ export const LOOT_OPACITY_DEFAULT = 0.94;
 export const LOOT_ROWS_MIN = 1;
 export const LOOT_ROWS_MAX = 5;
 export const LOOT_ROWS_DEFAULT = 5;
-export const DEFAULT_LOOT_OVERLAY = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: LOOT_ROWS_DEFAULT, opacity: LOOT_OPACITY_DEFAULT, transparent: false, scaleX: 1, scaleY: 1 };
-export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, buffAlerts: true, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null, opacity: OVERLAY_OPACITY_DEFAULT, transparent: false, scaleX: 1, scaleY: 1, loot: { ...DEFAULT_LOOT_OVERLAY } };
+export const DEFAULT_LOOT_OVERLAY = { enabled: false, collapsed: false, corner: 'br', x: null, y: null, rows: LOOT_ROWS_DEFAULT, opacity: LOOT_OPACITY_DEFAULT, scaleX: 1, scaleY: 1 };
+export const DEFAULT_OVERLAY = { enabled: false, configured: false, collapsed: false, hidden: false, buffAlerts: true, corner: 'tr', widgets: ['pveFame', 'fameCredits', 'might', 'favor', 'portal'], x: null, y: null, opacity: OVERLAY_OPACITY_DEFAULT, scaleX: 1, scaleY: 1, loot: { ...DEFAULT_LOOT_OVERLAY } };
 
 const icons = {
   sword: '<path d="M21 3 10 14 M21 3l-1 5-7 7-3-3 7-7z M6 13l5 5 M4 20l4-4"/>',

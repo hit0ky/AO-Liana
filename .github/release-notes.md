@@ -1,6 +1,10 @@
-- Полностью прозрачный режим интерфейса для оверлея и оверлея добычи: фон, рамки и подложки исчезают, остаются только иконки и текст; включается переключателем «Прозрачный интерфейс» в настройках оверлея.
-- Добавлен упрощённый интерфейс для слабых ПК: в «Настройках → Производительность» отключаются анимации, переходы, размытие, тени, фильтры и фоновые градиенты в приложении и оверлеях.
-- Улучшена производительность: кэширование трекера и лут-сводки, ускоренная обработка Photon-пакетов, дедупликация загрузки иконок и снижение нагрузки от опроса оверлеев в фоне.
-- Fully transparent interface mode for the overlay and loot overlay: background, borders and backing panels disappear, leaving only icons and text; toggle it with "Transparent interface" in the overlay settings.
-- Added a simplified interface for low-end PCs: Settings → Performance turns off animations, transitions, blur, shadows, filters and background gradients in the app and overlays.
-- Performance improvements: tracker and loot summary caching, faster Photon packet processing, image request deduplication and lighter overlay polling while hidden.
+- Исправлено обновление таймеров еды и баффов: повторное использование еды или другого баффа теперь корректно сбрасывает время окончания, а не оставляет старый таймер.
+- Интерфейс стал компактнее: убраны и укорочены длинные подписи и подсказки во всех разделах, уменьшены боковая панель, верхняя строка, отступы и настройки.
+- Улучшена оптимизация: неактивные разделы и скрытые окна больше не опрашивают сервер, интервалы адаптируются к режиму производительности, статика кэшируется, а оверлеи не нагружают систему в фоне.
+- Маршруты Авалона записывают только реально пройденные порталы и обычные зоны входа и выхода; OCR распознаёт порталы и обычные зоны.
+- Прозрачный интерфейс самой программы вынесен в отдельную настройку интерфейса и не затрагивает оверлеи.
+- Fixed food and buff timers: using food or another buff again now refreshes the expiry time instead of keeping the old timer.
+- Compact interface: long labels and hints were removed or shortened across all sections, with tighter sidebar, top bar, spacing and settings.
+- Performance improvements: inactive sections and hidden windows no longer poll the server, intervals adapt to the performance mode, static files are cached, and overlays stay idle in the background.
+- Avalon routes now record only traversed portals plus the ordinary entry and exit zones; OCR recognizes both portals and ordinary zones.
+- The transparent interface setting now applies only to the program itself and does not affect overlays.

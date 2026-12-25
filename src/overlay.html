@@ -129,27 +129,14 @@
     .ov-buff.warn .ov-buff-icon{border-color:rgba(255,196,107,.45)}
     .ov-buff.expired{display:none}
     /* Simplified interface: flat surfaces, no animations or shadows for lower load */
-    html.simple-ui *,html.simple-ui *::before,html.simple-ui *::after{animation:none!important;transition:none!important}
-    html.simple-ui:not(.clear-ui),html.simple-ui:not(.clear-ui) body{background:#0b0f16}
-    html.simple-ui:not(.clear-ui) .ov-block,html.simple-ui:not(.clear-ui) .ov-stat,html.simple-ui:not(.clear-ui) .ov-buff-icon,html.simple-ui:not(.clear-ui) #ov-resize{background:#0e1a20!important;box-shadow:none!important}
-    html.simple-ui:not(.clear-ui) .ov-buff-bar{background:#143026}
+    html.simple-ui *,html.simple-ui *::before,html.simple-ui *::after{animation:none!important;transition:none!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;will-change:auto!important;scroll-behavior:auto!important}
+    html.simple-ui,html.simple-ui body{background:#0b0f16}
+    html.simple-ui .ov-block,html.simple-ui .ov-stat,html.simple-ui .ov-buff-icon,html.simple-ui #ov-resize{background:#0e1a20!important;background-image:none!important}
+    html.simple-ui .ov-buff-bar{background:#143026;background-image:none!important}
     html.simple-ui .ov-buff-icon em{box-shadow:none!important}
     html.simple-ui .ov-buff-icon img,html.simple-ui .ov-ico{filter:none!important}
-    /* Fully transparent interface: chrome disappears, icons and text stay opaque */
-    html.clear-ui,html.clear-ui body{background:transparent}
-    html.clear-ui #overlay-body{text-shadow:0 1px 3px rgba(0,0,0,.9)}
-    html.clear-ui .ov-top{border-bottom-color:transparent}
-    html.clear-ui .ov-block{padding-left:0;padding-right:0;border-color:transparent;background:transparent;box-shadow:none}
-    html.clear-ui .ov-stat{border-color:transparent;background:transparent}
-    html.clear-ui .ov-stat:nth-child(n){border-color:transparent}
-    html.clear-ui .ov-btn{border-color:transparent;background:transparent;box-shadow:none}
-    html.clear-ui .ov-btn:hover{border-color:transparent;background:rgba(16,42,48,.55)}
-    html.clear-ui body.movable .ov-move-btn,html.clear-ui body.movable .ov-move-btn:hover{color:#07211e;border-color:transparent;background:var(--teal)}
-    html.clear-ui .ov-pill{padding-left:0;border-color:transparent;background:transparent}
-    html.clear-ui .ov-buff-icon{border-color:transparent;background:transparent;box-shadow:none}
-    html.clear-ui .ov-buff-bar{background:transparent}
-    html.clear-ui .ov-buff.warn .ov-buff-icon{border-color:transparent}
-    html.clear-ui body.movable{background:rgba(255,255,255,.02)}
+    /* Animations off only: transitions and keyframes are disabled, surfaces stay */
+    html.no-anim *,html.no-anim *::before,html.no-anim *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   </style>
 </head>
 <body>

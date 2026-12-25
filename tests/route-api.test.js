@@ -40,7 +40,7 @@ async function post(base, pathname, body, headers = {}) {
   return { status: response.status, body: await response.json() };
 }
 
-test('routes API validates mutations, records overlay detections and persists state', async () => {
+test('routes API validates mutations, keeps detections pending until traversal and persists state', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-routes-api-'));
   const filePath = path.join(dir, 'routes.json');
   const env = { AO_LIANA_ROUTES: filePath };
@@ -53,7 +53,12 @@ test('routes API validates mutations, records overlay detections and persists st
     assert.match(await view.text(), /export function routePlannerBody/);
 
     const initial = await (await fetch(base + '/api/routes')).json();
-    assert.deepEqual(initial, { version: 1, routes: [], checks: [] });
+    assert.deepEqual(initial, {
+      version: 1,
+      routes: [],
+      checks: [],
+      trail: { entrance: { zone: '', at: 0 }, exit: { zone: '', at: 0 } }
+    });
 
     const wrongType = await fetch(base + '/api/routes/create', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"name":"x"}' });
     assert.equal(wrongType.status, 415);
@@ -109,18 +114,30 @@ test('routes API validates mutations, records overlay detections and persists st
     const detected1 = await post(base, '/api/overlay/detected', { zone: 'Cases-Ugumlos' });
     assert.equal(detected1.status, 200);
     assert.equal(detected1.body.zone, 'Cases-Ugumlos');
+    assert.equal(detected1.body.kind, 'avalon');
+    const liveAfterDetect = await (await fetch(base + '/api/overlay/live')).json();
+    assert.equal(liveAfterDetect.zone, 'Cases-Ugumlos');
+    assert.equal(typeof liveAfterDetect.routeRev, 'number');
     const afterDetect = await (await fetch(base + '/api/routes')).json();
-    assert.equal(afterDetect.checks.length, 2);
-    assert.equal(afterDetect.checks[1].source, 'detected');
-    assert.equal(afterDetect.checks[1].zone, 'Cases-Ugumlos');
+    assert.equal(afterDetect.checks.length, 1);
+    assert.equal(afterDetect.checks[0].zone, 'Hiros-Exozlos');
 
-    await post(base, '/api/overlay/detected', { zone: 'Cases-Ugumlos' });
-    const deduped = await (await fetch(base + '/api/routes')).json();
-    assert.equal(deduped.checks.length, 2);
+    const ordinary = await post(base, '/api/overlay/detected', { zone: 'Thetford', kind: 'ordinary' });
+    assert.equal(ordinary.status, 200);
+    assert.equal(ordinary.body.zone, '');
+    assert.equal(ordinary.body.kind, 'ordinary');
+    const liveAfterOrdinary = await (await fetch(base + '/api/overlay/live')).json();
+    assert.equal(liveAfterOrdinary.zone, '');
+    const afterOrdinary = await (await fetch(base + '/api/routes')).json();
+    assert.equal(afterOrdinary.checks.length, 1);
+    assert.deepEqual(afterOrdinary.trail, initial.trail);
 
     const cleared = await post(base, '/api/routes/history/clear', {});
     assert.equal(cleared.status, 200);
     assert.equal(cleared.body.checks.length, 0);
+    assert.deepEqual(cleared.body.trail, initial.trail);
+    const liveAfterClear = await (await fetch(base + '/api/overlay/live')).json();
+    assert.ok(liveAfterClear.routeRev > liveAfterDetect.routeRev);
 
     const limitRoute = await post(base, '/api/routes/check', { zone: 'Nope' });
     assert.equal(limitRoute.status, 400);

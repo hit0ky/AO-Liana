@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROUTE_LIMITS, ROUTE_CHECK_TTL_MS, ROUTE_DETECTED_DEDUPE_MS, sanitizePlannerState, createRoutePlannerService } from '../src/route-planner.js';
+import { ROUTE_LIMITS, ROUTE_CHECK_TTL_MS, ROUTE_DETECTED_DEDUPE_MS, ROUTE_TRAVERSAL_TTL_MS, sanitizePlannerState, createRoutePlannerService, createTraversalRecorder } from '../src/route-planner.js';
 
 const ZONES = ['Hiros-Exozlos', 'Honos-Oyezam', 'Cases-Ugumlos'];
 
@@ -34,7 +34,11 @@ test('sanitizePlannerState validates zones, limits and checks', () => {
       { zone: 'Unknown-Zone', at: now, source: 'manual' },
       { zone: 'Honos-Oyezam', at: now - ROUTE_CHECK_TTL_MS - 1 },
       { zone: 'Cases-Ugumlos', at: now + 6 * 60 * 1000 }
-    ]
+    ],
+    trail: {
+      entrance: { zone: '  Thetford  ', at: now - 500 },
+      exit: { zone: 'Fort Sterling', at: 0 }
+    }
   }, ZONES, now);
   assert.equal(state.version, 1);
   assert.equal(state.routes.length, 2);
@@ -48,7 +52,15 @@ test('sanitizePlannerState validates zones, limits and checks', () => {
   assert.equal(state.checks.length, 2);
   assert.equal(state.checks[0].source, 'manual');
   assert.equal(state.checks[1].source, 'detected');
-  assert.equal(sanitizePlannerState(null).routes.length, 0);
+  assert.deepEqual(state.trail, {
+    entrance: { zone: 'Thetford', at: now - 500 },
+    exit: { zone: 'Fort Sterling', at: 0 }
+  });
+  assert.deepEqual(sanitizePlannerState(null).routes.length, 0);
+  assert.deepEqual(sanitizePlannerState(null).trail, {
+    entrance: { zone: '', at: 0 },
+    exit: { zone: '', at: 0 }
+  });
 });
 
 test('sanitizePlannerState enforces route, stop and check limits', () => {
@@ -157,18 +169,109 @@ test('route planner persists and reloads valid state', () => withTempDir(dir => 
   const route = service.createRoute('Saved');
   const stop = service.addStop(route.id, 'Hiros-Exozlos');
   service.startTimer(route.id, stop.id, 15);
-  service.check({ zone: 'Hiros-Exozlos', source: 'detected' });
+  service.recordTraversal({ zone: 'Thetford', kind: 'ordinary' });
+  service.recordTraversal({ zone: 'Hiros-Exozlos', kind: 'avalon' });
   const saved = JSON.parse(readFileSync(filePath, 'utf8'));
   assert.equal(saved.routes[0].name, 'Saved');
   assert.equal(saved.routes[0].stops[0].timer.minutes, 15);
+  assert.equal(saved.checks[0].zone, 'Hiros-Exozlos');
+  assert.equal(saved.checks[0].source, 'detected');
+  assert.deepEqual(saved.trail, {
+    entrance: { zone: 'Thetford', at: 10_000 },
+    exit: { zone: 'Thetford', at: 10_000 }
+  });
 
   clock = 20_000;
   const reloaded = createRoutePlannerService({ filePath, zones: ZONES, now: () => clock });
   assert.equal(reloaded.state().routes.length, 1);
   assert.equal(reloaded.state().routes[0].stops[0].zone, 'Hiros-Exozlos');
   assert.equal(reloaded.state().checks.length, 1);
+  assert.deepEqual(reloaded.state().trail, saved.trail);
 
   writeFileSync(filePath, '{broken');
   const recovered = createRoutePlannerService({ filePath, zones: ZONES, now: () => clock });
   assert.equal(recovered.state().routes.length, 0);
+  assert.deepEqual(recovered.state().trail, { entrance: { zone: '', at: 0 }, exit: { zone: '', at: 0 } });
 }));
+
+test('traversal recorder records only real portal transitions and keeps one entrance and exit', () => {
+  let clock = 100_000;
+  const service = createRoutePlannerService({ zones: ZONES, now: () => clock });
+  const recorder = createTraversalRecorder({ planner: service, now: () => clock });
+  assert.equal(service.revision(), 0);
+
+  recorder.detect({ zone: 'Hiros-Exozlos', kind: 'avalon' });
+  assert.deepEqual(recorder.pending(), { zone: 'Hiros-Exozlos', kind: 'avalon', at: 100_000 });
+  recorder.cancel();
+  assert.equal(recorder.pending(), null);
+  assert.equal(recorder.clusterChange(), null);
+  assert.equal(service.state().checks.length, 0);
+
+  recorder.detect({ zone: 'Thetford', kind: 'ordinary' });
+  clock += 2000;
+  const exited = recorder.clusterChange();
+  assert.equal(exited.recorded, true);
+  assert.equal(exited.kind, 'ordinary');
+  assert.equal(service.state().checks.length, 0);
+  assert.equal(service.state().trail.exit.zone, 'Thetford');
+  assert.equal(service.state().trail.exit.at, 102_000);
+  assert.equal(service.state().trail.entrance.zone, '');
+
+  recorder.detect({ zone: 'Hiros-Exozlos', kind: 'avalon' });
+  clock += 2000;
+  const entered = recorder.clusterChange();
+  assert.equal(entered.recorded, true);
+  assert.equal(entered.kind, 'avalon');
+  assert.equal(service.state().checks.length, 1);
+  assert.equal(service.state().checks[0].zone, 'Hiros-Exozlos');
+  assert.equal(service.state().checks[0].source, 'detected');
+  assert.equal(service.state().trail.entrance.zone, 'Thetford');
+  assert.equal(service.state().trail.entrance.at, 104_000);
+
+  recorder.detect({ zone: 'Fort Sterling', kind: 'ordinary' });
+  clock += 2000;
+  recorder.clusterChange();
+  assert.equal(service.state().trail.exit.zone, 'Fort Sterling');
+  assert.equal(service.state().trail.exit.at, 106_000);
+
+  recorder.detect({ zone: 'Martlock', kind: 'ordinary' });
+  clock += 2000;
+  recorder.clusterChange();
+  assert.equal(service.state().trail.exit.zone, 'Fort Sterling');
+  assert.equal(recorder.pending(), null);
+
+  recorder.detect({ zone: 'Honos-Oyezam', kind: 'avalon' });
+  clock += 2000;
+  recorder.clusterChange();
+  assert.equal(service.state().trail.entrance.zone, 'Martlock');
+  assert.equal(service.state().checks.length, 2);
+
+  recorder.detect({ zone: 'Nowhere', kind: 'avalon' });
+  clock += 2000;
+  const invalid = recorder.clusterChange();
+  assert.equal(invalid.recorded, false);
+  assert.equal(service.state().checks.length, 2);
+
+  recorder.detect({ zone: 'Cases-Ugumlos', kind: 'avalon' });
+  clock += ROUTE_TRAVERSAL_TTL_MS + 1;
+  assert.equal(recorder.clusterChange(), null);
+  assert.equal(service.state().checks.length, 2);
+
+  recorder.detect({ zone: 'Thetford', kind: 'ordinary' });
+  recorder.detect({ zone: '', kind: 'avalon' });
+  assert.equal(recorder.pending(), null);
+  clock += 2000;
+  assert.equal(recorder.clusterChange(), null);
+
+  const beforeClear = service.revision();
+  service.clearChecks();
+  assert.equal(service.state().checks.length, 0);
+  assert.deepEqual(service.state().trail, { entrance: { zone: '', at: 0 }, exit: { zone: '', at: 0 } });
+  assert.equal(service.revision(), beforeClear + 1);
+
+  recorder.detect({ zone: 'Hiros-Exozlos', kind: 'avalon' });
+  clock += 2000;
+  recorder.clusterChange();
+  assert.equal(service.state().trail.entrance.zone, '');
+  assert.equal(service.state().checks.length, 1);
+});

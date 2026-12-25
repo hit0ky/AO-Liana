@@ -1,4 +1,4 @@
-AO Liana 2.7.3 for Windows x64
+AO Liana 2.7.4 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,12 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.3:
-- Fully transparent interface mode for the overlay and loot overlay: background, borders and backing panels disappear, leaving only icons and text.
-- Added a simplified interface for low-end PCs: Settings -> Performance turns off animations, transitions, blur, shadows, filters and background gradients in the app and overlays.
-- Improved tracker, Photon packet and overlay performance.
+What's new in 2.7.4:
+- Fixed food and buff timers: using food or another buff again refreshes the expiry time.
+- Compact interface: shorter labels and hints, tighter sidebar, top bar, spacing and settings.
+- Performance improvements: inactive sections and hidden windows stop polling, polling adapts to the performance mode, static files are cached, overlays stay idle in the background.
+- Avalon routes record only traversed portals plus the ordinary entry and exit zones.
+- Transparent interface applies only to the program itself and does not affect overlays.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -58,6 +60,8 @@ stays on top, and earlier portals are kept in Search history.
 
 Avalon Routes Planner lets you save your own portal routes, start portal
 timers with notifications, and keep the history of portals checked today.
+A detected Avalon portal is recorded only after you traverse it, and the
+ordinary zone you entered Avalon from and exited to is remembered.
 The Builds & Meta section searches popular killboard builds by weapon, with
 solo / group / ZvZ / Avalon filters and an approximate set cost from AODP
 market prices.
@@ -160,7 +164,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.3 для Windows x64
+AO Liana 2.7.4 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -169,10 +173,12 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.3:
-- Полностью прозрачный режим интерфейса для оверлея и оверлея добычи: фон, рамки и подложки исчезают, остаются только иконки и текст.
-- Добавлен упрощённый интерфейс для слабых ПК: в «Настройках -> Производительность» отключаются анимации, переходы, размытие, тени, фильтры и фоновые градиенты в приложении и оверлеях.
-- Повышена производительность трекера, обработки Photon-пакетов и оверлеев.
+Что нового в 2.7.4:
+- Исправлено обновление таймеров еды и баффов: повторное использование еды или другого баффа корректно сбрасывает время окончания.
+- Компактный интерфейс: короче подписи и подсказки, меньше боковая панель, верхняя строка, отступы и настройки.
+- Улучшена оптимизация: неактивные разделы и скрытые окна прекращают опрос, интервалы адаптируются к режиму производительности, статика кэшируется, оверлеи не нагружают систему в фоне.
+- Маршруты Авалона записывают только пройденные порталы и обычные зоны входа и выхода.
+- Прозрачный интерфейс применяется только к самой программе и не затрагивает оверлеи.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -219,6 +225,8 @@ Get-FileHash -Algorithm SHA256; сборка не подписана, см. SECU
 
 Планировщик маршрутов Авалона позволяет сохранять свои маршруты по порталам,
 запускать таймеры с уведомлениями и хранить историю проверок за сегодня.
+Портал записывается только после реального перехода, а также запоминаются
+обычная зона входа в Авалон и зона выхода.
 Раздел «Билды и мета» ищет популярные билды из killboard по оружию с фильтрами
 «соло / группа / ZvZ / Avalon» и показывает примерную стоимость сета по ценам AODP.
 

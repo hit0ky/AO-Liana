@@ -37,15 +37,15 @@ test('desktop settings persist, sanitize and emit signals', () => {
     assert.equal(enabled.autostart, true);
     assert.equal(enabled.width, 0);
     assert.equal(enabled.height, 0);
-    assert.deepEqual(signals, ['autostart=1;width=0;height=0']);
+    assert.deepEqual(signals, ['autostart=1;width=0;height=0;transparent=0']);
     assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), {
-      version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true
+      version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true, transparent: false
     });
 
     const preset = service.update({ resolution: '1920x1080' });
     assert.equal(preset.width, 1920);
     assert.equal(preset.height, 1080);
-    assert.equal(signals[signals.length - 1], 'autostart=1;width=1920;height=1080');
+    assert.equal(signals[signals.length - 1], 'autostart=1;width=1920;height=1080;transparent=0');
 
     assert.equal(service.update({ resolution: 'nope' }).width, 1920);
     assert.equal(service.update({ autostart: 'yes' }).autostart, true);
@@ -55,16 +55,22 @@ test('desktop settings persist, sanitize and emit signals', () => {
     assert.equal(service.update({ width: 1000 }).width, 3840);
 
     const auto = service.update({ resolution: 'auto' });
-    assert.deepEqual(auto, { version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true });
+    assert.deepEqual(auto, { version: DESKTOP_VERSION, autostart: true, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
 
     const off = service.update({ autostart: false, width: 1280, height: 720 });
-    assert.deepEqual(off, { version: DESKTOP_VERSION, autostart: false, width: 1280, height: 720, autoCheckUpdates: true });
-    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720');
+    assert.deepEqual(off, { version: DESKTOP_VERSION, autostart: false, width: 1280, height: 720, autoCheckUpdates: true, transparent: false });
+    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720;transparent=0');
 
-    const noAutoCheck = service.update({ autoCheckUpdates: false });
+    const transparent = service.update({ transparent: true });
+    assert.equal(transparent.transparent, true);
+    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720;transparent=1');
+    assert.equal(service.update({ transparent: 'yes' }).transparent, true);
+
+    const noAutoCheck = service.update({ autoCheckUpdates: false, transparent: false });
     assert.equal(noAutoCheck.autoCheckUpdates, false);
     assert.equal(noAutoCheck.autostart, false);
-    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720');
+    assert.equal(noAutoCheck.transparent, false);
+    assert.equal(signals[signals.length - 1], 'autostart=0;width=1280;height=720;transparent=0');
     assert.equal(service.update({ autoCheckUpdates: 'yes' }).autoCheckUpdates, false);
 
     service.uninstall();

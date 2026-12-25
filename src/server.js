@@ -15,7 +15,7 @@ import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
 import { createDiscordLink } from './discord-link.js';
 import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
-import { createRoutePlannerService } from './route-planner.js';
+import { createRoutePlannerService, createTraversalRecorder } from './route-planner.js';
 import { collectBuffAlerts, buffAlertText } from './buff-alert.js';
 import { normalizeLanguage } from './i18n.js';
 
@@ -31,7 +31,8 @@ const tradeHistoryPath=process.env.AO_LIANA_TRADE_HISTORY || (process.env.AVALON
 const captureStatsPath=process.env.AO_LIANA_CAPTURE_STATS || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-stats.json'));
 const capturePreferencePath=process.env.AO_LIANA_CAPTURE_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('capture-adapter.json'));
 const tradeHistory=createTradeHistory({filePath:tradeHistoryPath});
-const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,preferencePath:capturePreferencePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade)});
+let traversalRecorder=null;
+const capture=createCaptureService({rootDir:projectRoot,namesCachePath,statsPath:captureStatsPath,preferencePath:capturePreferencePath,onLoot:row=>console.log('AO-LOOT:'+JSON.stringify(row)),onTrade:trade=>tradeHistory.record(trade),onClusterChange:()=>{if(traversalRecorder)traversalRecorder.clusterChange();}});
 const npcapInstaller=createNpcapInstaller({
   dataDir: process.env.AO_LIANA_NPCAP_DIR || legacyDataPath(),
   scriptPath: path.join(root, 'npcap-install.ps1'),
@@ -114,6 +115,7 @@ const routePlanner=createRoutePlannerService({
   filePath: process.env.AO_LIANA_ROUTES || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('routes.json')),
   zones: avalonZoneNames.length ? avalonZoneNames : null
 });
+traversalRecorder=createTraversalRecorder({planner:routePlanner});
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -131,6 +133,7 @@ const files = new Map([
   ['/mascot.js', ['mascot.js', 'text/javascript; charset=utf-8']],
   ['/buff-alert.js', ['buff-alert.js', 'text/javascript; charset=utf-8']],
   ['/settings-view.js', ['settings-view.js', 'text/javascript; charset=utf-8']],
+  ['/perf.js', ['perf.js', 'text/javascript; charset=utf-8']],
   ['/meta-view.js', ['meta-view.js', 'text/javascript; charset=utf-8']],
   ['/route-view.js', ['route-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
@@ -368,7 +371,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (isOverlay) {
         if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
-        if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs() });
+        if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs(), routeRev: routePlanner.revision() });
         if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
         if (req.method === 'GET' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.lootEdit());
         if (req.method === 'GET' && url.pathname === '/api/overlay/loot-feed') {
@@ -384,9 +387,10 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, next);
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
-          const detected = overlay.setDetected(body.zone);
-          if (detected.zone) { try { routePlanner.check({ zone: detected.zone, source: 'detected' }); } catch { } }
-          return send(res, 200, detected);
+          const kind = body.kind === 'ordinary' ? 'ordinary' : 'avalon';
+          const detected = overlay.setDetected(kind === 'avalon' ? body.zone : '');
+          traversalRecorder.detect({ zone: kind === 'avalon' ? detected.zone : body.zone, kind });
+          return send(res, 200, { ...detected, kind });
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
         if (req.method === 'POST' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.setLootEdit(body.active));

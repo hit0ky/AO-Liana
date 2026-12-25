@@ -127,7 +127,11 @@ test('planner body renders routes, stops, timers, live banner and history', () =
       checks: [
         { zone: 'Hiros-Exozlos', at: now - 1000, source: 'detected', routeId: 'r1' },
         { zone: 'Honos-Oyezam', at: now - 10000, source: 'manual', routeId: 'r1' }
-      ]
+      ],
+      trail: {
+        entrance: { zone: 'Thetford', at: now - 5000 },
+        exit: { zone: 'Fort <Sterling>', at: now - 4000 }
+      }
     }
   };
   const html = routePlannerBody(state, 'en', timedHelpers);
@@ -147,7 +151,14 @@ test('planner body renders routes, stops, timers, live banner and history', () =
   assert.match(html, /Checked today/);
   assert.match(html, /T6/);
   assert.match(html, /Large gold|Большой золотой/);
-  assert.match(html, /Overlay/);
+  assert.match(html, /Traversed/);
+  assert.match(html, /Ordinary zones/);
+  assert.match(html, /Entered Avalon from/);
+  assert.match(html, /Exited Avalon to/);
+  assert.match(html, /id="route-trail-panel"/);
+  assert.match(html, /Thetford/);
+  assert.match(html, /Fort &lt;Sterling&gt;/);
+  assert.doesNotMatch(html, /Fort <Sterling>/);
   assert.match(html, /Checked: 2\/2/);
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /data-form="route-add-stop"/);
@@ -164,6 +175,7 @@ test('planner body renders routes, stops, timers, live banner and history', () =
 test('route UI strings are translated in every language', () => {
   const keys = [
     'Маршруты', 'Планировщик маршрутов', 'Сохраняйте маршруты по порталам Авалона, следите за таймерами и историей проверок.',
+    'Обычные зоны', 'Вход в Авалон', 'Выход из Авалона', 'Пройден',
     'Таймер портала истёк', 'Скоро истекает таймер портала', 'маршрут', 'осталось 5 минут', 'Закрыть уведомление',
     'Системные уведомления', 'Уведомления', 'Новый маршрут', 'Загрузка маршрутов…', 'Не удалось загрузить маршруты',
     'Сохранённые маршруты', 'Активные таймеры', 'Проверено сегодня', 'Порталов', 'Есть активный таймер',

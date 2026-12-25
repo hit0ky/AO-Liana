@@ -142,8 +142,7 @@ export function routePlannerBody(state, lang, helpers = {}) {
   const headActions =
     '<button class="btn small route-notify-btn' + (notifyOn ? ' active' : '') + '" type="button" data-action="route-notifications-toggle" title="' + esc(t('Системные уведомления')) + '" aria-pressed="' + String(notifyOn) + '">' + I('bell') + esc(t('Уведомления')) + '</button>' +
     button(t('Новый маршрут'), 'plus', 'route-new', 'primary small');
-  const header = heading('routes', t('Планировщик маршрутов'), '', headActions) +
-    '<p class="muted route-lead">' + esc(t('Сохраняйте маршруты по порталам Авалона, следите за таймерами и историей проверок.')) + '</p>';
+  const header = heading('routes', t('Планировщик маршрутов'), '', headActions);
 
   if (state?.loading && !state?.data) {
     return header + '<section class="panel"><div class="empty">' + esc(t('Загрузка маршрутов…')) + '</div></section>';
@@ -158,6 +157,18 @@ export function routePlannerBody(state, lang, helpers = {}) {
     '<div class="metric"><span class="metric-icon">' + I('clock') + '</span><div><div class="metric-value">' + activeCount + '</div><div class="metric-label">' + esc(t('Активные таймеры')) + '</div></div></div>' +
     '<div class="metric"><span class="metric-icon">' + I('check') + '</span><div><div class="metric-value">' + today.length + '</div><div class="metric-label">' + esc(t('Проверено сегодня')) + '</div></div></div>' +
     '</div>';
+
+  const trail = state?.data?.trail && typeof state.data.trail === 'object' ? state.data.trail : {};
+  const trailEntryHtml = (label, entry) => {
+    const zone = typeof entry?.zone === 'string' ? entry.zone : '';
+    const at = Number(entry?.at) || 0;
+    return '<div class="route-trail-item"><span class="route-trail-label">' + esc(t(label)) + '</span>' +
+      (zone ? '<b>' + esc(zone) + '</b>' + (at ? '<small>' + esc(timeLabel(at, lang)) + '</small>' : '') : '<b class="route-trail-empty">—</b>') +
+      '</div>';
+  };
+  const trailPanel = '<section class="panel route-trail-panel" id="route-trail-panel">' +
+    '<div class="panel-head"><div class="panel-title">' + I('route') + esc(t('Обычные зоны')) + '</div></div>' +
+    '<div class="route-trail-items">' + trailEntryHtml('Вход в Авалон', trail?.entrance) + trailEntryHtml('Выход из Авалона', trail?.exit) + '</div></section>';
 
   const routeList = routes.length
     ? routes.map(route => {
@@ -179,7 +190,6 @@ export function routePlannerBody(state, lang, helpers = {}) {
     detail = '<section class="panel route-empty"><div class="panel-body route-empty-inner">' +
       '<span class="route-empty-icon">' + I('route') + '</span>' +
       '<h2>' + esc(t('Маршрутов пока нет')) + '</h2>' +
-      '<p class="muted">' + esc(t('Создайте первый маршрут и добавьте порталы Авалона.')) + '</p>' +
       button(t('Создать маршрут'), 'plus', 'route-new', 'primary') +
       '</div></section>';
   } else {
@@ -243,7 +253,7 @@ export function routePlannerBody(state, lang, helpers = {}) {
   const historyRows = today.length
     ? '<div class="route-history-list">' + today.map(item => {
         const meta = zoneDetails(item.zone) || {};
-        const tags = (item.manual ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '') + (item.detected ? '<span class="pill">' + esc(t('Оверлей')) + '</span>' : '');
+        const tags = (item.manual ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '') + (item.detected ? '<span class="pill">' + esc(t('Пройден')) + '</span>' : '');
         return '<div class="route-history-row"><span class="route-history-time">' + esc(timeLabel(item.at, lang)) + '</span>' +
           '<div class="route-history-main"><b>' + esc(item.zone) + '</b><small>' +
           (meta.tier ? 'T' + esc(meta.tier) + (meta.type ? ' · ' + esc(meta.type) : '') : '') +
@@ -257,5 +267,5 @@ export function routePlannerBody(state, lang, helpers = {}) {
     '</div><div class="panel-body">' + historyRows + '</div></section>';
 
   return header + (state?.error ? '<div class="notice route-error">' + esc(t('Не удалось загрузить маршруты')) + '</div>' : '') +
-    metrics + '<div class="route-layout">' + sidePanel + '<div class="stack">' + detail + historyPanel + '</div></div>';
+    metrics + trailPanel + '<div class="route-layout">' + sidePanel + '<div class="stack">' + detail + historyPanel + '</div></div>';
 }

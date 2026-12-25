@@ -7,7 +7,7 @@ export const DESKTOP_MIN_WIDTH = 800;
 export const DESKTOP_MIN_HEIGHT = 560;
 export const DESKTOP_MAX_WIDTH = 3840;
 export const DESKTOP_MAX_HEIGHT = 2160;
-export const DEFAULT_DESKTOP_SETTINGS = Object.freeze({ version: DESKTOP_VERSION, autostart: false, width: 0, height: 0, autoCheckUpdates: true });
+export const DEFAULT_DESKTOP_SETTINGS = Object.freeze({ version: DESKTOP_VERSION, autostart: false, width: 0, height: 0, autoCheckUpdates: true, transparent: false });
 
 const copy = settings => ({ ...settings });
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Math.round(value)));
@@ -26,6 +26,7 @@ function sanitize(patch, base) {
   const next = copy(base);
   if (typeof patch.autostart === 'boolean') next.autostart = patch.autostart;
   if (typeof patch.autoCheckUpdates === 'boolean') next.autoCheckUpdates = patch.autoCheckUpdates;
+  if (typeof patch.transparent === 'boolean') next.transparent = patch.transparent;
   if (typeof patch.resolution === 'string') {
     const preset = WINDOW_RESOLUTIONS.find(item => item.id === patch.resolution);
     if (preset) { next.width = preset.width; next.height = preset.height; }
@@ -43,7 +44,7 @@ export function createDesktopSettings({ configPath = '', onSignal = () => {} } =
   if (configPath) {
     try { settings = sanitize(JSON.parse(readFileSync(configPath, 'utf8')) || {}, settings); } catch { }
   }
-  const signal = () => onSignal('autostart=' + (settings.autostart ? 1 : 0) + ';width=' + settings.width + ';height=' + settings.height);
+  const signal = () => onSignal('autostart=' + (settings.autostart ? 1 : 0) + ';width=' + settings.width + ';height=' + settings.height + ';transparent=' + (settings.transparent ? 1 : 0));
   return {
     get: () => copy(settings),
     update(patch = {}) {

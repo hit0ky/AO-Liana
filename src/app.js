@@ -14,8 +14,10 @@ import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAver
 import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-alert.js';
 import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS } from './meta-view.js';
 import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, ROUTE_TIMER_WARN_MS } from './route-view.js';
+import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
+const hosted = !!(window.chrome && window.chrome.webview);
 const icons = {
   map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/>',
   chart:'<path d="M4 20h17 M7 16v-5 M12 16V6 M17 16V9"/>',
@@ -89,11 +91,68 @@ function applyTheme(next,save=true){
 applyTheme(theme,false);
 let simplifiedUi=false;
 try{simplifiedUi=localStorage.getItem('avalon-simplified-ui')==='1';}catch{}
-function syncSimplifiedUi(){document.documentElement.classList.toggle('simple-ui',simplifiedUi);}
-syncSimplifiedUi();
+let perfPrefs=readPerfPrefs();
+const routePoll={},overlayViewPoll={};
+function syncPerfMeta(){
+  const el=$('#settings-performance-panel .settings-static-meta');if(!el)return;
+  const meta=[simplifiedUi?translate('Упрощённый интерфейс',language):'',translate((PERF_RATES[perfPrefs.rate]||PERF_RATES.normal).label,language)].filter(Boolean).join(' · ');
+  if(el.textContent!==meta)el.textContent=meta;
+}
+function syncPerfUi(){
+  document.documentElement.classList.toggle('simple-ui',simplifiedUi);
+  document.documentElement.classList.toggle('no-anim',perfPrefs.animations===false);
+  const s=$('[data-setting-simplified]');if(s)s.checked=simplifiedUi;
+  const sel=$('[data-setting-live-rate]');if(sel&&sel.value!==perfPrefs.rate)sel.value=perfPrefs.rate;
+  const a=$('[data-setting-animations]');if(a)a.checked=perfPrefs.animations!==false;
+  syncPerfMeta();
+}
+function syncSimplifiedUi(){syncPerfUi();}
+syncPerfUi();
+function startAdaptivePolling(holder,task,delayFn){
+  if(holder.adaptiveActive)return;
+  holder.adaptiveActive=true;
+  const seq=(holder.adaptiveSeq=(holder.adaptiveSeq||0)+1);
+  const run=async()=>{
+    if(holder.adaptiveSeq!==seq)return;
+    holder.timer=null;
+    try{await task();}catch{}
+    if(holder.adaptiveSeq!==seq)return;
+    holder.timer=setTimeout(run,Math.max(100,Number(delayFn())||1000));
+  };
+  holder.timer=setTimeout(run,Math.max(100,Number(delayFn())||1000));
+}
+function stopAdaptivePolling(holder){
+  holder.adaptiveSeq=(holder.adaptiveSeq||0)+1;
+  holder.adaptiveActive=false;
+  if(holder.timer){clearTimeout(holder.timer);holder.timer=null;}
+}
+function rescheduleAdaptivePolling(holder,task,delayFn){
+  if(!holder.adaptiveActive)return;
+  stopAdaptivePolling(holder);
+  startAdaptivePolling(holder,task,delayFn);
+}
+function reschedulePerfPolling(){
+  if(capture.adaptiveActive)rescheduleAdaptivePolling(capture,()=>pollCapture(),()=>perfDelay(perfPrefs,'capture'));
+  if(tradesState.adaptiveActive)rescheduleAdaptivePolling(tradesState,()=>refreshTrades(),()=>perfDelay(perfPrefs,'trades'));
+  if(routePoll.adaptiveActive)rescheduleAdaptivePolling(routePoll,()=>pollRouteLive(),()=>perfDelay(perfPrefs,'route'));
+  if(overlayViewPoll.adaptiveActive)rescheduleAdaptivePolling(overlayViewPoll,()=>pollOverlayView(),()=>perfDelay(perfPrefs,'ui'));
+}
+let expandedSettings=new Set();
+try{const saved=JSON.parse(localStorage.getItem('avalon-settings-open')||'[]');if(Array.isArray(saved))expandedSettings=new Set(saved.filter(id=>typeof id==='string'));}catch{}
+function syncSettingsOpen(){try{localStorage.setItem('avalon-settings-open',JSON.stringify([...expandedSettings]));}catch{}}
+function captureSettingsOpen(){
+  const panels=document.querySelectorAll('details.settings-accordion');
+  if(!panels.length)return;
+  expandedSettings=new Set([...panels].filter(panel=>panel.open).map(panel=>panel.id));
+  syncSettingsOpen();
+}
+function syncAppTransparency(){
+  const active=hosted&&desktopSettings.data?.transparent===true;
+  document.documentElement.classList.toggle('app-transparent',active);
+}
 const fmt = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractionDigits:1});
 const uid = () => Math.random().toString(36).slice(2,10);
-const reduceMotion = () => simplifiedUi || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+const reduceMotion = () => simplifiedUi || perfPrefs.animations===false || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
   breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
 const typeName = t => String(t||'').split(',').map(p=>types[p.trim().toLowerCase()]||p.trim()).filter(Boolean).join(' · ')||'Другая зона';
@@ -107,7 +166,7 @@ function itemImage(id){
 }
 let zones={}, recipes=[], names={}, localized={}, focusCosts={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
 let metaWeapons=[], metaState={query:'',weapon:null,matches:[],active:0,open:false,filter:'all',loading:false,error:'',data:null,priceMap:{},pricesLoading:false,request:0,priceRequest:0,region:''};
-let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:0,busy:false,request:0,notified:new Set(),notifications:[],notificationsEnabled:false,livePolling:false};
+let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:0,lastRouteRev:0,busy:false,request:0,notified:new Set(),notifications:[],notificationsEnabled:false,livePolling:false};
 const ROUTE_ERRORS={'invalid-name':'Введите название маршрута','invalid-zone':'Зона не найдена в базе Авалона','duplicate-zone':'Этот портал уже есть в маршруте','routes-limit':'Достигнут лимит маршрутов','stops-limit':'В маршруте уже 20 порталов','route-not-found':'Маршрут не найден','stop-not-found':'Портал не найден'};
 let craftSaves=[], activeCraftSave='';
 let syncState={},loadedRevision=0,lastSyncCheck=0,syncPolling=false,pendingDataRender=false,craftOpened=false;
@@ -193,22 +252,25 @@ function markViewEnter(){
   pendingViewEnter=true;viewEnterView=view;viewEnterUntil=performance.now()+320;
 }
 function shell(body){
-  const nav=[['map','map','Карта дорог'],['routes','route','Маршруты'],['stats','chart','Статистика игроков'],['craft','craft','Калькулятор'],['split','chest','Лут-сплитер'],['loot','diamond','Лут-логер'],['dps','target','DPS-метр'],['trades','trade','История трейдов'],['builds','swords','Билды и мета'],['overlay','overlay','Оверлей']];
+  const nav=[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты'],['stats','chart','Статистика игроков','Игроки'],['craft','craft','Калькулятор','Крафт'],['split','chest','Лут-сплитер','Сплит'],['loot','diamond','Лут-логер','Лут'],['dps','target','DPS-метр','DPS'],['trades','trade','История трейдов','Трейды'],['builds','swords','Билды и мета','Билды'],['overlay','overlay','Оверлей','Оверлей']];
   const navView=view==='compare'?'stats':view;
-  const current=nav.find(n=>n[0]===navView)?.[2]||(view==='settings'?'Настройки':'');
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
     '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+
     '<button class="btn '+(view==='compare'?'selected-tab':'')+'" data-view="compare">'+I('chart')+'Сравнение игроков</button></div>':'';
   const viewEnter=pendingViewEnter||(view===viewEnterView&&performance.now()<viewEnterUntil);
-  app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div><div class="brand-name">AO Liana</div><div class="brand-sub">Albion toolkit</div></div></div>'+
-    '<div class="nav-label">Инструменты</div><nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[2]+'</span></button>').join('')+'</nav>'+
-    '<div class="sidebar-bottom"><div class="side-card discord-card"><div class="eyebrow">Discord</div>'+
-    '<a class="discord-id" id="discord-account-link" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong><small>Открыть профиль</small></span></a>'+
-    '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">Скопировать ник</button>'+
-    '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong><small>Открыть сервер</small></span></a>'+
-    '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">Скопировать ссылку</button></div>'+
-    '<div class="side-foot">AO Liana · v2.7.3 <span class="side-author">by hit0ky &amp; platinum.78</span></div></div></aside>'+
-    '<main class="workspace"><header class="topbar"><div class="crumb"><b>'+current+'</b></div><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
+  app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'"><aside class="sidebar"><div class="brand">'+sigil('brand-mark')+'<div class="brand-name">AO Liana</div></div>'+
+    '<nav class="nav">'+nav.map(n=>'<button title="'+n[2]+'" class="'+(navView===n[0]?'active':'')+'" data-view="'+n[0]+'">'+I(n[1])+'<span>'+n[3]+'</span></button>').join('')+'</nav>'+
+    '<div class="sidebar-bottom"><div class="side-card discord-card">'+
+    '<div class="discord-row">'+
+      '<a class="discord-id" id="discord-account-link" href="https://discord.com/users/1468189663075373130" target="_blank" rel="noopener noreferrer" title="Открыть профиль Discord" aria-label="Открыть профиль Discord">'+I('discord','icon discord-mark')+'<span><strong>hit0ky.</strong></span></a>'+
+      '<button class="discord-copy" type="button" data-action="copy-discord-nick" title="Скопировать ник Discord" aria-label="Скопировать ник Discord">'+I('copy')+'</button>'+
+    '</div>'+
+    '<div class="discord-row">'+
+      '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
+      '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
+    '</div></div>'+
+    '<div class="side-foot">AO Liana · v2.7.4 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
   localize(app,language);
@@ -395,8 +457,8 @@ const statGroupIcons={PvE:'sword',Gathering:'pickaxe',Crafting:'craft',FishingFa
 const statGroupIcon=key=>statGroupIcons[key]||'spark';
 function renderMap(){
   const body=heading('Навигация / Авалон','Дороги Авалона','Найдите портал и смотрите историю проверок.')+
-    '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Поиск зоны Авалона</span></label>'+
-    '<input id="map-zone-query" type="search" placeholder="Введите название зоны, например Cases-Ugumlos" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="map-zone-results">'+
+    '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Зона Авалона</span></label>'+
+    '<input id="map-zone-query" type="search" placeholder="Название зоны, например Cases-Ugumlos" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="map-zone-results">'+
     '<div id="map-zone-results" class="map-search-results hidden" role="listbox"></div></div>'+
     '<div id="map-previews" class="map-previews"></div>';
   shell(body);renderMapPreviews();
@@ -1275,7 +1337,7 @@ async function pollCapture(){
   }catch{capture.data={...(capture.data||{}),status:'error',error:'server_unreachable',errorDetail:''};if((view==='loot'||view==='dps')&&canRefreshView())renderCapture();}
   finally{capture.polling=false;}
 }
-function startCapturePolling(){if(capture.timer)return;capture.timer=setInterval(()=>void pollCapture(),1000);}
+function startCapturePolling(){startAdaptivePolling(capture,()=>pollCapture(),()=>perfDelay(perfPrefs,'capture'));}
 async function ensureCapture(){
   if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)await refreshCaptureAdapters(false,false);
   startCapturePolling();
@@ -1564,12 +1626,12 @@ function lootOverlayCaptureNotice(lootOn){
   if(status==='running'||status==='starting')return '';
   const code=status==='error'&&NPCAP_ERROR_CODES.includes(cap.error)?cap.error:'';
   if(NPCAP_INSTALL_CODES.includes(code)){
-    return '<div class="notice overlay-loot-capture"><span>Без Npcap подобранные предметы не появятся. Установите Npcap, и захват запустится сам.</span>'+button('Установить Npcap','download','npcap-install','full')+'</div>';
+    return '<div class="notice overlay-loot-capture"><span>Без Npcap предметы не появятся.</span>'+button('Установить Npcap','download','npcap-install','full')+'</div>';
   }
   if(code){
     return '<div class="notice overlay-loot-capture"><span>'+esc(npcapCaptureErrorMessage(code,'ru'))+'</span>'+button('Проверить снова','refresh','overlay-loot-capture','full')+'</div>';
   }
-  return '<div class="notice overlay-loot-capture"><span>Захват сейчас не запущен — подобранные предметы не появятся. Запустите его, чтобы оверлей заработал.</span>'+button('Запустить захват','play','overlay-loot-capture','full')+'</div>';
+  return '<div class="notice overlay-loot-capture"><span>Захват не запущен — предметы не появятся.</span>'+button('Запустить захват','play','overlay-loot-capture','full')+'</div>';
 }
 async function overlayLootStartCapture(){
   if(capture.busy)return;
@@ -1592,12 +1654,9 @@ async function changeOverlayLootRows(rows){
   const value=Math.min(5,Math.max(1,Math.round(Number(rows)||5)));
   if(await saveOverlayLoot({rows:value},true))toast('Количество строк сохранено');
 }
-function overlayOpacityControl(attr,value,disabled=false){
+function overlayOpacityControl(attr,value){
   const pct=Math.round(Math.min(100,Math.max(20,Number(value)*100||85)));
-  return '<label class="overlay-opacity'+(disabled?' disabled':'')+'"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"'+(disabled?' disabled':'')+'></label>';
-}
-function overlayTransparentControl(attr,checked,icon){
-  return '<label class="focus-toggle overlay-check overlay-transparent-toggle"><input type="checkbox" data-'+attr+' '+(checked?'checked':'')+'>'+I(icon)+'<span>Прозрачный интерфейс</span></label>';
+  return '<label class="overlay-opacity"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"></label>';
 }
 function renderOverlay(){
   const c=overlayState.config;
@@ -1617,20 +1676,16 @@ function renderOverlay(){
     '<div id="overlay-npcap-slot">'+overlayNpcapWarning(c.widgets||[])+'</div>'+
     '</div></section>'+
     '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('diamond')+'Подбираемые предметы</div></div><div class="pad stack">'+
-    '<p class="muted overlay-loot-note">Отдельное окошко поверх игры: подобранные предметы появляются с плавной анимацией и исчезают через 3 секунды после последнего подбора. Окно полностью прозрачно для кликов.</p>'+
     '<label class="field overlay-loot-field"><span>Строк на экране</span><select data-overlay-loot-rows>'+lootRowsOptions+'</select></label>'+
     '<label class="field overlay-loot-field"><span>Угол экрана</span><select data-overlay-loot-corner>'+lootCornerOptions+'</select></label>'+
     '</div></section></div><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Мини-панель</div></div><div class="pad stack">'+
     (c.enabled
       ?(overlayState.move
-        ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-move','full')
+        ?'<div class="notice overlay-move">Перетащите окошко, размер — за уголок.</div>'+button('Готово','check','overlay-move','full')
         :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить оверлей','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
-    overlayOpacityControl('overlay-opacity',c.opacity,c.transparent===true)+
-    overlayTransparentControl('overlay-transparent',c.transparent===true,'overlay')+
-    '<p class="muted overlay-alert-note">В прозрачном режиме фон и рамки исчезают, а иконки и текст остаются видимыми.</p>'+
+    overlayOpacityControl('overlay-opacity',c.opacity)+
     '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
-    '<p class="muted overlay-alert-note">Лиана напомнит за 5 минут до конца еды, свитка славы и баффа дракона.</p>'+
     (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
     '</div></section>'+
@@ -1638,12 +1693,10 @@ function renderOverlay(){
     lootOverlayCaptureNotice(lootOn)+
     (lootOn
       ?(lootEdit
-        ?'<div class="notice overlay-move">Режим настройки включён: перетащите окошко мышью, потяните за уголок для изменения размера и нажмите «Готово».</div>'+button('Готово','check','overlay-loot-edit','full')
+        ?'<div class="notice overlay-move">Перетащите окошко, размер — за уголок.</div>'+button('Готово','check','overlay-loot-edit','full')
         :'<div class="notice overlay-on">Оверлей предметов включён.</div>'+button('Настроить оверлей','move','overlay-loot-edit','full'))
       :'<p class="muted">Оверлей предметов выключен.</p>')+
-    overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity,c?.loot?.transparent===true)+
-    overlayTransparentControl('overlay-loot-transparent',c?.loot?.transparent===true,'diamond')+
-    '<p class="muted overlay-alert-note">В прозрачном режиме фон и рамки исчезают, а иконки предметов и текст остаются видимыми.</p>'+
+    overlayOpacityControl('overlay-loot-opacity',c?.loot?.opacity)+
     (lootOn?button(lootCollapsed?'Развернуть оверлей':'Свернуть в полоску',lootCollapsed?'expand':'collapse','overlay-loot-collapse','full'):'')+
     button(lootOn?'Выключить оверлей':'Включить оверлей',lootOn?'close':'play','overlay-loot-toggle',lootOn?'danger full':'primary full')+
     '</div></section></div></div>');
@@ -1653,9 +1706,7 @@ function overlaySetupModal(){
   const selected=Array.isArray(c.widgets)?c.widgets:['pveFame','fameCredits','might','favor','portal'];
   const checks=overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" name="widget" value="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
   modal('Что показывать в окошке?',
-    '<p class="muted">Выберите блоки для мини-панели. Потом их можно изменить в разделе «Оверлей».</p>'+
     '<div class="overlay-checks">'+checks+'</div>'+
-    '<p class="muted">Зону портала оверлей определяет сам — просто наведите курсор на портал в игре.</p>'+
     actions('Показать окошко'),'overlay-setup');
 }
 function tradeHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
@@ -1688,12 +1739,12 @@ function flushTradesRender(){
   renderTrades();
 }
 function refreshTradesNow(){
-  if(view!=='trades')return;
+  if(view!=='trades'||document.hidden)return;
   startTradesPolling();
   flushTradesRender();
   void refreshTrades();
 }
-function startTradesPolling(){if(tradesState.timer)return;tradesState.timer=setInterval(()=>{if(view==='trades'&&!document.hidden)void refreshTrades();},2000);}
+function startTradesPolling(){startAdaptivePolling(tradesState,()=>{if(view==='trades'&&!document.hidden)return refreshTrades();},()=>perfDelay(perfPrefs,'trades'));}
 async function toggleTradeFavorite(id,favorite){
   if(tradesState.busy||!id)return;
   const seq=++tradesState.seq;
@@ -1722,7 +1773,9 @@ function renderRoutes(){
 }
 function applyRouteData(data,focus=''){
   const routes=Array.isArray(data?.routes)?data.routes:[];
-  routeState.data={version:data?.version||1,routes,checks:Array.isArray(data?.checks)?data.checks:[]};
+  const trailEntry=value=>({zone:typeof value?.zone==='string'?value.zone:'',at:Number(value?.at)||0});
+  const trail={entrance:trailEntry(data?.trail?.entrance),exit:trailEntry(data?.trail?.exit)};
+  routeState.data={version:data?.version||1,routes,checks:Array.isArray(data?.checks)?data.checks:[],trail};
   const focusId=focus||(typeof data?.focus==='string'?data.focus:'');
   if(focusId&&routes.some(r=>r.id===focusId))routeState.selected=focusId;
   else if(!routes.some(r=>r.id===routeState.selected))routeState.selected=routes[0]?.id||'';
@@ -1830,6 +1883,11 @@ async function pollRouteLive(){
     const at=Number(live?.at)||0;
     const zoneChanged=zone!==routeState.live;
     routeState.live=zone;
+    const routeRev=Number(live?.routeRev)||0;
+    if(routeRev!==routeState.lastRouteRev){
+      routeState.lastRouteRev=routeRev;
+      await loadRoutePlanner(true);return;
+    }
     if(at&&at!==routeState.lastLiveAt){
       routeState.lastLiveAt=at;
       if(zone){await loadRoutePlanner(true);return;}
@@ -1956,7 +2014,9 @@ function setMetaFilter(filter){
   else if(view==='builds')renderMeta();
 }
 function renderSettings(){
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false,simplified:simplifiedUi},{heading,button,esc,I}));
+  captureSettingsOpen();
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false,simplified:simplifiedUi,performance:{rate:perfPrefs.rate,animations:perfPrefs.animations!==false},openSections:[...expandedSettings],windowTransparency:hosted},{heading,button,esc,I}));
+  syncAppTransparency();
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
 function updatePillMarkup(){
@@ -2137,12 +2197,14 @@ async function refreshDesktopSettings(force=false){
   }catch{
     desktopSettings.error='Не удалось загрузить настройки';
   }finally{desktopSettings.loading=false;}
+  syncAppTransparency();
   if(view==='settings')renderSettings();
 }
 async function saveDesktopSettings(patch){
   try{
     desktopSettings.data=await apiPost('/api/desktop/settings',patch);
     desktopSettings.error='';
+    syncAppTransparency();
     if(view==='settings')renderSettings();
     return true;
   }catch{
@@ -2153,9 +2215,27 @@ async function saveDesktopSettings(patch){
 }
 function setSimplifiedUi(enabled){
   simplifiedUi=enabled===true;
-  syncSimplifiedUi();
   try{localStorage.setItem('avalon-simplified-ui',simplifiedUi?'1':'0');}catch{}
+  syncPerfUi();
   toast(simplifiedUi?'Упрощённый интерфейс включён':'Упрощённый интерфейс выключен');
+}
+function setLiveRate(value){
+  if(!Object.prototype.hasOwnProperty.call(PERF_RATES,value))return;
+  perfPrefs=writePerfPrefs({rate:value});
+  syncPerfUi();reschedulePerfPolling();
+  toast('Частота обновления изменена');
+}
+function setAnimationsEnabled(enabled){
+  perfPrefs=writePerfPrefs({animations:enabled===true});
+  syncPerfUi();
+  toast(perfPrefs.animations?'Плавные анимации включены':'Плавные анимации выключены');
+}
+function resetPerfPrefs(){
+  simplifiedUi=false;
+  try{localStorage.setItem('avalon-simplified-ui','0');}catch{}
+  perfPrefs=writePerfPrefs({rate:'normal',animations:true});
+  syncPerfUi();reschedulePerfPolling();
+  toast('Настройки производительности сброшены');
 }
 function changeTheme(next){
   if(!THEMES.some(item=>item.id===next))return;
@@ -2177,6 +2257,10 @@ async function changeWindowResolution(id){
 async function changeAutostart(enabled){
   const next=enabled===true;
   if(await saveDesktopSettings({autostart:next}))toast(next?'Автозапуск с Albion включён':'Автозапуск с Albion выключен');
+}
+async function changeWindowTransparency(enabled){
+  const next=enabled===true;
+  if(await saveDesktopSettings({transparent:next}))toast(next?'Прозрачный интерфейс включён':'Прозрачный интерфейс выключен');
 }
 async function changeAutoUpdateCheck(enabled){
   const next=enabled===true;
@@ -2270,6 +2354,14 @@ function go(action){
     void requestSync();return;
   }
   if(action==='settings-retry'){void refreshDesktopSettings(true);return;}
+  if(action==='perf-reset'){resetPerfPrefs();return;}
+  if(action==='perf-reload'){toast('Интерфейс перезагружается…');setTimeout(()=>location.reload(),120);return;}
+  if(action==='settings-expand-all'||action==='settings-collapse-all'){
+    const expand=action==='settings-expand-all';
+    document.querySelectorAll('details.settings-accordion').forEach(panel=>{panel.open=expand;});
+    captureSettingsOpen();
+    return;
+  }
   if(action==='meta-refresh'||action==='meta-retry'){void loadMetaBuilds(true);return;}
   if(action==='route-retry'){routeState.error='';routeState.loading=true;renderRoutes();void loadRoutePlanner(true);return;}
   if(action==='route-new'){modal('Новый маршрут','<label class="field">Название маршрута<input name="name" maxlength="60" required placeholder="Например, Маршрут по чёрным зонам"></label>'+actions('Создать маршрут'),'route-new');return;}
@@ -2286,6 +2378,7 @@ function go(action){
   if(action==='route-add-live'){addLiveRouteStop();return;}
   if(action==='update-open'){
     if(view!=='settings'){view='settings';markViewEnter();closeModal();render();void refreshDesktopSettings(true);}
+    const panel=$('#update-panel');if(panel){panel.open=true;captureSettingsOpen();}
     void refreshUpdateState();
     setTimeout(()=>$('#update-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),60);
     return;
@@ -2335,6 +2428,7 @@ function go(action){
 let pendingCraftDelete='';
 document.addEventListener('toggle',e=>{
   const card=e.target;
+  if(card?.matches?.('details.settings-accordion')){captureSettingsOpen();return;}
   if(card?.matches?.('.event-card[open]')&&card.dataset.killEvent){
     void loadKillDetails(card.dataset.killRegion,card.dataset.killEvent,false);
   }
@@ -2377,6 +2471,7 @@ document.addEventListener('click',e=>{
     if(targetView==='craft'&&view!=='craft')lastAutoPriceKey='';
     if(targetView!==view){view=targetView;markViewEnter();}
     closeModal();render();
+    syncViewPolling();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)void refreshCaptureAdapters(true,false);}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
@@ -2451,15 +2546,6 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}
   if(t.dataset.overlayLootOpacity!==undefined){void saveOverlayLoot({opacity:Number(t.value)/100},true,true);return;}
-  if(t.dataset.overlayTransparent!==undefined){
-    const c=overlayState.config;if(!c)return;
-    void saveOverlay({transparent:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Прозрачный интерфейс включён':'Прозрачный интерфейс выключен');});
-    return;
-  }
-  if(t.dataset.overlayLootTransparent!==undefined){
-    void saveOverlayLoot({transparent:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Прозрачный интерфейс включён':'Прозрачный интерфейс выключен');});
-    return;
-  }
   if(t.dataset.overlayLootRows!==undefined){void changeOverlayLootRows(Number(t.value));return;}
   if(t.dataset.overlayLootCorner!==undefined){void changeOverlayLootCorner(t.value);return;}
   if(t.dataset.overlayStealth!==undefined){
@@ -2481,7 +2567,10 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
   if(t.dataset.settingSimplified!==undefined){setSimplifiedUi(t.checked);return;}
+  if(t.dataset.settingLiveRate!==undefined){setLiveRate(t.value);return;}
+  if(t.dataset.settingAnimations!==undefined){setAnimationsEnabled(t.checked);return;}
   if(t.dataset.settingResolution!==undefined){void changeWindowResolution(t.value);return;}
+  if(t.dataset.settingWindowTransparent!==undefined){void changeWindowTransparency(t.checked);return;}
   if(t.dataset.settingAutostart!==undefined){void changeAutostart(t.checked);return;}
   if(t.dataset.settingAutoUpdateCheck!==undefined){void changeAutoUpdateCheck(t.checked);return;}
   if(t.dataset.split==='total'){
@@ -2686,35 +2775,16 @@ async function init(){
     appReady=true;
     if(!$('#modal-root')?.children.length&&!welcomeSeen())showWelcomeModal();
     maybeShowReminders();
-    startCapturePolling();void pollCapture();
+    syncViewPolling();void pollCapture();
     void refreshBuffAlertSetting();
-    startTradesPolling();void refreshTrades();
+    if(view==='trades')void refreshTrades();
     void loadRoutePlanner(true);
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
-function resumeLivePolling(){
-  refreshTradesNow();
-  if(capture.timer)void pollCapture();
-  void refreshBuffAlertSetting();
-  void refreshDiscordLink();
-}
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)return;
-  resumeLivePolling();
-  void pollSync();
-});
-window.addEventListener('focus',()=>{if(!document.hidden)resumeLivePolling();});
-window.addEventListener('pageshow',()=>resumeLivePolling());
-document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
-init();
-setInterval(()=>{if(!document.hidden)void pollSync();},30000);
-setInterval(()=>{if(!document.hidden)tickRouteTimers();},1000);
-setInterval(()=>{if(!document.hidden&&view==='routes')void pollRouteLive();},2000);
-setInterval(()=>{if(!document.hidden)void refreshDiscordLink();},30*60*1000);
-setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);
-setInterval(()=>{
+async function pollOverlayView(){
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
-  Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]).then(([mv,le,cfg])=>{
+  try{
+    const [mv,le,cfg]=await Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]);
     if(view!=='overlay'||!overlayState.config)return;
     const active=mv?.active===true;
     const lootActive=le?.active===true;
@@ -2730,5 +2800,48 @@ setInterval(()=>{
     overlayState.capture=cs;
     overlayState.captureShape=nextCaptureShape;
     if(changed)renderOverlay();
-  }).catch(()=>{});
-},1000);
+  }catch{}
+}
+function startRoutePolling(){startAdaptivePolling(routePoll,()=>{if(!document.hidden&&view==='routes')return pollRouteLive();},()=>perfDelay(perfPrefs,'route'));}
+function startOverlayViewPolling(){startAdaptivePolling(overlayViewPoll,()=>pollOverlayView(),()=>perfDelay(perfPrefs,'ui'));}
+function syncViewPolling(){
+  const hidden=document.hidden;
+  if(hidden)stopAdaptivePolling(capture);else startCapturePolling();
+  if(!hidden&&view==='trades')startTradesPolling();else stopAdaptivePolling(tradesState);
+  if(!hidden&&view==='routes')startRoutePolling();else stopAdaptivePolling(routePoll);
+  if(!hidden&&view==='overlay')startOverlayViewPolling();else stopAdaptivePolling(overlayViewPoll);
+}
+function stopLivePolling(){
+  stopAdaptivePolling(capture);stopAdaptivePolling(tradesState);stopAdaptivePolling(routePoll);stopAdaptivePolling(overlayViewPoll);
+}
+let lastResumeAt=0,lastDiscordRefreshAt=0;
+function resumeLivePolling(force=false){
+  if(document.hidden)return;
+  const now=Date.now();
+  if(!force&&now-lastResumeAt<15000)return;
+  lastResumeAt=now;
+  syncViewPolling();
+  void pollCapture();
+  if(view==='trades')refreshTradesNow();
+  else if(view==='routes')void pollRouteLive();
+  else if(view==='overlay')void pollOverlayView();
+  void refreshBuffAlertSetting();
+  if(force||now-lastDiscordRefreshAt>10*60*1000){lastDiscordRefreshAt=now;void refreshDiscordLink();}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){stopLivePolling();return;}
+  resumeLivePolling(true);
+  void pollSync();
+});
+window.addEventListener('focus',()=>resumeLivePolling());
+window.addEventListener('pageshow',()=>resumeLivePolling(true));
+document.addEventListener('focusout',()=>{setTimeout(flushTradesRender,0);});
+window.addEventListener('storage',e=>{
+  if(e.key==='avalon-simplified-ui'){simplifiedUi=e.newValue==='1';syncPerfUi();return;}
+  if(e.key===PERF_PREFS_KEY){perfPrefs=readPerfPrefs();syncPerfUi();reschedulePerfPolling();}
+});
+init();
+setInterval(()=>{if(!document.hidden)void pollSync();},30000);
+setInterval(()=>{if(!document.hidden)tickRouteTimers();},1000);
+setInterval(()=>{if(!document.hidden)void refreshDiscordLink();},30*60*1000);
+setInterval(()=>{if(autoUpdateCheckEnabled()&&!updateState.busy&&!updateInProgress())void checkUpdates(false);},30*60*1000);

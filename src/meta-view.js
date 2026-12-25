@@ -135,8 +135,7 @@ export function metaResultsHtml(state, lang, helpers = {}) {
   if (state.loading) {
     return '<section class="panel meta-status"><div class="panel-body meta-loading">' +
       '<span class="update-pill-spin" aria-hidden="true"></span>' +
-      '<div><b>' + esc(t('Загружаем последние бои и собираем сборки…')) + '</b>' +
-      '<p class="muted">' + esc(t('Это может занять несколько секунд.')) + '</p></div></div></section>';
+      '<div><b>' + esc(t('Загружаем последние бои и собираем сборки…')) + '</b></div></div></section>';
   }
   if (state.error) {
     return '<section class="panel meta-status"><div class="panel-head"><div class="panel-title">' + I('swords') + esc(t('Не удалось загрузить сборки')) + '</div></div>' +
@@ -147,8 +146,6 @@ export function metaResultsHtml(state, lang, helpers = {}) {
     return '<section class="panel meta-intro"><div class="panel-body">' +
       '<div class="meta-intro-icon">' + I('swords') + '</div>' +
       '<h2>' + esc(t('Быстрый поиск по билдам')) + '</h2>' +
-      '<p class="muted">' + esc(t('Введите название оружия — покажем популярные сборки из последних боёв и примерную стоимость сета по ценам AODP.')) + '</p>' +
-      '<p class="muted meta-note">' + esc(t('Соло: одиночные бои · Группы: 2–9 игроков · ZvZ: 10+.')) + '</p>' +
       '</div></section>';
   }
   const data = state.data;
@@ -230,8 +227,7 @@ export function metaBody(state, lang, helpers = {}) {
   return heading('', t('Билды и мета'), '', button(t('Обновить'), 'refresh', 'meta-refresh', 'small')) +
     '<div class="meta-layout">' +
     '<section class="panel meta-search-panel"><div class="panel-head"><div class="panel-title">' + I('swords') + esc(t('Поиск сборок')) + '</div></div>' +
-    '<div class="panel-body"><p class="muted meta-lead">' + esc(t('Быстрый поиск сборок по последним убийствам: выберите оружие и фильтр.')) + '</p>' +
-    '<form class="meta-search-form" data-form="meta-search">' +
+    '<div class="panel-body"><form class="meta-search-form" data-form="meta-search">' +
     '<div class="meta-search-row"><div class="meta-input-wrap">' +
     '<label class="field meta-weapon-field" for="meta-weapon">' + esc(t('Оружие')) +
     '<input id="meta-weapon" name="weapon" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="' + resultsOpen + '" placeholder="' + esc(t('Например, Hallowfall или длинный лук')) + '" value="' + esc(query) + '">' +
