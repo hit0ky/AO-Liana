@@ -1,8 +1,10 @@
-- Боковая панель перестроена: по два раздела в строке с крупными плитками вместо ряда мелких кнопок.
-- Из DPS-метра и лут-логера убрана дублирующая панель «Статистика игрока» — счётчики славы, могущества и остального всегда видны в верхней панели.
-- Раздел лут-логера снова называется «Лут-логер».
-- В разделе «Билды и мета» появилось избранное: нажмите звёздочку на сборке, чтобы сохранить её, и открывайте любимые сборки вкладкой «Избранное» с ценами сета.
-- Sidebar rebuilt: two sections per row with larger tiles instead of a row of small buttons.
-- Removed the duplicate player stats panel from the DPS meter and loot logger — fame, might and other counters remain in the top bar.
-- The loot logger section is named "Лут-логер" again.
-- Builds & Meta now has favorites: tap the star on a build to save it and open your favorite builds from the "Избранное" tab with set prices.
+- История маршрутов Авалона теперь строит полный маршрут «откуда → зоны Авалона → куда»: у каждой поездки есть карточка с временем, числом порталов и обратным отсчётом до закрытия, подробное окно с таймлайном остановок и кнопка сохранения поездки в «Мои маршруты» с готовыми таймерами.
+- Время до закрытия портала автоматически считывается из игровой подсказки (на русском, английском и других языках) и попадает в историю, подробное окно и сохранённый маршрут.
+- Таймеры маршрутов теперь поддерживают интервал до 24 часов.
+- Дополнительная оптимизация: буферизованный захват трафика без лишних аллокаций, объединённые запросы оверлея, облегчённый опрос сводки захвата и более лёгкие анимации — нагрузка на процессор ниже.
+- Исправлено поведение оверлея при Alt+Tab: оверлей остаётся над AO Liana и Albion Online, не перекрывает другие приложения и не мешает переключению окон.
+- Avalon route history now builds the full "from → Avalon zones → to" journey: each trip has a card with time, portal count and closing countdown, a detailed view with the stop timeline, and a one-click button to save the trip to My routes with timers ready.
+- Portal closing time is detected automatically from the in-game tooltip (Russian, English and other languages) and flows into history, the detail view and the saved route.
+- Route timers now support intervals up to 24 hours.
+- Further performance improvements: buffered traffic capture without extra allocations, combined overlay snapshot requests, a lighter capture summary poll and cheaper animations keep CPU load lower.
+- Fixed overlay behavior with Alt+Tab: the overlay stays above AO Liana and Albion Online, does not cover other apps and no longer interferes with window switching.

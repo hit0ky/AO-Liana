@@ -36,6 +36,134 @@ export function checksToday(checks, now = Date.now()) {
   return [...grouped.values()].sort((a, b) => b.at - a.at);
 }
 
+export function historyRoutes(checks, trail, now = Date.now()) {
+  const key = localDateKey(now);
+  const groups = new Map();
+  const list = (Array.isArray(checks) ? checks : [])
+    .filter(check => check && typeof check.zone === 'string' && check.zone && Number.isFinite(Number(check.at)) && localDateKey(check.at) === key)
+    .map(check => ({
+      zone: check.zone,
+      at: Number(check.at),
+      source: check.source === 'detected' ? 'detected' : 'manual',
+      routeId: typeof check.routeId === 'string' ? check.routeId : '',
+      tripId: typeof check.tripId === 'string' && check.tripId ? check.tripId : '',
+      from: typeof check.from === 'string' ? check.from : '',
+      to: typeof check.to === 'string' ? check.to : '',
+      exitAt: Number(check.exitAt) > 0 ? Number(check.exitAt) : 0,
+      closesAt: Number(check.closesAt) > 0 ? Number(check.closesAt) : 0,
+      exitClosesAt: Number(check.exitClosesAt) > 0 ? Number(check.exitClosesAt) : 0
+    }))
+    .sort((a, b) => a.at - b.at);
+  for (const check of list) {
+    const id = check.tripId || 'legacy';
+    let group = groups.get(id);
+    if (!group) { group = { id, stops: [] }; groups.set(id, group); }
+    group.stops.push(check);
+  }
+  const trailEntry = value => ({
+    zone: typeof value?.zone === 'string' ? value.zone : '',
+    at: Number(value?.at) > 0 ? Number(value.at) : 0
+  });
+  const entrance = trailEntry(trail?.entrance);
+  const exit = trailEntry(trail?.exit);
+  const journeys = [];
+  for (const group of groups.values()) {
+    const stops = group.stops;
+    let from = '';
+    let fromAt = 0;
+    let to = '';
+    let exitAt = 0;
+    let exitClosesAt = 0;
+    for (const stop of stops) {
+      if (!from && stop.from) { from = stop.from; fromAt = stop.at; }
+      if (stop.to) to = stop.to;
+      if (stop.exitAt > exitAt) exitAt = stop.exitAt;
+      if (stop.exitClosesAt) exitClosesAt = stop.exitClosesAt;
+    }
+    if (group.id === 'legacy') {
+      if (!from && entrance.zone && entrance.at && localDateKey(entrance.at) === key) { from = entrance.zone; fromAt = entrance.at; }
+      if (!to && exit.zone && exit.at && localDateKey(exit.at) === key) { to = exit.zone; exitAt = exit.at; }
+    }
+    const startedAt = stops[0].at;
+    const lastStopAt = stops[stops.length - 1].at;
+    const endedAt = exitAt || lastStopAt;
+    const closes = stops.map(stop => stop.closesAt).filter(value => value > 0).sort((a, b) => a - b);
+    const future = closes.filter(value => value > now);
+    const closesAt = future.length ? future[0] : (closes.length ? closes[closes.length - 1] : 0);
+    journeys.push({
+      id: group.id,
+      from, fromAt, to, exitAt, exitClosesAt,
+      startedAt, endedAt, open: !to && !exitAt,
+      stops, closesAt,
+      manual: stops.some(stop => stop.source === 'manual'),
+      detected: stops.some(stop => stop.source === 'detected'),
+      lastAt: Math.max(endedAt, lastStopAt)
+    });
+  }
+  journeys.sort((a, b) => b.lastAt - a.lastAt);
+  return journeys;
+}
+
+function closingWhenLabel(at, lang, now) {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '—';
+  const time = timeLabel(at, lang);
+  return localDateKey(at) === localDateKey(now) ? time : date.toLocaleDateString(localeOf(lang)) + ' ' + time;
+}
+
+function historyCountdownHtml(closesAt, now, t, esc) {
+  if (!closesAt) return '';
+  const view = routeTimerView({ minutes: 1, startedAt: closesAt - 60000, endsAt: closesAt }, now);
+  const classes = view.overdue ? ' overdue' : view.warning ? ' warning' : '';
+  return '<span class="route-history-closing"><span class="route-history-closing-label">' + esc(t('До закрытия')) + '</span>' +
+    '<b class="route-history-countdown' + classes + '" data-route-history-timer data-ends-at="' + esc(closesAt) + '">' + esc(view.text) + '</b></span>';
+}
+
+export function historyDetailHtml(journey, lang, helpers = {}) {
+  const t = value => translate(value, lang);
+  const esc = helpers.esc || escDefault;
+  const I = helpers.I || (() => '');
+  const zoneDetails = helpers.zoneDetails || (() => null);
+  const now = helpers.now || Date.now();
+  const stops = Array.isArray(journey?.stops) ? journey.stops : [];
+  if (!stops.length) return '<div class="empty">' + esc(t('Сегодня порталы ещё не проверялись.')) + '</div>';
+  const open = journey.open === true;
+  const from = journey.from || t('Вход не определён');
+  const to = journey.to || (open ? t('В пути') : t('Выход не определён'));
+  const summary = '<div class="route-history-detail-head">' +
+    '<div class="route-history-route"><span class="route-history-from">' + esc(from) + '</span><span class="route-history-arrow">→</span><span class="route-history-to">' + esc(to) + '</span></div>' +
+    '<div class="route-history-tags"><span class="pill' + (open ? ' route-history-open' : '') + '">' + esc(open ? t('В пути') : t('Пройден')) + '</span>' +
+    (journey.manual ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '') + '</div></div>';
+  const meta = '<div class="route-history-detail-meta">' +
+    '<div><span>' + esc(t('Начало')) + '</span><b>' + esc(timeLabel(journey.startedAt, lang)) + '</b></div>' +
+    '<div><span>' + esc(t('Конец')) + '</span><b>' + esc(journey.exitAt ? timeLabel(journey.exitAt, lang) : (open ? t('В пути') : '—')) + '</b></div>' +
+    '<div><span>' + esc(t('Порталы по пути')) + '</span><b>' + stops.length + '</b></div>' +
+    '</div>';
+  const stopRows = stops.map((stop, index) => {
+    const info = zoneDetails(stop.zone) || {};
+    const tags = (stop.source === 'manual' ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '') +
+      (stop.source === 'detected' ? '<span class="pill">' + esc(t('Пройден')) + '</span>' : '');
+    const closing = stop.closesAt
+      ? '<div class="route-history-detail-closing"><span>' + esc(t('Закрытие портала')) + ' · ' + esc(closingWhenLabel(stop.closesAt, lang, now)) + '</span>' + historyCountdownHtml(stop.closesAt, now, t, esc) + '</div>'
+      : '<div class="route-history-detail-closing muted"><span>' + esc(t('Время закрытия не распознано')) + '</span></div>';
+    return '<article class="route-history-detail-stop">' +
+      '<div class="route-stop-index">' + (index + 1) + '</div>' +
+      '<div class="route-history-detail-stop-main"><div class="route-history-detail-stop-head"><b>' + esc(stop.zone) + '</b>' +
+      (info.tier ? '<span class="pill">T' + esc(info.tier) + (info.type ? ' · ' + esc(info.type) : '') + '</span>' : '') +
+      '<small>' + esc(timeLabel(stop.at, lang)) + '</small></div>' + closing + '</div>' +
+      '<div class="route-history-tags">' + tags + '</div></article>';
+  }).join('');
+  const exitClosing = journey.exitClosesAt
+    ? '<div class="route-history-detail-exit"><span>' + esc(t('Портал выхода')) + ' · ' + esc(closingWhenLabel(journey.exitClosesAt, lang, now)) + '</span>' + historyCountdownHtml(journey.exitClosesAt, now, t, esc) + '</div>'
+    : '';
+  return summary + meta + (exitClosing ? '<div class="route-history-detail-exits">' + exitClosing + '</div>' : '') +
+    '<div class="route-history-detail-stops">' + stopRows + '</div>' +
+    '<div class="modal-actions">' +
+    '<button class="btn" type="button" data-action="close">' + esc(t('Закрыть')) + '</button>' +
+    '<button class="btn primary" type="button" data-history-save="' + esc(journey.id) + '">' + I('plus') + esc(t('Сохранить маршрут')) + '</button>' +
+    '</div>';
+}
+
 export function formatRouteCountdown(ms) {
   const total = Math.max(0, Math.ceil(Number(ms) / 1000));
   const hours = Math.floor(total / 3600);
@@ -132,6 +260,7 @@ export function routePlannerBody(state, lang, helpers = {}) {
   const routes = Array.isArray(state?.data?.routes) ? state.data.routes : [];
   const checks = Array.isArray(state?.data?.checks) ? state.data.checks : [];
   const today = checksToday(checks, now);
+  const journeys = historyRoutes(checks, state?.data?.trail, now);
   const todayByZone = new Map(today.map(item => [item.zone, item]));
   const selectedId = state?.selected && routes.some(route => route.id === state.selected) ? state.selected : routes[0]?.id || '';
   const selected = routes.find(route => route.id === selectedId) || null;
@@ -221,7 +350,7 @@ export function routePlannerBody(state, lang, helpers = {}) {
               '<button class="btn small" type="button" data-route-timer-reset="' + esc(stop.id) + '">' + I('refresh') + esc(t('Сбросить')) + '</button>'
             : '<form class="route-timer-form" data-form="route-timer-start" data-stop-id="' + esc(stop.id) + '">' +
               '<label class="route-timer-caption" for="route-timer-' + esc(stop.id) + '">' + esc(t('Таймер, мин')) + '</label>' +
-              '<div class="route-timer-row"><input id="route-timer-' + esc(stop.id) + '" name="minutes" type="number" min="1" max="240" step="1" value="' + timerMinutes + '" required>' +
+              '<div class="route-timer-row"><input id="route-timer-' + esc(stop.id) + '" name="minutes" type="number" min="1" max="1440" step="1" value="' + timerMinutes + '" required>' +
               '<button class="btn small primary" type="submit">' + I('clock') + esc(t('Запустить')) + '</button></div></form>';
           return '<article class="route-stop' + (checked ? ' checked' : '') + (timerView.overdue ? ' timer-overdue' : timerView.warning ? ' timer-warning' : '') + '">' +
             '<div class="route-stop-index">' + (index + 1) + '</div>' +
@@ -250,20 +379,40 @@ export function routePlannerBody(state, lang, helpers = {}) {
       '</div></section>';
   }
 
-  const historyRows = today.length
-    ? '<div class="route-history-list">' + today.map(item => {
-        const meta = zoneDetails(item.zone) || {};
-        const tags = (item.manual ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '') + (item.detected ? '<span class="pill">' + esc(t('Пройден')) + '</span>' : '');
-        return '<div class="route-history-row"><span class="route-history-time">' + esc(timeLabel(item.at, lang)) + '</span>' +
-          '<div class="route-history-main"><b>' + esc(item.zone) + '</b><small>' +
-          (meta.tier ? 'T' + esc(meta.tier) + (meta.type ? ' · ' + esc(meta.type) : '') : '') +
-          (item.count > 1 ? (meta.tier ? ' · ' : '') + esc(t('Проверок')) + ': ' + item.count : '') +
-          '</small></div><div class="route-history-tags">' + tags + '</div></div>';
+  const historyRows = journeys.length
+    ? '<div class="route-history-list">' + journeys.map(journey => {
+        const open = journey.open === true;
+        const routeLabel = '<span class="route-history-from">' + esc(journey.from || t('Вход не определён')) + '</span>' +
+          '<span class="route-history-arrow">→</span>' +
+          '<span class="route-history-to">' + esc(journey.to || (open ? t('В пути') : t('Выход не определён'))) + '</span>';
+        const tags = '<span class="pill' + (open ? ' route-history-open' : '') + '">' + esc(open ? t('В пути') : t('Пройден')) + '</span>' +
+          (journey.manual ? '<span class="pill">' + esc(t('Вручную')) + '</span>' : '');
+        const chips = journey.stops.map(stop => {
+          const meta = zoneDetails(stop.zone) || {};
+          const info = [meta.tier ? 'T' + esc(meta.tier) : '', meta.type ? esc(meta.type) : ''].filter(Boolean).join(' · ');
+          return '<span class="route-history-stop"><b>' + esc(stop.zone) + '</b>' +
+            (info ? '<small>' + info + '</small>' : '') +
+            '<small>' + esc(timeLabel(stop.at, lang)) + '</small></span>';
+        }).join('<span class="route-history-arrow">→</span>');
+        const rangeEnd = journey.exitAt && journey.exitAt > journey.startedAt ? '–' + timeLabel(journey.exitAt, lang) : '';
+        const closing = journey.closesAt
+          ? historyCountdownHtml(journey.closesAt, now, t, esc)
+          : '<span class="route-history-closing muted">' + esc(t('Время закрытия не распознано')) + '</span>';
+        return '<article class="route-history-card"><div class="route-history-card-head">' +
+          '<span class="route-history-time">' + esc(timeLabel(journey.startedAt, lang) + rangeEnd) + '</span>' +
+          '<div class="route-history-route">' + routeLabel + '</div>' +
+          '<div class="route-history-tags">' + tags + '</div></div>' +
+          '<div class="route-history-path">' + chips + '</div>' +
+          '<div class="route-history-foot">' + closing +
+          '<div class="route-history-actions">' +
+          '<button class="btn small" type="button" data-history-detail="' + esc(journey.id) + '">' + I('route') + esc(t('Подробнее')) + '</button>' +
+          '<button class="btn small primary" type="button" data-history-save="' + esc(journey.id) + '">' + I('plus') + esc(t('Сохранить маршрут')) + '</button>' +
+          '</div></div></article>';
       }).join('') + '</div>'
     : '<div class="empty">' + esc(t('Сегодня порталы ещё не проверялись.')) + '</div>';
   const historyPanel = '<section class="panel route-history-panel"><div class="panel-head"><div class="panel-title">' + I('clock') + esc(t('История за сегодня')) +
-    (today.length ? '<span class="pill">' + today.length + '</span>' : '') + '</div>' +
-    (today.length ? '<button class="btn small danger" type="button" data-action="route-history-clear">' + I('trash') + esc(t('Очистить')) + '</button>' : '') +
+    (journeys.length ? '<span class="pill">' + journeys.length + '</span>' : '') + '</div>' +
+    (journeys.length ? '<button class="btn small danger" type="button" data-action="route-history-clear">' + I('trash') + esc(t('Очистить')) + '</button>' : '') +
     '</div><div class="panel-body">' + historyRows + '</div></section>';
 
   return header + (state?.error ? '<div class="notice route-error">' + esc(t('Не удалось загрузить маршруты')) + '</div>' : '') +

@@ -1,4 +1,4 @@
-AO Liana 2.7.5 for Windows x64
+AO Liana 2.7.6 for Windows x64
 ================================
 
 ENGLISH
@@ -10,11 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.5:
-- Sidebar rebuilt: two sections per row with larger tiles.
-- Removed the duplicate player stats panel from the DPS meter and loot logger; counters stay in the top bar.
-- The loot logger section is named "Лут-логер" again.
-- Builds & Meta favorites: star a build to save it and open your favorite builds with set prices in a separate tab.
+What's new in 2.7.6:
+- Avalon route history builds the full path from the entry zone through Avalon zones to the exit zone, with trip details, portal closing countdown and one-click saving to My routes.
+- Portal closing time is read automatically from the in-game tooltip in multiple languages.
+- More efficient traffic capture, overlay updates and background polling lower CPU load; Alt+Tab overlay behavior is fixed.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -163,7 +162,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.5 для Windows x64
+AO Liana 2.7.6 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -172,11 +171,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.5:
-- Боковая панель перестроена: по два раздела в строке с крупными плитками.
-- Из DPS-метра и лут-логера убрана дублирующая панель статистики игрока; счётчики остаются в верхней панели.
-- Раздел лут-логера снова называется «Лут-логер».
-- В «Билдах и мете» появилось избранное: отметьте сборку звёздочкой, чтобы открывать любимые сборки с ценами сета в отдельной вкладке.
+Что нового в 2.7.6:
+- История маршрутов Авалона собирает полный путь от зоны входа через зоны Авалона до зоны выхода: подробности поездки, обратный отсчёт до закрытия порталов и сохранение в «Мои маршруты» одной кнопкой.
+- Время до закрытия портала автоматически распознаётся из подсказки игры на разных языках.
+- Более эффективный захват трафика, обновление оверлеев и фоновый опрос снижают нагрузку на процессор; исправлено поведение оверлея при Alt+Tab.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

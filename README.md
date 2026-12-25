@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.7.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.7.6 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.7.5:** Reworked sidebar with two sections per row and larger tiles; removed the duplicate player stats panel from the DPS meter and loot logger — the counters stay in the top bar; the loot section is named "Лут-логер" again; Builds & Meta now has favorites — star a build to save it and open your favorite builds with a separate tab and set prices.
+**What's new in 2.7.6:** Avalon route history now builds the full path "from → Avalon zones → to": every trip has a detailed view with a timeline, portal closing times and a live countdown, and a trip can be saved to My routes in one click with timers already set. Portal closing time is detected automatically from the in-game tooltip in multiple languages. CPU load is reduced further with more efficient traffic capture, overlay updates and background polling; the overlay's Alt+Tab behavior is fixed.
 
 ## Features
 
@@ -33,7 +33,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.7.5-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.7.6-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -79,15 +79,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.7.5** release archives:
+For the **v2.7.6** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.5-Windows-x64.zip` | 39,322,206 bytes | `0c818b0ddfd99861969f9a5042b12b133c1da1c943ebfe9a7f67169c70d01276` |
-| `AO-Liana-2.7.5-Source.zip` | 3,210,403 bytes | `f5d5d1be4de556fe19f45b7b62974c49f175153feb99ad6a60ad0671a74d38bc` |
+| `AO-Liana-2.7.6-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.6-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.5-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.6-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -108,9 +108,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.7.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.7.6 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.7.5:** Боковая панель перестроена — по два раздела в строке с крупными плитками; из DPS-метра и лут-логера убрана дублирующая панель статистики игрока — счётчики остаются в верхней панели; раздел снова называется «Лут-логер»; в «Билдах и мете» появилось избранное — отметьте сборку звёздочкой, чтобы открывать любимые сборки во вкладке «Избранное» с ценами сета.
+**Что нового в 2.7.6:** История маршрутов Авалона теперь собирает полный путь «откуда → зоны Авалона → куда»: у каждой поездки есть подробное окно с таймлайном, временем закрытия порталов и обратным отсчётом, а маршрут из истории сохраняется в «Мои маршруты» одной кнопкой с готовыми таймерами. Время до закрытия портала автоматически распознаётся из подсказки игры на разных языках. Дополнительно снижена нагрузка на процессор: эффективнее захват трафика, обновления оверлеев и опрос фоновых разделов; исправлено поведение оверлея при Alt+Tab.
 
 ## Возможности
 
@@ -135,7 +135,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.7.5-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.5/AO-Liana-2.7.5-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.7.6-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.7.6/AO-Liana-2.7.6-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -181,15 +181,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.7.5**:
+Для архивов релиза **v2.7.6**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.7.5-Windows-x64.zip` | 39,322,206 bytes | `0c818b0ddfd99861969f9a5042b12b133c1da1c943ebfe9a7f67169c70d01276` |
-| `AO-Liana-2.7.5-Source.zip` | 3,210,403 bytes | `f5d5d1be4de556fe19f45b7b62974c49f175153feb99ad6a60ad0671a74d38bc` |
+| `AO-Liana-2.7.6-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.7.6-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.5-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.7.6-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

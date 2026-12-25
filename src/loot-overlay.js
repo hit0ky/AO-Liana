@@ -327,10 +327,10 @@ async function pollState() {
   if (stateBusy || document.hidden) return;
   stateBusy = true;
   try {
-    const [cfg, edit] = await Promise.all([
-      fetch('/api/overlay/config').then(res => res.json()),
-      fetch('/api/overlay/loot-edit').then(res => res.json())
-    ]);
+    const snapshot = await fetch('/api/overlay/snapshot?light=1').then(res => res.json());
+    const cfg = snapshot?.config;
+    const edit = snapshot?.lootEdit;
+    syncLanguage();
     const loot = cfg?.loot;
     if (loot) {
       const positioned = typeof loot.x === 'number' && typeof loot.y === 'number';
@@ -444,10 +444,9 @@ Promise.all([
 
 refreshLabels();
 document.body.dataset.corner = corner;
-const languageTimer = createAdaptiveTimer(() => syncLanguage(), () => perfDelay(perfPrefs, 'ui'));
 const stateTimer = createAdaptiveTimer(() => pollState(), () => perfDelay(perfPrefs, 'state'));
 const lootTimer = createAdaptiveTimer(() => pollLoot(), () => perfDelay(perfPrefs, 'loot'));
-const timers = [languageTimer, stateTimer, lootTimer];
+const timers = [stateTimer, lootTimer];
 const startTimers = () => { for (const timer of timers) timer.start(); };
 const stopTimers = () => { for (const timer of timers) timer.stop(); };
 const rescheduleTimers = () => { for (const timer of timers) timer.reschedule(); };

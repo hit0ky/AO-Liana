@@ -813,6 +813,24 @@ export function createCaptureService({
     };
   }
 
+  function summary() {
+    const now = Date.now();
+    return {
+      status,
+      backend,
+      backendMode,
+      adapter,
+      preferredAdapter,
+      error,
+      errorDetail,
+      startedAt,
+      lastPacketAt,
+      trackingMs: Math.round(trackingElapsed()),
+      ...tracker.summary(now),
+      serverTime: now
+    };
+  }
+
   function runWindivertProbe() {
     return new Promise(resolve => {
       let out = '';
@@ -901,5 +919,5 @@ export function createCaptureService({
     else if (namesSaveTimer) { clearTimeout(namesSaveTimer); namesSaveTimer = null; }
   }
 
-  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, status: () => status, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
+  return { start, stop, reset, setIdentity, assignPlayer, setPreferredAdapter, selectAdapter, setBackend, selectBackend, windivertProbe, state, summary, status: () => status, buffs, adapters, listAdapters, lootFeed, destroy, get helperPath() { return helper(); } };
 }

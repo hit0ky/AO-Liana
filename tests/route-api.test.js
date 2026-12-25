@@ -174,3 +174,40 @@ test('routes API validates mutations, keeps detections pending until traversal a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('history save API builds a route with closing deadlines and accepts closesInMs detections', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-routes-history-'));
+  const filePath = path.join(dir, 'routes.json');
+  const server = startServer({ AO_LIANA_ROUTES: filePath });
+  try {
+    const base = await server.address;
+    const wrongType = await fetch(base + '/api/routes/history/save', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{}' });
+    assert.equal(wrongType.status, 415);
+    const invalid = await post(base, '/api/routes/history/save', { stops: [{ zone: 'Nowhere' }] });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error, 'invalid-zone');
+
+    const deadline = Date.now() + 90 * 60000;
+    const saved = await post(base, '/api/routes/history/save', {
+      from: 'Thetford', to: 'Fort Sterling',
+      stops: [{ zone: 'Hiros-Exozlos', closesAt: deadline }, { zone: 'Honos-Oyezam' }]
+    });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.routes.length, 1);
+    assert.equal(saved.body.focus, saved.body.routes[0].id);
+    assert.equal(saved.body.routes[0].name, 'Thetford → Fort Sterling');
+    assert.equal(saved.body.routes[0].stops.length, 2);
+    assert.equal(saved.body.routes[0].stops[0].timer.endsAt, deadline);
+    assert.ok(saved.body.routes[0].stops[0].timer.startedAt > 0);
+    assert.equal(saved.body.routes[0].stops[1].timer.endsAt, 0);
+
+    const detected = await post(base, '/api/overlay/detected', { zone: 'Hiros-Exozlos', kind: 'avalon', closesInMs: 5400000 });
+    assert.equal(detected.status, 200);
+    assert.equal(detected.body.zone, 'Hiros-Exozlos');
+    const cleared = await post(base, '/api/routes/history/clear', {});
+    assert.equal(cleared.status, 200);
+  } finally {
+    await stopServer(server.child);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

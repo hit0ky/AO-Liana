@@ -133,6 +133,7 @@ class CaptureHost
     static Stream stdoutStream;
     static Stream stderrStream;
     static readonly object stdoutLock = new object();
+    static readonly DateTime UnixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     static readonly object stderrLock = new object();
     static volatile bool stopRequested = false;
 
@@ -370,6 +371,60 @@ class CaptureHost
             Stream s = stream == null ? OutStream() : stream;
             s.Write(bytes, 0, count);
             s.Flush();
+        }
+    }
+
+    static void WriteRecord(Stream stream, byte[] buffer, int count)
+    {
+        lock (stdoutLock)
+        {
+            Stream s = stream == null ? OutStream() : stream;
+            s.Write(buffer, 0, count);
+            s.Flush();
+        }
+    }
+
+    class BufferedRecordStream : Stream
+    {
+        readonly Stream inner;
+        readonly byte[] buffer = new byte[131072];
+        int length;
+        public BufferedRecordStream(Stream inner) { this.inner = inner; }
+        public override bool CanRead { get { return false; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return true; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        public override void Flush() { }
+        void Drain()
+        {
+            if (length <= 0) return;
+            inner.Write(buffer, 0, length);
+            length = 0;
+        }
+        public void FlushNow()
+        {
+            lock (stdoutLock)
+            {
+                Drain();
+                inner.Flush();
+            }
+        }
+        public override int Read(byte[] data, int offset, int count) { throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] data, int offset, int count)
+        {
+            if (count <= 0) return;
+            if (count >= buffer.Length)
+            {
+                Drain();
+                inner.Write(data, offset, count);
+                return;
+            }
+            if (length + count > buffer.Length) Drain();
+            Buffer.BlockCopy(data, offset, buffer, length, count);
+            length += count;
         }
     }
 
@@ -809,7 +864,7 @@ class CaptureHost
             data[poff + 12] == 0x5f && data[poff + 13] == 0x0a && data[poff + 14] == 0x00 && data[poff + 15] == 0x00;
     }
 
-    static void WriteUdpRecord(byte[] data, int limit, int u, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static void WriteUdpRecord(byte[] data, int limit, int u, long ms, byte[] udp, Stream stdout, ref long packets)
     {
         if (limit < u + 8) return;
         int sp = (data[u] << 8) | data[u + 1];
@@ -825,25 +880,24 @@ class CaptureHost
         if (IsZapretFakeUdp(data, poff, plen)) return;
 
         int recLen = 12 + plen;
-        lenBuf[0] = (byte)(recLen >> 24);
-        lenBuf[1] = (byte)(recLen >> 16);
-        lenBuf[2] = (byte)(recLen >> 8);
-        lenBuf[3] = (byte)recLen;
-        udp[0] = (byte)(ms >> 56);
-        udp[1] = (byte)(ms >> 48);
-        udp[2] = (byte)(ms >> 40);
-        udp[3] = (byte)(ms >> 32);
-        udp[4] = (byte)(ms >> 24);
-        udp[5] = (byte)(ms >> 16);
-        udp[6] = (byte)(ms >> 8);
-        udp[7] = (byte)ms;
-        udp[8] = (byte)(sp >> 8);
-        udp[9] = (byte)sp;
-        udp[10] = (byte)(dp >> 8);
-        udp[11] = (byte)dp;
-        Buffer.BlockCopy(data, poff, udp, 12, plen);
-        WriteAll(stdout, lenBuf, 4);
-        WriteAll(stdout, udp, recLen);
+        udp[0] = (byte)(recLen >> 24);
+        udp[1] = (byte)(recLen >> 16);
+        udp[2] = (byte)(recLen >> 8);
+        udp[3] = (byte)recLen;
+        udp[4] = (byte)(ms >> 56);
+        udp[5] = (byte)(ms >> 48);
+        udp[6] = (byte)(ms >> 40);
+        udp[7] = (byte)(ms >> 32);
+        udp[8] = (byte)(ms >> 24);
+        udp[9] = (byte)(ms >> 16);
+        udp[10] = (byte)(ms >> 8);
+        udp[11] = (byte)ms;
+        udp[12] = (byte)(sp >> 8);
+        udp[13] = (byte)sp;
+        udp[14] = (byte)(dp >> 8);
+        udp[15] = (byte)dp;
+        Buffer.BlockCopy(data, poff, udp, 16, plen);
+        WriteRecord(stdout, udp, 4 + recLen);
         packets++;
     }
 
@@ -892,7 +946,7 @@ class CaptureHost
     }
 
     // Reassemble fragmented UDP datagrams (large Photon packets) for both Npcap and WinDivert.
-    static void HandleIpFragment(string key, bool firstFragment, int offsetBytes, byte[] data, int poff, int plen, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static void HandleIpFragment(string key, bool firstFragment, int offsetBytes, byte[] data, int poff, int plen, long ms, byte[] udp, Stream stdout, ref long packets)
     {
         if (plen <= 0) return;
         CleanupIpFragments();
@@ -932,11 +986,11 @@ class CaptureHost
         if (asm.Received >= asm.Total)
         {
             ipFragments.Remove(key);
-            WriteUdpRecord(asm.Data, asm.Total, 0, asm.FirstMs, lenBuf, udp, stdout, ref packets);
+            WriteUdpRecord(asm.Data, asm.Total, 0, asm.FirstMs, udp, stdout, ref packets);
         }
     }
 
-    static void EmitIpv4Udp(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static void EmitIpv4Udp(byte[] data, int caplen, int off, long ms, byte[] udp, Stream stdout, ref long packets)
     {
         if (caplen < off + 20) return;
         if ((data[off] >> 4) != 4) return;
@@ -951,13 +1005,13 @@ class CaptureHost
         {
             int fragOffset = (fragField & 0x1fff) * 8;
             string key = FragKey(data, off, off + 12, 8, off + 4, 2);
-            HandleIpFragment(key, fragOffset == 0, fragOffset, data, off + ihl, limit - (off + ihl), ms, lenBuf, udp, stdout, ref packets);
+            HandleIpFragment(key, fragOffset == 0, fragOffset, data, off + ihl, limit - (off + ihl), ms, udp, stdout, ref packets);
             return;
         }
-        WriteUdpRecord(data, limit, off + ihl, ms, lenBuf, udp, stdout, ref packets);
+        WriteUdpRecord(data, limit, off + ihl, ms, udp, stdout, ref packets);
     }
 
-    static void EmitIpv6Udp(byte[] data, int caplen, int off, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static void EmitIpv6Udp(byte[] data, int caplen, int off, long ms, byte[] udp, Stream stdout, ref long packets)
     {
         if (caplen < off + 40) return;
         if ((data[off] >> 4) != 6) return;
@@ -997,7 +1051,7 @@ class CaptureHost
                 {
                     if (fragNext != 17) return;
                     string key = FragKey(data, off, off + 8, 32, pos + 4, 4);
-                    HandleIpFragment(key, fragOffset == 0, fragOffset, data, pos + 8, limit - (pos + 8), ms, lenBuf, udp, stdout, ref packets);
+                    HandleIpFragment(key, fragOffset == 0, fragOffset, data, pos + 8, limit - (pos + 8), ms, udp, stdout, ref packets);
                     return;
                 }
                 next = fragNext;
@@ -1006,13 +1060,13 @@ class CaptureHost
             else return;
         }
         if (next != 17) return;
-        WriteUdpRecord(data, limit, pos, ms, lenBuf, udp, stdout, ref packets);
+        WriteUdpRecord(data, limit, pos, ms, udp, stdout, ref packets);
     }
 
-    static void EmitIpPacket(byte[] data, int caplen, int off, int version, long ms, byte[] lenBuf, byte[] udp, Stream stdout, ref long packets)
+    static void EmitIpPacket(byte[] data, int caplen, int off, int version, long ms, byte[] udp, Stream stdout, ref long packets)
     {
-        if (version == 4) EmitIpv4Udp(data, caplen, off, ms, lenBuf, udp, stdout, ref packets);
-        else if (version == 6) EmitIpv6Udp(data, caplen, off, ms, lenBuf, udp, stdout, ref packets);
+        if (version == 4) EmitIpv4Udp(data, caplen, off, ms, udp, stdout, ref packets);
+        else if (version == 6) EmitIpv6Udp(data, caplen, off, ms, udp, stdout, ref packets);
     }
 
     static int RunNpcapCapture(string target, string filter)
@@ -1112,9 +1166,20 @@ class CaptureHost
 
         StatusLine("{\"event\":\"ready\",\"adapter\":\"" + JsonEscape(chosenDescription) + "\",\"linktype\":" + linkType + ",\"backend\":\"npcap\"}");
 
-        Stream stdout = OutStream();
-        byte[] lenBuf = new byte[4];
-        byte[] udp = new byte[65536 + 12];
+        BufferedRecordStream buffered = new BufferedRecordStream(OutStream());
+        Stream stdout = buffered;
+        ManualResetEvent flushStop = new ManualResetEvent(false);
+        Thread flusher = new Thread(delegate()
+        {
+            while (!flushStop.WaitOne(30))
+            {
+                try { buffered.FlushNow(); } catch { }
+            }
+        });
+        flusher.IsBackground = true;
+        flusher.Start();
+        byte[] udp = new byte[65536 + 16];
+        byte[] packetData = new byte[65536];
         long packets = 0;
         try
         {
@@ -1126,21 +1191,28 @@ class CaptureHost
                 if (r < 0) break;
                 pcap_pkthdr hdr = (pcap_pkthdr)Marshal.PtrToStructure(ph, typeof(pcap_pkthdr));
                 int caplen = hdr.caplen;
-                if (caplen <= 0) continue;
-                byte[] data = new byte[caplen];
-                Marshal.Copy(pd, data, 0, caplen);
+                if (caplen <= 0 || caplen > packetData.Length) continue;
+                Marshal.Copy(pd, packetData, 0, caplen);
                 int off, version;
-                if (!TryGetNetworkPayload(data, caplen, linkType, out off, out version)) continue;
+                if (!TryGetNetworkPayload(packetData, caplen, linkType, out off, out version)) continue;
                 long ms = (long)hdr.ts.tv_sec * 1000L + hdr.ts.tv_usec / 1000L;
-                EmitIpPacket(data, caplen, off, version, ms, lenBuf, udp, stdout, ref packets);
+                EmitIpPacket(packetData, caplen, off, version, ms, udp, stdout, ref packets);
             }
         }
         catch (Exception ex)
         {
+            flushStop.Set();
+            flusher.Join();
+            try { buffered.FlushNow(); } catch { }
+            flushStop.Close();
             ErrorLine("capture_failed", ex.Message);
             pcap_close(handle);
             return 9;
         }
+        flushStop.Set();
+        flusher.Join();
+        try { buffered.FlushNow(); } catch { }
+        flushStop.Close();
         pcap_close(handle);
         StatusLine("{\"event\":\"stopped\",\"packets\":" + packets + ",\"backend\":\"npcap\"}");
         return 0;
@@ -1610,10 +1682,10 @@ class CaptureHost
     {
         readonly Stream stream;
         readonly object sync = new object();
+        readonly byte[] header = new byte[5];
         public FrameWriter(Stream stream) { this.stream = stream; }
         public void WriteFrame(byte type, byte[] body, int offset, int count)
         {
-            byte[] header = new byte[5];
             header[0] = type;
             header[1] = (byte)(count >> 24);
             header[2] = (byte)(count >> 16);
@@ -1823,8 +1895,7 @@ class CaptureHost
             stdoutStream = recordStream;
             byte[] packet = new byte[131072];
             byte[] addr = new byte[256];
-            byte[] lenBuf = new byte[4];
-            byte[] udp = new byte[65536 + 12];
+            byte[] udp = new byte[65536 + 16];
             long packets = 0;
             int exitCode = 0;
             while (!stopRequested)
@@ -1843,9 +1914,9 @@ class CaptureHost
                 if (recvLen < 20) continue;
                 int caplen = (int)recvLen;
                 if (caplen > packet.Length) caplen = packet.Length;
-                long ms = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                long ms = (long)(DateTime.UtcNow - UnixEpoch).TotalMilliseconds;
                 int version = (packet[0] >> 4) == 6 ? 6 : 4;
-                EmitIpPacket(packet, caplen, 0, version, ms, lenBuf, udp, recordStream, ref packets);
+                EmitIpPacket(packet, caplen, 0, version, ms, udp, recordStream, ref packets);
             }
             wdHandle = IntPtr.Zero;
             try { wdClose(handle); } catch { }

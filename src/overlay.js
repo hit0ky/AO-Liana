@@ -11,6 +11,7 @@ const moveDone = document.getElementById('ov-move-done');
 const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
 let simpleUi = false;
+let lastMoveLanguage = '';
 let perfPrefs = readPerfPrefs();
 let simpleRaw = null, perfRaw = null, noAnim = false;
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
@@ -72,16 +73,19 @@ function tickBuffs() {
     if (!Number.isFinite(ends) || ends <= 0) continue;
     const duration = Number(el.dataset.buffDur) || 0;
     const remaining = ends - now;
-    if (remaining <= 0) {
-      el.classList.add('expired');
-      continue;
-    }
-    el.classList.remove('expired');
-    el.classList.toggle('warn', remaining <= 10000);
+    const expired = remaining <= 0;
+    if (expired !== el.classList.contains('expired')) el.classList.toggle('expired', expired);
+    if (expired) continue;
+    const warn = remaining <= 10000;
+    if (warn !== el.classList.contains('warn')) el.classList.toggle('warn', warn);
+    const timeText = formatBuffTime(remaining);
     const time = el.querySelector('.ov-buff-time');
-    if (time) time.textContent = formatBuffTime(remaining);
+    if (time && time.textContent !== timeText) time.textContent = timeText;
     const bar = el.querySelector('.ov-buff-bar > i');
-    if (bar) bar.style.width = (duration > 0 ? Math.max(0, Math.min(100, Math.round(remaining / duration * 100))) : 0) + '%';
+    if (bar) {
+      const width = (duration > 0 ? Math.max(0, Math.min(100, Math.round(remaining / duration * 100))) : 0) + '%';
+      if (bar.dataset.width !== width) { bar.dataset.width = width; bar.style.width = width; }
+    }
   }
 }
 
@@ -154,7 +158,6 @@ async function setMove(active) {
 }
 
 function applyMove(next) {
-  refreshMoveLabels();
   const active = next === true;
   if (active === moveMode) return;
   if (!active && busy()) finishInteraction();
@@ -165,44 +168,32 @@ function applyMove(next) {
 }
 
 let stateBusy = false;
-async function poll() {
-  if (stateBusy) return;
+async function pollSnapshot() {
+  if (stateBusy || document.hidden) return;
   stateBusy = true;
   try {
-    const needMove = !config || !config.enabled;
-    const [nextConfig, nextState, nextMove] = await Promise.all([
-      fetch('/api/overlay/config').then(res => res.json()),
-      fetch('/api/capture/state').then(res => res.json()),
-      needMove ? fetch('/api/overlay/move').then(res => res.json()) : Promise.resolve({ active: moveMode })
-    ]);
-    try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
-    config = nextConfig;
-    state = nextState;
-    syncUiPrefs();
-    if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
-    if (needMove) applyMove(nextMove?.active === true);
-    render();
+    const snapshot = await fetch('/api/overlay/snapshot').then(res => res.json());
+    const nextConfig = snapshot?.config;
+    if (nextConfig) {
+      let nextLanguage = language;
+      try { nextLanguage = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
+      language = nextLanguage;
+      if (language !== lastMoveLanguage) {
+        lastMoveLanguage = language;
+        refreshMoveLabels();
+      }
+      config = nextConfig;
+      const capture = snapshot.capture && typeof snapshot.capture === 'object' ? snapshot.capture : {};
+      const buffs = Array.isArray(capture.buffs) ? capture.buffs : Array.isArray(snapshot.live?.buffs) ? snapshot.live.buffs : [];
+      state = { status: capture.status, stats: capture.stats, buffs };
+      detectedZone = typeof snapshot.live?.zone === 'string' ? snapshot.live.zone : '';
+      syncUiPrefs();
+      if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
+      applyMove(snapshot.move?.active === true);
+      render();
+    }
   } catch { }
   stateBusy = false;
-}
-
-let liveBusy = false;
-async function pollLive() {
-  if (liveBusy || !config || !config.enabled || busy() || document.hidden) return;
-  liveBusy = true;
-  try {
-    const [next, nextMove] = await Promise.all([
-      fetch('/api/overlay/live').then(res => res.json()),
-      fetch('/api/overlay/move').then(res => res.json())
-    ]);
-    const zone = typeof next?.zone === 'string' ? next.zone : '';
-    const buffs = Array.isArray(next?.buffs) ? next.buffs : [];
-    applyMove(nextMove?.active === true);
-    detectedZone = zone;
-    state = state ? { ...state, buffs } : { buffs };
-    render();
-  } catch { }
-  liveBusy = false;
 }
 
 document.addEventListener('pointerdown', event => {
@@ -287,14 +278,15 @@ if (hosted) window.chrome.webview.addEventListener('message', event => {
   lastScaleMsg = performance.now();
   setUiScale(sy);
 });
-const pollTimer = createAdaptiveTimer(() => poll(), () => perfDelay(perfPrefs, 'overlay'));
-const liveTimer = createAdaptiveTimer(() => pollLive(), () => perfDelay(perfPrefs, 'overlay'));
+const pollTimer = createAdaptiveTimer(() => pollSnapshot(), () => perfDelay(perfPrefs, 'overlay'));
 const buffTimer = createAdaptiveTimer(() => tickBuffs(), () => perfDelay(perfPrefs, 'buffs'));
-const timers = [pollTimer, liveTimer, buffTimer];
+const timers = [pollTimer, buffTimer];
 const startTimers = () => { for (const timer of timers) timer.start(); };
 const stopTimers = () => { for (const timer of timers) timer.stop(); };
 const rescheduleTimers = () => { for (const timer of timers) timer.reschedule(); };
 fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
+refreshMoveLabels();
+lastMoveLanguage = language;
 syncUiPrefs();
 window.addEventListener('storage', event => {
   if (event.key !== 'avalon-simplified-ui' && event.key !== PERF_PREFS_KEY) return;
@@ -304,9 +296,9 @@ window.addEventListener('storage', event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopTimers(); return; }
   syncUiPrefs();
-  void poll();
+  void pollSnapshot();
   startTimers();
 });
 if (window.ResizeObserver) new ResizeObserver(() => postHeight()).observe(stage || root);
-void poll();
+void pollSnapshot();
 if (!document.hidden) startTimers();

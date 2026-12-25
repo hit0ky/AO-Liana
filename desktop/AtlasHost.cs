@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -41,29 +42,43 @@ internal static class NativeInput
 
 internal static class OverlayForeground
 {
+    internal enum Target { None = 0, Game = 1, App = 2 }
+
     private static readonly uint OwnPid = (uint)Process.GetCurrentProcess().Id;
+    private static readonly IntPtr HwndTopMost = new IntPtr(-1);
+    private static readonly IntPtr HwndNotTopMost = new IntPtr(-2);
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
     private static IntPtr cachedWindow;
     private static uint cachedPid;
-    private static bool cachedAllowed;
+    private static Target cachedTarget;
 
-    public static bool Allowed(bool settings)
+    public static Target Current(bool settings)
     {
-        if (settings) return true;
+        Target target = Classify();
+        if (settings && target == Target.None) return Target.Game;
+        return target;
+    }
+
+    private static Target Classify()
+    {
         IntPtr foreground = NativeInput.GetForegroundWindow();
-        if (foreground == IntPtr.Zero) return false;
+        if (foreground == IntPtr.Zero) return Target.None;
         uint pid;
         NativeInput.GetWindowThreadProcessId(foreground, out pid);
-        if (pid == 0) return false;
-        if (foreground == cachedWindow && pid == cachedPid) return cachedAllowed;
-        bool allowed = pid == OwnPid;
-        if (!allowed)
+        if (pid == 0) return Target.None;
+        if (foreground == cachedWindow && pid == cachedPid) return cachedTarget;
+        Target target = Target.None;
+        if (pid == OwnPid) target = Target.App;
+        if (target == Target.None)
         {
             try
             {
                 using (Process process = Process.GetProcessById((int)pid))
                 {
                     string name = process.ProcessName.ToLowerInvariant();
-                    allowed = name.Contains("albion") && !name.Contains("liana");
+                    if (name.Contains("albion") && !name.Contains("liana")) target = Target.Game;
                 }
             }
             catch
@@ -73,15 +88,41 @@ internal static class OverlayForeground
                     StringBuilder title = new StringBuilder(256);
                     NativeInput.GetWindowText(foreground, title, title.Capacity);
                     string text = title.ToString().ToLowerInvariant();
-                    allowed = (text.Contains("albion online") && !text.Contains("liana")) || text.Contains("ao liana");
+                    if (text.Contains("albion online") && !text.Contains("liana")) target = Target.Game;
+                    else if (text.Contains("ao liana")) target = Target.App;
                 }
                 catch { }
             }
         }
         cachedWindow = foreground;
         cachedPid = pid;
-        cachedAllowed = allowed;
-        return allowed;
+        cachedTarget = target;
+        return target;
+    }
+
+    public static bool Allowed(bool settings)
+    {
+        return Current(settings) != Target.None;
+    }
+
+    // Topmost tool windows over the app's own window swallow the first Alt+Tab press.
+    // While AO Liana is foreground keep overlays owned by the main window and non-topmost
+    // so they stay above it without interfering with the task switcher.
+    public static void ApplyLayer(Form window, Form appOwner, bool overApp)
+    {
+        if (window == null || window.IsDisposed) return;
+        if (overApp)
+        {
+            if (appOwner != null && !appOwner.IsDisposed && !ReferenceEquals(window.Owner, appOwner)) window.Owner = appOwner;
+            if (window.TopMost) window.TopMost = false;
+            if (window.IsHandleCreated) NativeInput.SetWindowPos(window.Handle, HwndNotTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
+        else
+        {
+            if (window.Owner != null) window.Owner = null;
+            if (!window.TopMost) window.TopMost = true;
+            if (window.IsHandleCreated) NativeInput.SetWindowPos(window.Handle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
     }
 }
 
@@ -283,6 +324,8 @@ internal sealed class PortalDetector : IDisposable
     private string currentKind = "";
     private string postedZone = "";
     private string postedKind = "";
+    private int currentClosesInMs;
+    private int postedClosesInMs;
     private int missTicks;
     private int lastOcrTick;
     private int cursorX = int.MinValue;
@@ -363,10 +406,13 @@ internal sealed class PortalDetector : IDisposable
             return;
         }
         PortalHit found = MatchZone(words, bounds.Value);
-        PortalLog.Write("ocr words=" + words.Count + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone));
+        PortalLog.Write("ocr words=" + words.Count + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
         if (found != null)
         {
             missTicks = 0;
+            bool samePortal = found.Zone == currentZone && found.Kind == currentKind;
+            if (!samePortal) currentClosesInMs = 0;
+            if (found.ClosesInMs > 0) currentClosesInMs = found.ClosesInMs;
             currentZone = found.Zone;
             currentKind = found.Kind;
             PublishIfChanged();
@@ -379,8 +425,10 @@ internal sealed class PortalDetector : IDisposable
             {
                 currentZone = "";
                 currentKind = "";
+                currentClosesInMs = 0;
                 postedZone = "";
                 postedKind = "";
+                postedClosesInMs = 0;
             }
         }
     }
@@ -399,18 +447,21 @@ internal sealed class PortalDetector : IDisposable
         cursorY = int.MinValue;
         currentZone = "";
         currentKind = "";
+        currentClosesInMs = 0;
         postedZone = "";
         postedKind = "";
+        postedClosesInMs = 0;
         missTicks = 0;
     }
 
     private void PublishIfChanged()
     {
-        if (currentZone == postedZone && currentKind == postedKind) return;
+        bool samePortal = currentZone == postedZone && currentKind == postedKind;
+        if (samePortal && (currentClosesInMs <= 0 || postedClosesInMs > 0)) return;
         try
         {
             string body = "{\"zone\":\"" + currentZone.Replace("\\", "\\\\").Replace("\"", "\\\"") +
-                "\",\"kind\":\"" + currentKind + "\"}";
+                "\",\"kind\":\"" + currentKind + "\",\"closesInMs\":" + currentClosesInMs + "}";
             var request = System.Net.WebRequest.Create("http://127.0.0.1:" + port + "/api/overlay/detected");
             request.Method = "POST";
             request.ContentType = "application/json";
@@ -421,7 +472,8 @@ internal sealed class PortalDetector : IDisposable
             using (var response = request.GetResponse()) { }
             postedZone = currentZone;
             postedKind = currentKind;
-            PortalLog.Write("posted " + currentKind + " zone=[" + currentZone + "]");
+            postedClosesInMs = currentClosesInMs;
+            PortalLog.Write("posted " + currentKind + " zone=[" + currentZone + "] closes=" + currentClosesInMs);
         }
         catch (Exception error) { PortalLog.Write("post failed: " + error.Message); }
     }
@@ -480,7 +532,8 @@ internal sealed class PortalDetector : IDisposable
     {
         public readonly string Zone;
         public readonly string Kind;
-        public PortalHit(string zone, string kind) { Zone = zone; Kind = kind; }
+        public readonly int ClosesInMs;
+        public PortalHit(string zone, string kind, int closesInMs) { Zone = zone; Kind = kind; ClosesInMs = closesInMs; }
     }
 
     private sealed class OcrLine
@@ -534,18 +587,19 @@ internal sealed class PortalDetector : IDisposable
         // Only the portal tooltip counts: a bold zone line under a localized portal header.
         // Current-zone banners and the minimap HUD label have no such header and must be ignored.
         string ordinaryName = null;
+        int ordinaryIndex = -1;
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
             string hit = matcher.MatchLine(line.Texts);
-            if (hit != null && HasTooltipHeader(lines, i)) return new PortalHit(hit, "avalon");
+            if (hit != null && HasTooltipHeader(lines, i)) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight));
             if (ordinaryName == null && HasPortalNamedHeader(lines, i))
             {
                 string ordinary = ReadOrdinaryZone(line);
-                if (ordinary != null) ordinaryName = ordinary;
+                if (ordinary != null) { ordinaryName = ordinary; ordinaryIndex = i; }
             }
         }
-        return ordinaryName != null ? new PortalHit(ordinaryName, "ordinary") : null;
+        return ordinaryName != null ? new PortalHit(ordinaryName, "ordinary", ReadClosesInMs(lines, ordinaryIndex, lines[ordinaryIndex].MaxHeight)) : null;
     }
 
     private static bool HasTooltipHeader(List<OcrLine> lines, int index)
@@ -676,6 +730,198 @@ internal sealed class PortalDetector : IDisposable
             if (!string.IsNullOrEmpty(text)) chars += text.Length;
         }
         return chars >= 2;
+    }
+
+
+    private const int MaxClosesMs = 7 * 24 * 60 * 60 * 1000;
+    private static readonly Regex DurationTokenPattern = new Regex(@"(?<!\d)(\d{1,3})\s*([\p{L}]{1,12})", RegexOptions.CultureInvariant);
+    private static readonly Regex ClockPattern = new Regex(@"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)", RegexOptions.CultureInvariant);
+    private static readonly string[] ClosingHintWords = {
+        "clos", "expire", "remaining", "time left", "stays open", "left:",
+        "закро", "закры", "закри", "зачин", "зачиня", "зачивает", "залиш", "остал", "остан", "оставш",
+        "schliess", "schlie\u00df", "schlies", "endet", "verbleibend", "bleibt offen",
+        "cierr", "fecha", "cerrar", "restant", "restante", "queda", "caduca",
+        "chiude", "chius", "riman",
+        "ferme", "fermeture",
+        "sluit", "resterend", "verloopt",
+        "zamkni", "zamyka", "pozostalo", "zostalo", "wygas"
+    };
+
+    private static string LineText(OcrLine line)
+    {
+        if (line == null || line.Texts == null) return "";
+        var builder = new StringBuilder();
+        foreach (string text in line.Texts)
+        {
+            if (string.IsNullOrEmpty(text)) continue;
+            string part = text.Trim();
+            if (part.Length == 0) continue;
+            if (builder.Length > 0) builder.Append(' ');
+            builder.Append(part);
+        }
+        return builder.ToString();
+    }
+
+    private static bool HasClosingHint(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        string lower = text.ToLowerInvariant();
+        for (int i = 0; i < ClosingHintWords.Length; i++)
+        {
+            if (lower.IndexOf(ClosingHintWords[i], StringComparison.Ordinal) >= 0) return true;
+        }
+        return false;
+    }
+
+    private static int ReadClosesInMs(List<OcrLine> lines, int zoneIndex, int zoneHeight)
+    {
+        if (lines == null || zoneIndex < 0 || zoneIndex >= lines.Count) return 0;
+        OcrLine zone = lines[zoneIndex];
+        int height = Math.Max(zoneHeight, 1);
+        int marginX = Math.Max(height * 6, 80);
+        int maxGap = Math.Max(height * 9, 120);
+        var near = new List<OcrLine>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == zoneIndex) continue;
+            OcrLine line = lines[i];
+            string candidateText = LineText(line);
+            if (candidateText.Length == 0) continue;
+            if (line.Bottom < zone.Top - maxGap || line.Top > zone.Bottom + maxGap) continue;
+            if (line.Right < zone.Left - marginX || line.Left > zone.Right + marginX) continue;
+            // Several OCR passes can report the same visual line; keep the longest reading only once.
+            bool merged = false;
+            for (int j = 0; j < near.Count; j++)
+            {
+                OcrLine other = near[j];
+                int tolerance = Math.Max(Math.Max(line.MaxHeight, other.MaxHeight), 10) * 3 / 5;
+                if (Math.Abs(line.Top - other.Top) <= tolerance && Math.Abs(line.Left - other.Left) <= Math.Max(height, 10) * 4)
+                {
+                    if (candidateText.Length > LineText(other).Length) near[j] = line;
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) near.Add(line);
+        }
+        if (near.Count == 0) return 0;
+        near.Sort(delegate(OcrLine a, OcrLine b) { return a.Top.CompareTo(b.Top); });
+
+        for (int i = 0; i < near.Count; i++)
+        {
+            string text = LineText(near[i]);
+            if (!HasClosingHint(text)) continue;
+            int ms = ParseClosesDuration(text);
+            if (ms <= 0)
+            {
+                // Tooltip text may wrap: "Closes in" and the duration can be split over two lines.
+                int lineHeight = Math.Max(near[i].MaxHeight, 1);
+                int bestNeighbor = -1;
+                int bestDistance = int.MaxValue;
+                for (int j = 0; j < near.Count; j++)
+                {
+                    if (j == i) continue;
+                    OcrLine other = near[j];
+                    if (Math.Abs(other.Top - near[i].Top) <= Math.Max(lineHeight / 2, 4)) continue;
+                    int gap = other.Top >= near[i].Top ? other.Top - near[i].Bottom : near[i].Top - other.Bottom;
+                    if (gap < -lineHeight || gap > lineHeight * 2 + 12) continue;
+                    if (other.Right < near[i].Left - lineHeight * 10 || other.Left > near[i].Right + lineHeight * 10) continue;
+                    int distance = Math.Abs(other.Top - near[i].Top);
+                    if (distance < bestDistance) { bestDistance = distance; bestNeighbor = j; }
+                }
+                if (bestNeighbor >= 0)
+                {
+                    string neighborText = LineText(near[bestNeighbor]);
+                    ms = near[i].Top <= near[bestNeighbor].Top
+                        ? ParseClosesDuration(text + " " + neighborText)
+                        : ParseClosesDuration(neighborText + " " + text);
+                }
+            }
+            if (ms > 0) return Math.Min(ms, MaxClosesMs);
+        }
+
+        // No closing hint recognized (OCR noise): accept a nearby duration line right under the zone.
+        int fallbackLimit = Math.Max(height * 4, 60);
+        for (int i = 0; i < near.Count; i++)
+        {
+            OcrLine line = near[i];
+            if (line.Top < zone.Bottom - height || line.Top > zone.Bottom + fallbackLimit) continue;
+            int ms = ParseClosesDuration(LineText(line));
+            if (ms > 0) return Math.Min(ms, MaxClosesMs);
+        }
+        return 0;
+    }
+
+    private static int ParseClosesDuration(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        string lower = text.ToLowerInvariant();
+        long total = 0;
+        MatchCollection matches = DurationTokenPattern.Matches(lower);
+        for (int i = 0; i < matches.Count; i++)
+        {
+            Match match = matches[i];
+            int value;
+            if (!int.TryParse(match.Groups[1].Value, out value) || value <= 0) continue;
+            int unit = DurationUnitMs(match.Groups[2].Value);
+            if (unit <= 0) continue;
+            total += (long)value * unit;
+            if (total >= MaxClosesMs) return MaxClosesMs;
+        }
+        if (total <= 0)
+        {
+            Match clock = ClockPattern.Match(lower);
+            if (clock.Success)
+            {
+                int hours = 0, minutes = 0, seconds = 0;
+                bool parsed = int.TryParse(clock.Groups[1].Value, out hours);
+                if (parsed) parsed = int.TryParse(clock.Groups[2].Value, out minutes);
+                if (parsed && clock.Groups[3].Success) parsed = int.TryParse(clock.Groups[3].Value, out seconds);
+                if (parsed && minutes < 60 && seconds < 60)
+                    total = ((long)hours * 3600L + (long)minutes * 60L + (long)seconds) * 1000L;
+            }
+        }
+        if (total <= 0) return 0;
+        if (total > MaxClosesMs) total = MaxClosesMs;
+        return (int)total;
+    }
+
+    private static int DurationUnitMs(string word)
+    {
+        switch (word)
+        {
+            case "d": case "day": case "days":
+            case "tag": case "tage": case "tagen":
+            case "dia": case "dias": case "d\u00eda": case "d\u00edas":
+            case "jour": case "jours":
+            case "giorno": case "giorni":
+            case "dzien": case "dzie\u0144": case "dni":
+            case "dag": case "dagen":
+            case "д": case "дн": case "дня": case "дней": case "день": case "дні": case "днів":
+                return 86400000;
+            case "h": case "hr": case "hrs": case "hour": case "hours":
+            case "stunde": case "stunden": case "std":
+            case "hora": case "horas":
+            case "heure": case "heures":
+            case "ora": case "ore":
+            case "uur": case "godz": case "godzina": case "godziny": case "godzin":
+            case "ч": case "час": case "часа": case "часов":
+            case "год": case "година": case "години": case "годин":
+                return 3600000;
+            case "m": case "min": case "mins": case "minute": case "minutes": case "minuten":
+            case "minuto": case "minutos": case "minuti": case "minuut": case "minut": case "minuty":
+            case "м": case "мин": case "минута": case "минуты": case "минут":
+            case "хв": case "хвилина": case "хвилини": case "хвилин":
+                return 60000;
+            case "s": case "sec": case "secs": case "second": case "seconds":
+            case "sek": case "sekunde": case "sekunden":
+            case "seg": case "segundo": case "segundos":
+            case "seconde": case "secondes":
+            case "secondo": case "secondi": case "seconden": case "sekund": case "sekundy":
+            case "с": case "сек": case "секунда": case "секунды": case "секунд":
+                return 1000;
+        }
+        return 0;
     }
 
     private void LoadZones()
@@ -2156,7 +2402,7 @@ internal sealed class AtlasWindow : Form
     {
         if (closing || environment == null) return;
         if (overlay == null || overlay.IsDisposed)
-            overlay = new OverlayWindow(environment);
+            overlay = new OverlayWindow(environment, this);
         overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
     }
 
@@ -2164,7 +2410,7 @@ internal sealed class AtlasWindow : Form
     {
         if (closing || environment == null) return;
         if (lootOverlay == null || lootOverlay.IsDisposed)
-            lootOverlay = new LootOverlayWindow(environment);
+            lootOverlay = new LootOverlayWindow(environment, this);
         lootOverlay.Configure(corner, x, y, scaleX, scaleY, opacity, rows, collapsed, edit);
     }
 
@@ -2180,7 +2426,7 @@ internal sealed class AtlasWindow : Form
         }
         if (lootOverlay == null || lootOverlay.IsDisposed)
         {
-            lootOverlay = new LootOverlayWindow(environment);
+            lootOverlay = new LootOverlayWindow(environment, this);
             lootOverlay.Configure(lootOverlayCorner, lootOverlayX, lootOverlayY, lootOverlayScaleX, lootOverlayScaleY, lootOverlayOpacity, lootOverlayRows, lootOverlayCollapsed, lootOverlayEdit);
         }
         lootOverlay.PushLoot(json);
@@ -2210,6 +2456,7 @@ internal sealed class AtlasWindow : Form
 internal sealed class OverlayWindow : Form
 {
     private readonly CoreWebView2Environment environment;
+    private readonly Form appOwner;
     private readonly WebView2 web;
     private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
     private readonly Stopwatch animClock = new Stopwatch();
@@ -2244,7 +2491,7 @@ internal sealed class OverlayWindow : Form
     private readonly object boundsGate = new object();
     private Rectangle boundsSnapshot;
     private volatile bool active;
-    private bool foregroundAllowed = true;
+    private OverlayForeground.Target foregroundTarget;
     private const int PanelWidth = 296;
     private const int Gap = 12;
     private const int HotspotWidth = 68;
@@ -2282,9 +2529,10 @@ internal sealed class OverlayWindow : Form
         base.WndProc(ref m);
     }
 
-    public OverlayWindow(CoreWebView2Environment environment)
+    public OverlayWindow(CoreWebView2Environment environment, Form appOwner)
     {
         this.environment = environment;
+        this.appOwner = appOwner;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -2296,9 +2544,9 @@ internal sealed class OverlayWindow : Form
         Controls.Add(web);
         animTimer.Interval = 15;
         animTimer.Tick += delegate { OnAnimTick(); };
-        hoverTimer.Interval = 90;
+        hoverTimer.Interval = 150;
         hoverTimer.Tick += delegate { OnHoverTick(); };
-        foregroundTimer.Interval = 120;
+        foregroundTimer.Interval = 200;
         foregroundTimer.Tick += delegate { OnForegroundTick(); };
     }
 
@@ -2348,12 +2596,15 @@ internal sealed class OverlayWindow : Form
     private void UpdateForegroundVisibility(bool force)
     {
         if (IsDisposed) return;
-        bool allowed = OverlayForeground.Allowed(moveMode);
-        if (!force && allowed == foregroundAllowed) return;
-        foregroundAllowed = allowed;
-        if (allowed)
+        OverlayForeground.Target target = OverlayForeground.Current(moveMode);
+        if (!force && target == foregroundTarget) return;
+        foregroundTarget = target;
+        if (target != OverlayForeground.Target.None)
         {
+            bool overApp = target == OverlayForeground.Target.App;
+            OverlayForeground.ApplyLayer(this, appOwner, overApp);
             if (!Visible) Show();
+            OverlayForeground.ApplyLayer(this, appOwner, overApp);
             hoverHot = !moveMode && CursorOverToggle();
             SyncClickThrough();
             ApplyOpacity();
@@ -2376,7 +2627,7 @@ internal sealed class OverlayWindow : Form
 
     public void OnAppActivated()
     {
-        if (IsDisposed || !active || moveMode) return;
+        if (IsDisposed || !active) return;
         UpdateForegroundVisibility(true);
     }
 
@@ -2821,6 +3072,7 @@ internal sealed class OverlayWindow : Form
 internal sealed class LootOverlayWindow : Form
 {
     private readonly CoreWebView2Environment environment;
+    private readonly Form appOwner;
     private readonly WebView2 web;
     private readonly System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer();
     private readonly System.Windows.Forms.Timer guardTimer = new System.Windows.Forms.Timer();
@@ -2859,7 +3111,7 @@ internal sealed class LootOverlayWindow : Form
     private bool active;
     private bool lootVisible;
     private bool closingForm;
-    private bool foregroundAllowed = true;
+    private OverlayForeground.Target foregroundTarget = OverlayForeground.Target.Game;
     private const int PanelWidth = 320;
     private const int Gap = 12;
     private const int HideDelayMs = 3000;
@@ -2898,9 +3150,10 @@ internal sealed class LootOverlayWindow : Form
         base.WndProc(ref m);
     }
 
-    public LootOverlayWindow(CoreWebView2Environment environment)
+    public LootOverlayWindow(CoreWebView2Environment environment, Form appOwner)
     {
         this.environment = environment;
+        this.appOwner = appOwner;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -2912,13 +3165,13 @@ internal sealed class LootOverlayWindow : Form
         Controls.Add(web);
         hideTimer.Interval = HideDelayMs;
         hideTimer.Tick += delegate { OnHideTick(); };
-        guardTimer.Interval = 600;
+        guardTimer.Interval = 2000;
         guardTimer.Tick += delegate { if (!IsDisposed && Visible) ApplyPassThrough(false, !editMode); };
         retryTimer.Interval = 1500;
         retryTimer.Tick += delegate { OnRetryTick(); };
         animTimer.Interval = 15;
         animTimer.Tick += delegate { OnAnimTick(); };
-        foregroundTimer.Interval = 120;
+        foregroundTimer.Interval = 200;
         foregroundTimer.Tick += delegate { OnForegroundTick(); };
     }
 
@@ -3015,16 +3268,17 @@ internal sealed class LootOverlayWindow : Form
     private void OnForegroundTick()
     {
         if (IsDisposed || closingForm || !active) return;
-        bool allowed = OverlayForeground.Allowed(editMode);
-        if (allowed == foregroundAllowed) return;
-        foregroundAllowed = allowed;
-        if (!allowed)
+        OverlayForeground.Target target = OverlayForeground.Current(editMode);
+        if (target == foregroundTarget) return;
+        foregroundTarget = target;
+        if (target == OverlayForeground.Target.None)
         {
             if (Visible) Hide();
             if (Math.Abs(Opacity) > 0.001) Opacity = 0;
             ApplyPassThrough(false, true);
             return;
         }
+        OverlayForeground.ApplyLayer(this, appOwner, target == OverlayForeground.Target.App);
         if (editMode) EnterEdit();
         else if (lootVisible) ShowLoot();
         else EnsureWarm();
@@ -3032,21 +3286,25 @@ internal sealed class LootOverlayWindow : Form
 
     public void OnAppActivated()
     {
-        if (IsDisposed || closingForm || !active || editMode) return;
+        if (IsDisposed || closingForm || !active) return;
         OnForegroundTick();
     }
 
     private bool ForegroundAllowed()
     {
-        bool allowed = OverlayForeground.Allowed(editMode);
-        foregroundAllowed = allowed;
-        return allowed;
+        OverlayForeground.Target target = OverlayForeground.Current(editMode);
+        foregroundTarget = target;
+        if (target == OverlayForeground.Target.None) return false;
+        OverlayForeground.ApplyLayer(this, appOwner, target == OverlayForeground.Target.App);
+        return true;
     }
 
     private void EnterEdit()
     {
         if (!active || IsDisposed || closingForm) return;
-        foregroundAllowed = true;
+        OverlayForeground.Target target = OverlayForeground.Current(true);
+        foregroundTarget = target;
+        OverlayForeground.ApplyLayer(this, appOwner, target == OverlayForeground.Target.App);
         hideTimer.Stop();
         if (!initialized)
         {
@@ -3055,6 +3313,7 @@ internal sealed class LootOverlayWindow : Form
         }
         Place();
         if (!Visible) Show();
+        OverlayForeground.ApplyLayer(this, appOwner, target == OverlayForeground.Target.App);
         if (Math.Abs(Opacity - BrightOpacity()) > 0.001) Opacity = BrightOpacity();
         ApplyPassThrough(true, false);
     }
@@ -3119,7 +3378,7 @@ internal sealed class LootOverlayWindow : Form
         retryTimer.Stop();
         guardTimer.Stop();
         foregroundTimer.Stop();
-        foregroundAllowed = true;
+        foregroundTarget = OverlayForeground.Target.Game;
         lootVisible = false;
         queue.Clear();
         if (IsDisposed) return;
@@ -3225,6 +3484,7 @@ internal sealed class LootOverlayWindow : Form
         PostEdit(editMode);
         if (editMode && active)
         {
+            ForegroundAllowed();
             if (!Visible) Show();
             if (Math.Abs(Opacity - BrightOpacity()) > 0.001) Opacity = BrightOpacity();
             ApplyPassThrough(true, false);

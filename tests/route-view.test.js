@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localDateKey, checksToday, formatRouteCountdown, routeTimerView, activeRouteTimers, routeNotificationsHtml, routePlannerBody, ROUTE_TIMER_WARN_MS } from '../src/route-view.js';
+import { localDateKey, checksToday, formatRouteCountdown, routeTimerView, activeRouteTimers, routeNotificationsHtml, routePlannerBody, historyRoutes, historyDetailHtml, ROUTE_TIMER_WARN_MS } from '../src/route-view.js';
 import { translate } from '../src/i18n.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -172,6 +172,76 @@ test('planner body renders routes, stops, timers, live banner and history', () =
   assert.match(selectedNone, /Black &lt;Road&gt;/);
 });
 
+test('historyRoutes groups trip checks into from-to journeys with closing times', () => {
+  const now = localTime(2026, 12, 23, 15);
+  const start = localTime(2026, 12, 23, 12);
+  const checks = [
+    { zone: 'Hiros-Exozlos', at: start, source: 'detected', routeId: '', tripId: 'tr_a', from: 'Thetford', closesAt: start + 3600000 },
+    { zone: 'Honos-Oyezam', at: start + 600000, source: 'detected', routeId: '', tripId: 'tr_a', from: 'Thetford', closesAt: start + 7200000 },
+    { zone: 'Cases-Ugumlos', at: start + 1200000, source: 'detected', routeId: '', tripId: 'tr_a', from: 'Thetford', to: 'Fort Sterling', exitAt: start + 1300000, closesAt: start + 10800000, exitClosesAt: start + 14400000 },
+    { zone: 'Honos-Oyezam', at: now - 1000, source: 'detected', routeId: '', tripId: 'tr_open', from: 'Martlock', closesAt: now + 600000 }
+  ];
+  const journeys = historyRoutes(checks, null, now);
+  assert.equal(journeys.length, 2);
+  const completed = journeys.find(item => item.id === 'tr_a');
+  assert.equal(completed.from, 'Thetford');
+  assert.equal(completed.to, 'Fort Sterling');
+  assert.equal(completed.open, false);
+  assert.equal(completed.startedAt, start);
+  assert.equal(completed.exitAt, start + 1300000);
+  assert.equal(completed.exitClosesAt, start + 14400000);
+  assert.equal(completed.closesAt, start + 10800000);
+  assert.equal(completed.stops.length, 3);
+  assert.equal(completed.manual, false);
+  assert.equal(completed.detected, true);
+  const open = journeys.find(item => item.id === 'tr_open');
+  assert.equal(open.open, true);
+  assert.equal(open.to, '');
+  assert.equal(open.closesAt, now + 600000);
+
+  const legacy = historyRoutes([{ zone: 'Hiros-Exozlos', at: now - 5000, source: 'manual', routeId: '' }], {
+    entrance: { zone: 'Thetford', at: now - 8000 },
+    exit: { zone: 'Fort Sterling', at: now - 2000 }
+  }, now);
+  assert.equal(legacy.length, 1);
+  assert.equal(legacy[0].id, 'legacy');
+  assert.equal(legacy[0].from, 'Thetford');
+  assert.equal(legacy[0].to, 'Fort Sterling');
+  assert.equal(legacy[0].open, false);
+  assert.equal(legacy[0].manual, true);
+  assert.deepEqual(historyRoutes(null, null, now), []);
+});
+
+test('history detail renders route, portals, closing countdown and save action', () => {
+  const now = localTime(2026, 12, 23, 15);
+  const deadline = now + 90 * 60000;
+  const journey = {
+    id: 'tr_<1>', from: 'Thetford', to: 'Fort <Sterling>', open: false, manual: true,
+    startedAt: now - 3600000, exitAt: now - 600000, exitClosesAt: now + 1200000,
+    stops: [
+      { zone: 'Hiros-Exozlos', at: now - 3000000, source: 'detected', closesAt: deadline },
+      { zone: 'Honos-Oyezam', at: now - 2000000, source: 'manual', closesAt: 0 }
+    ]
+  };
+  const html = historyDetailHtml(journey, 'en', { ...helpers, now });
+  assert.match(html, /Thetford/);
+  assert.match(html, /Fort &lt;Sterling&gt;/);
+  assert.doesNotMatch(html, /Fort <Sterling>/);
+  assert.match(html, /Hiros-Exozlos/);
+  assert.match(html, /T6/);
+  assert.match(html, /Portal closes/);
+  assert.match(html, /Closes in/);
+  assert.ok(html.includes('data-route-history-timer data-ends-at="' + deadline + '"'));
+  assert.match(html, /Exit portal/);
+  assert.match(html, /data-history-save="tr_&lt;1&gt;"/);
+  assert.match(html, /data-action="close"/);
+  assert.match(html, /Closing time not detected/);
+  const open = historyDetailHtml({ id: 'x', from: '', to: '', open: true, startedAt: now, stops: [{ zone: 'Honos-Oyezam', at: now, source: 'detected', closesAt: 0 }] }, 'en', { ...helpers, now });
+  assert.match(open, /Entrance unknown/);
+  assert.match(open, /In transit/);
+  assert.equal(historyDetailHtml({ stops: [] }, 'en', helpers), '<div class="empty">No portals checked today yet.</div>');
+});
+
 test('route UI strings are translated in every language', () => {
   const keys = [
     'Маршруты', 'Планировщик маршрутов', 'Сохраняйте маршруты по порталам Авалона, следите за таймерами и историей проверок.',
@@ -192,7 +262,9 @@ test('route UI strings are translated in every language', () => {
     'Таймер запущен', 'Таймер сброшен', 'Введите название маршрута', 'Зона не найдена в базе Авалона',
     'Этот портал уже есть в маршруте', 'Достигнут лимит маршрутов', 'В маршруте уже 20 порталов',
     'Маршрут не найден', 'Портал не найден', 'Не удалось сохранить маршрут', 'Введите название портала',
-    'Проверьте параметры таймера'
+    'Проверьте параметры таймера', 'Вход не определён', 'Выход не определён', 'В пути', 'Подробнее', 'Сохранить маршрут',
+    'До закрытия', 'Закрытие портала', 'Время закрытия не распознано', 'Портал выхода', 'Маршрут из истории',
+    'Маршрут из истории сохранён', 'Начало', 'Конец', 'Порталы по пути', 'Нет данных истории для сохранения'
   ];
   for (const key of keys) {
     assert.equal(translate(key, 'ru'), key);

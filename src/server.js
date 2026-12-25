@@ -362,6 +362,10 @@ const server = http.createServer(async (req, res) => {
             routePlanner.clearChecks();
             return send(res, 200, routePlanner.state());
           }
+          if (req.method === 'POST' && url.pathname === '/api/routes/history/save') {
+            const route = routePlanner.createRouteFromHistory(body);
+            return send(res, 200, { ...routePlanner.state(), focus: route.id });
+          }
           return send(res, 404, { error: 'route-not-found' });
         } catch (error) {
           const code = typeof error?.code === 'string' ? error.code : 'invalid-request';
@@ -371,6 +375,17 @@ const server = http.createServer(async (req, res) => {
       }
       if (isOverlay) {
         if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/snapshot') {
+          const base = { config: overlay.get(), move: overlay.move(), lootEdit: overlay.lootEdit() };
+          if (url.searchParams.get('light') === '1') return send(res, 200, base);
+          return send(res, 200, {
+            ...base,
+            live: overlay.live(),
+            capture: withNpcap(capture.summary()),
+            routeRev: routePlanner.revision(),
+            serverTime: Date.now()
+          });
+        }
         if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs(), routeRev: routePlanner.revision() });
         if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
         if (req.method === 'GET' && url.pathname === '/api/overlay/loot-edit') return send(res, 200, overlay.lootEdit());
@@ -388,8 +403,9 @@ const server = http.createServer(async (req, res) => {
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
           const kind = body.kind === 'ordinary' ? 'ordinary' : 'avalon';
+          const closesInMs = Number(body.closesInMs);
           const detected = overlay.setDetected(kind === 'avalon' ? body.zone : '');
-          traversalRecorder.detect({ zone: kind === 'avalon' ? detected.zone : body.zone, kind });
+          traversalRecorder.detect({ zone: kind === 'avalon' ? detected.zone : body.zone, kind, closesInMs: Number.isFinite(closesInMs) && closesInMs > 0 ? closesInMs : 0 });
           return send(res, 200, { ...detected, kind });
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
@@ -397,6 +413,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, withNpcap(capture.state()));
+      if (req.method === 'GET' && url.pathname === '/api/capture/summary') return send(res, 200, withNpcap(capture.summary()));
       if (req.method === 'GET' && url.pathname === '/api/capture/adapters') return send(res, 200, withNpcap(await capture.adapters()));
       if (req.method === 'GET' && url.pathname === '/api/capture/npcap') return send(res, 200, withNpcap({ error: '' }));
       if (req.method === 'POST' && url.pathname === '/api/capture/install-npcap') {

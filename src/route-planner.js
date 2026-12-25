@@ -8,7 +8,7 @@ export const ROUTE_LIMITS = Object.freeze({
   stops: 20,
   checks: 1000,
   name: 60,
-  timerMinutes: 240,
+  timerMinutes: 1440,
   defaultTimerMinutes: 30
 });
 export const ROUTE_CHECK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -94,12 +94,25 @@ function cleanCheck(raw, allowed) {
   const zone = cleanZone(raw.zone, allowed);
   const at = timeValue(raw.at);
   if (!zone || !at) return null;
-  return {
+  const check = {
     zone,
     at,
     source: raw.source === 'detected' ? 'detected' : 'manual',
     routeId: cleanText(raw.routeId, 40)
   };
+  const tripId = cleanText(raw.tripId, 40);
+  if (tripId) check.tripId = tripId;
+  const from = cleanText(raw.from, 60);
+  if (from) check.from = from;
+  const to = cleanText(raw.to, 60);
+  if (to) check.to = to;
+  const exitAt = timeValue(raw.exitAt);
+  if (exitAt) check.exitAt = exitAt;
+  const closesAt = timeValue(raw.closesAt);
+  if (closesAt) check.closesAt = closesAt;
+  const exitClosesAt = timeValue(raw.exitClosesAt);
+  if (exitClosesAt) check.exitClosesAt = exitClosesAt;
+  return check;
 }
 
 const emptyTrail = () => ({
@@ -171,6 +184,7 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
   const allowed = allowedZones(zones);
   let state = { version: ROUTE_PLANNER_VERSION, routes: [], checks: [], trail: emptyTrail() };
   let location = { kind: '', zone: '' };
+  let activeTripId = '';
   let revision = 0;
   if (filePath) {
     try { state = sanitizePlannerState(JSON.parse(readFileSync(filePath, 'utf8')), allowed, now()); } catch { }
@@ -204,6 +218,14 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
     if (state.checks.length > ROUTE_LIMITS.checks) state.checks = state.checks.slice(state.checks.length - ROUTE_LIMITS.checks);
   }
 
+  function latestOpenTripId() {
+    for (let i = state.checks.length - 1; i >= 0; i--) {
+      const check = state.checks[i];
+      if (check && check.tripId && !check.exitAt) return check.tripId;
+    }
+    return '';
+  }
+
   return {
     state: () => copyState(state),
     createRoute(name) {
@@ -212,6 +234,39 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
       if (state.routes.length >= ROUTE_LIMITS.routes) throw error('routes-limit');
       const stamp = now();
       const route = { id: newId('rt'), name: label, stops: [], createdAt: stamp, updatedAt: stamp };
+      state.routes.push(route);
+      save();
+      return copyRoute(route);
+    },
+    createRouteFromHistory(raw) {
+      const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      if (state.routes.length >= ROUTE_LIMITS.routes) throw error('routes-limit');
+      const stamp = now();
+      const usedZones = new Set();
+      const stops = [];
+      for (const item of Array.isArray(value.stops) ? value.stops : []) {
+        const entry = item && typeof item === 'object' && !Array.isArray(item) ? item : { zone: item };
+        const zone = cleanZone(entry.zone, allowed);
+        if (!zone || usedZones.has(zone)) continue;
+        usedZones.add(zone);
+        const deadline = timeValue(entry.closesAt);
+        let timer = { minutes: ROUTE_LIMITS.defaultTimerMinutes, startedAt: 0, endsAt: 0 };
+        if (deadline > stamp) {
+          timer = {
+            minutes: timerMinutes(Math.ceil((deadline - stamp) / 60000)),
+            startedAt: stamp,
+            endsAt: deadline
+          };
+        }
+        stops.push({ id: newId('st'), zone, timer });
+        if (stops.length >= ROUTE_LIMITS.stops) break;
+      }
+      if (!stops.length) throw error('invalid-zone');
+      const from = cleanText(value.from, 60);
+      const to = cleanText(value.to, 60);
+      let name = cleanText(value.name, ROUTE_LIMITS.name);
+      if (!name) name = cleanText(from && to ? from + ' → ' + to : stops[0].zone, ROUTE_LIMITS.name);
+      const route = { id: newId('rt'), name, stops, createdAt: stamp, updatedAt: stamp };
       state.routes.push(route);
       save();
       return copyRoute(route);
@@ -300,8 +355,9 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
       save();
       return { added: true };
     },
-    recordTraversal({ zone = '', kind = 'avalon' } = {}) {
+    recordTraversal({ zone = '', kind = 'avalon', closesAt = 0 } = {}) {
       const stamp = now();
+      const deadline = timeValue(closesAt);
       if (kind === 'ordinary') {
         const target = cleanText(zone, 60);
         if (!target) return { recorded: false, kind: 'ordinary', zone: '' };
@@ -309,6 +365,18 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
         location = { kind: 'ordinary', zone: target };
         if (wasOrdinary) return { recorded: true, kind: 'ordinary', zone: target, trail: copyTrail(state.trail) };
         state.trail.exit = { zone: target, at: stamp };
+        const openId = activeTripId || latestOpenTripId();
+        if (openId) {
+          const openChecks = state.checks.filter(check => check.tripId === openId && !check.exitAt);
+          if (openChecks.length) {
+            for (const check of openChecks) {
+              check.to = target;
+              check.exitAt = stamp;
+              if (deadline > 0) check.exitClosesAt = deadline;
+            }
+            activeTripId = '';
+          }
+        }
         revision++;
         save();
         return { recorded: true, kind: 'ordinary', zone: target, trail: copyTrail(state.trail) };
@@ -318,8 +386,23 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
       if (location.kind === 'ordinary' && location.zone) {
         state.trail.entrance = { zone: location.zone, at: stamp };
       }
+      let tripId = location.kind === 'avalon' ? (activeTripId || latestOpenTripId()) : '';
+      let from = '';
+      if (tripId) {
+        const sameTrip = state.checks.find(check => check.tripId === tripId && !check.exitAt);
+        if (sameTrip) from = sameTrip.from || state.trail.entrance.zone || '';
+        else tripId = '';
+      }
+      if (!tripId) {
+        tripId = newId('tr');
+        from = location.kind === 'ordinary' && location.zone ? location.zone : '';
+      }
+      activeTripId = tripId;
       location = { kind: 'avalon', zone: target };
-      state.checks.push({ zone: target, at: stamp, source: 'detected', routeId: '' });
+      const check = { zone: target, at: stamp, source: 'detected', routeId: '', tripId };
+      if (from) check.from = from;
+      if (deadline > 0) check.closesAt = deadline;
+      state.checks.push(check);
       pruneChecks(stamp);
       revision++;
       save();
@@ -330,6 +413,7 @@ export function createRoutePlannerService({ filePath = '', zones = null, now = (
       state.checks = [];
       state.trail = emptyTrail();
       location = { kind: '', zone: '' };
+      activeTripId = '';
       revision++;
       save();
     }
@@ -345,10 +429,13 @@ export function createTraversalRecorder({
   let pending = null;
   let lastClusterAt = -Infinity;
   return {
-    detect({ zone = '', kind = 'avalon' } = {}) {
+    detect({ zone = '', kind = 'avalon', closesInMs = 0 } = {}) {
       const target = cleanText(zone, 60);
       if (!target) { pending = null; return null; }
-      pending = { zone: target, kind: kind === 'ordinary' ? 'ordinary' : 'avalon', at: now() };
+      const stamp = now();
+      pending = { zone: target, kind: kind === 'ordinary' ? 'ordinary' : 'avalon', at: stamp };
+      const left = Number(closesInMs);
+      if (Number.isFinite(left) && left > 0) pending.closesAt = stamp + Math.round(left);
       return { ...pending };
     },
     cancel() { pending = null; },
@@ -361,7 +448,7 @@ export function createTraversalRecorder({
       pending = null;
       if (!hit || stamp - hit.at < 0 || stamp - hit.at > ttl) return null;
       if (!planner || typeof planner.recordTraversal !== 'function') return null;
-      try { return planner.recordTraversal({ zone: hit.zone, kind: hit.kind }); } catch { return null; }
+      try { return planner.recordTraversal({ zone: hit.zone, kind: hit.kind, closesAt: hit.closesAt || 0 }); } catch { return null; }
     }
   };
 }

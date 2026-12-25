@@ -19,7 +19,7 @@ test('sanitizePlannerState validates zones, limits and checks', () => {
       {
         id: 'rt_one', name: '  Road  ', createdAt: 10, updatedAt: 20,
         stops: [
-          { id: 'st_a', zone: 'Hiros-Exozlos', timer: { minutes: 999, startedAt: 100, endsAt: 200 } },
+          { id: 'st_a', zone: 'Hiros-Exozlos', timer: { minutes: ROUTE_LIMITS.timerMinutes + 99, startedAt: 100, endsAt: 200 } },
           { id: 'st_b', zone: 'Hiros-Exozlos' },
           { id: 'st_c', zone: 'Unknown-Zone' },
           { id: 'st_d', zone: 'Honos-Oyezam' }
@@ -29,7 +29,7 @@ test('sanitizePlannerState validates zones, limits and checks', () => {
       null
     ],
     checks: [
-      { zone: 'Hiros-Exozlos', at: now - 1000, source: 'detected', routeId: 'rt_one' },
+      { zone: 'Hiros-Exozlos', at: now - 1000, source: 'detected', routeId: 'rt_one', tripId: 'tr_1', from: 'Thetford', to: 'Fort Sterling', exitAt: now - 500, closesAt: now + 1000, exitClosesAt: now + 2000 },
       { zone: 'Hiros-Exozlos', at: now - 2000, source: 'other' },
       { zone: 'Unknown-Zone', at: now, source: 'manual' },
       { zone: 'Honos-Oyezam', at: now - ROUTE_CHECK_TTL_MS - 1 },
@@ -52,6 +52,12 @@ test('sanitizePlannerState validates zones, limits and checks', () => {
   assert.equal(state.checks.length, 2);
   assert.equal(state.checks[0].source, 'manual');
   assert.equal(state.checks[1].source, 'detected');
+  assert.equal(state.checks[1].tripId, 'tr_1');
+  assert.equal(state.checks[1].from, 'Thetford');
+  assert.equal(state.checks[1].to, 'Fort Sterling');
+  assert.equal(state.checks[1].exitAt, now - 500);
+  assert.equal(state.checks[1].closesAt, now + 1000);
+  assert.equal(state.checks[1].exitClosesAt, now + 2000);
   assert.deepEqual(state.trail, {
     entrance: { zone: 'Thetford', at: now - 500 },
     exit: { zone: 'Fort Sterling', at: 0 }
@@ -126,7 +132,7 @@ test('route timers clamp minutes, start and reset', () => {
   const service = createRoutePlannerService({ zones: ZONES, now: () => clock });
   const route = service.createRoute('Timers');
   const stop = service.addStop(route.id, 'Hiros-Exozlos');
-  const started = service.startTimer(route.id, stop.id, 600);
+  const started = service.startTimer(route.id, stop.id, ROUTE_LIMITS.timerMinutes + 100);
   assert.equal(started.timer.minutes, ROUTE_LIMITS.timerMinutes);
   assert.equal(started.timer.startedAt, 5000);
   assert.equal(started.timer.endsAt, 5000 + ROUTE_LIMITS.timerMinutes * 60000);
@@ -274,4 +280,84 @@ test('traversal recorder records only real portal transitions and keeps one entr
   recorder.clusterChange();
   assert.equal(service.state().trail.entrance.zone, '');
   assert.equal(service.state().checks.length, 1);
+});
+
+test('traversal recorder builds trips from entrance to exit with closing deadlines', () => {
+  let clock = 1_000_000;
+  const service = createRoutePlannerService({ zones: ZONES, now: () => clock });
+  const recorder = createTraversalRecorder({ planner: service, now: () => clock });
+  const hour = 60 * 60 * 1000;
+
+  recorder.detect({ zone: 'Thetford', kind: 'ordinary' });
+  clock += 2000;
+  recorder.clusterChange();
+
+  recorder.detect({ zone: 'Hiros-Exozlos', kind: 'avalon', closesInMs: 14 * hour + 32 * 60000 });
+  clock += 2000;
+  recorder.clusterChange();
+
+  recorder.detect({ zone: 'Honos-Oyezam', kind: 'avalon', closesInMs: 2 * hour });
+  clock += 2000;
+  recorder.clusterChange();
+
+  recorder.detect({ zone: 'Fort Sterling', kind: 'ordinary', closesInMs: hour });
+  clock += 2000;
+  recorder.clusterChange();
+
+  const checks = service.state().checks;
+  assert.equal(checks.length, 2);
+  assert.ok(checks[0].tripId);
+  assert.equal(checks[0].tripId, checks[1].tripId);
+  assert.equal(checks[0].from, 'Thetford');
+  assert.equal(checks[1].from, 'Thetford');
+  assert.equal(checks[0].zone, 'Hiros-Exozlos');
+  assert.equal(checks[1].zone, 'Honos-Oyezam');
+  assert.equal(checks[0].closesAt, checks[0].at - 2000 + 14 * hour + 32 * 60000);
+  assert.equal(checks[1].closesAt, checks[1].at - 2000 + 2 * hour);
+  assert.equal(checks[0].to, 'Fort Sterling');
+  assert.equal(checks[1].to, 'Fort Sterling');
+  assert.equal(checks[0].exitAt, checks[1].exitAt);
+  assert.equal(checks[0].exitClosesAt, checks[0].exitAt - 2000 + hour);
+  assert.equal(checks[0].exitClosesAt, checks[1].exitClosesAt);
+
+  recorder.detect({ zone: 'Cases-Ugumlos', kind: 'avalon' });
+  clock += 2000;
+  recorder.clusterChange();
+  const next = service.state().checks;
+  assert.equal(next.length, 3);
+  assert.notEqual(next[2].tripId, checks[0].tripId);
+  assert.equal(next[2].from, 'Fort Sterling');
+  assert.equal(next[2].to, undefined);
+  assert.equal(next[2].closesAt, undefined);
+});
+
+test('createRouteFromHistory turns trip stops into timers and names the route', () => {
+  let clock = 5_000_000;
+  const service = createRoutePlannerService({ zones: ZONES, now: () => clock });
+  const deadline = clock + 14 * 60 * 60 * 1000 + 30 * 60000 + 1500;
+  const route = service.createRouteFromHistory({
+    from: 'Thetford', to: 'Fort Sterling',
+    stops: [
+      { zone: 'Hiros-Exozlos', closesAt: deadline },
+      { zone: 'Hiros-Exozlos', closesAt: deadline },
+      { zone: 'Honos-Oyezam', closesAt: clock - 1000 },
+      { zone: 'Nowhere', closesAt: deadline }
+    ]
+  });
+  assert.equal(route.name, 'Thetford → Fort Sterling');
+  assert.deepEqual(route.stops.map(stop => stop.zone), ['Hiros-Exozlos', 'Honos-Oyezam']);
+  assert.equal(route.stops[0].timer.minutes, Math.ceil((deadline - clock) / 60000));
+  assert.equal(route.stops[0].timer.startedAt, clock);
+  assert.equal(route.stops[0].timer.endsAt, deadline);
+  assert.equal(route.stops[1].timer.minutes, ROUTE_LIMITS.defaultTimerMinutes);
+  assert.equal(route.stops[1].timer.startedAt, 0);
+  assert.equal(route.stops[1].timer.endsAt, 0);
+
+  const unnamed = service.createRouteFromHistory({ stops: [{ zone: 'Cases-Ugumlos' }] });
+  assert.equal(unnamed.name, 'Cases-Ugumlos');
+  assert.equal(unnamed.stops[0].timer.endsAt, 0);
+  assert.throws(() => service.createRouteFromHistory({ stops: [{ zone: 'Nowhere' }] }), error => error.code === 'invalid-zone');
+  assert.throws(() => service.createRouteFromHistory({ stops: [] }), error => error.code === 'invalid-zone');
+  for (let i = service.state().routes.length; i < ROUTE_LIMITS.routes; i++) service.createRoute('R' + i);
+  assert.throws(() => service.createRouteFromHistory({ stops: [{ zone: 'Hiros-Exozlos' }] }), error => error.code === 'routes-limit');
 });

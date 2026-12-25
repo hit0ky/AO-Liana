@@ -13,7 +13,7 @@ import { settingsBody, npcapPanelBody, updatePanelBody, uninstallModalBody, THEM
 import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAverages, killReaction, killPillHtml, statsMascotHtml, craftReaction, craftMascotHtml, mascotImg } from './mascot.js';
 import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-alert.js';
 import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS, favoriteBuildKey, readMetaFavorites, writeMetaFavorites, createMetaFavorite, MAX_META_FAVORITES } from './meta-view.js';
-import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, ROUTE_TIMER_WARN_MS } from './route-view.js';
+import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, historyRoutes, historyDetailHtml, ROUTE_TIMER_WARN_MS } from './route-view.js';
 import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
@@ -181,7 +181,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',backendMode:'',windivert:null,gearup:false,preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
+let capture={data:null,fullData:false,waitFull:false,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',backendMode:'',windivert:null,gearup:false,preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
 let overlayState={config:null,loading:false,error:'',move:false,lootEdit:false,capture:null,captureShape:''};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -269,7 +269,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.7.5 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.7.6 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -1290,12 +1290,17 @@ async function refreshCaptureAdapters(force=false,rerender=true){
   updateNpcapNotice();updateNpcapPanel();updateOverlayNpcapNotice();updateCaptureAdapterPanel();
   if(rerender&&(view==='loot'||view==='dps')&&canRefreshView())renderCapture();
 }
-async function pollCapture(){
-  if(capture.polling||document.hidden)return;
+async function pollCapture(forceFull=false){
+  if(capture.polling){if(forceFull)capture.waitFull=true;return;}
+  if(document.hidden)return;
   capture.polling=true;
+  const needFull=forceFull||capture.waitFull===true||view==='loot'||view==='dps';
+  capture.waitFull=false;
   try{
-    const next=await json('/api/capture/state');
-    const prev=capture.data;capture.data=next;
+    const next=await json(needFull?'/api/capture/state':'/api/capture/summary');
+    const prev=capture.data;
+    capture.data=needFull?next:{...(prev||{}),...next};
+    capture.fullData=needFull;
     if(next.npcap)capture.npcap=next.npcap;
     if(typeof next.npcapInstallAvailable==='boolean')capture.npcapInstallAvailable=next.npcapInstallAvailable;
     if(typeof next.backendMode==='string')capture.backendMode=next.backendMode;
@@ -1335,7 +1340,10 @@ async function pollCapture(){
     if((changed||capture.needsFullRender)&&canRefreshView()){capture.needsFullRender=false;renderCapture();}
     else{if(changed||capture.needsFullRender)capture.needsFullRender=true;updateCaptureLive();}
   }catch{capture.data={...(capture.data||{}),status:'error',error:'server_unreachable',errorDetail:''};if((view==='loot'||view==='dps')&&canRefreshView())renderCapture();}
-  finally{capture.polling=false;}
+  finally{
+    capture.polling=false;
+    if(!needFull&&(view==='loot'||view==='dps')&&!document.hidden)setTimeout(()=>{if((view==='loot'||view==='dps')&&!document.hidden)void pollCapture();},0);
+  }
 }
 function startCapturePolling(){startAdaptivePolling(capture,()=>pollCapture(),()=>perfDelay(perfPrefs,'capture'));}
 async function ensureCapture(){
@@ -1556,9 +1564,10 @@ async function ensureOverlay(){
   if(overlayState.config||overlayState.loading)return;
   overlayState.loading=true;
   try{
-    const [cfg,mv,le,cs]=await Promise.all([json('/api/overlay/config'),json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/capture/state').catch(()=>null)]);
-    overlayState.config=cfg;overlayState.move=mv?.active===true;overlayState.lootEdit=le?.active===true;overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);overlayState.error='';
-    setBuffAlertSetting(cfg);
+    const snapshot=await json('/api/overlay/snapshot');
+    const cfg=snapshot?.config,cs=snapshot?.capture||null;
+    overlayState.config=cfg||null;overlayState.move=snapshot?.move?.active===true;overlayState.lootEdit=snapshot?.lootEdit?.active===true;overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);overlayState.error='';
+    if(cfg)setBuffAlertSetting(cfg);
   }
   catch{overlayState.error='Не удалось загрузить настройки оверлея';}
   overlayState.loading=false;
@@ -1636,7 +1645,7 @@ function lootOverlayCaptureNotice(lootOn){
 async function overlayLootStartCapture(){
   if(capture.busy)return;
   await captureStart();
-  try{overlayState.capture=await json('/api/capture/state');}catch{}
+  try{overlayState.capture=await json('/api/capture/summary');}catch{}
   overlayState.captureShape=overlayCaptureShape(overlayState.capture);
   if(view==='overlay')renderOverlay();
 }
@@ -1763,7 +1772,7 @@ function renderMeta(){shell(metaBody(metaState,language,metaHelpers()));}
 function routeHelpers(){
   const zoneDetails=name=>{const z=zones[name];if(!z)return null;return {tier:z.tier,type:translate(typeName(z.type),language),chests:z.chests||{}};};
   const zoneNames=()=>Object.keys(zones).sort((a,b)=>a.localeCompare(b));
-  return {I,esc,heading,button,zoneDetails,zoneNames,zones};
+  return {I,esc,heading,button,zoneDetails,zoneNames,zones,now:Date.now()};
 }
 function renderRoutes(){
   if(!routeState.data&&!routeState.loading&&!routeState.error){routeState.loading=true;void loadRoutePlanner(true);}
@@ -1806,6 +1815,14 @@ async function routeMutate(url,body,{ok=''}={}){
   }catch(e){toast(routeErrorText(e.message));return false;}
   finally{routeState.busy=false;}
 }
+function historyJourneyById(id){
+  return historyRoutes(routeState.data?.checks,routeState.data?.trail,Date.now()).find(item=>item.id===id)||null;
+}
+async function saveHistoryJourney(journey){
+  if(!journey||!Array.isArray(journey.stops)||!journey.stops.length){toast('Нет данных истории для сохранения');return false;}
+  const stops=journey.stops.map(stop=>({zone:stop.zone,closesAt:Number(stop.closesAt)||0}));
+  return routeMutate('/api/routes/history/save',{from:journey.from||'',to:journey.to||'',stops},{ok:'Маршрут из истории сохранён'});
+}
 function resolveAvalonZone(value){
   const text=String(value||'').trim();
   if(!text)return '';
@@ -1846,9 +1863,18 @@ function tickRouteTimers(){
   const data=routeState.data;
   if(!data)return;
   const now=Date.now();
-  const nodes=document.querySelectorAll('[data-route-timer]');
+  const nodes=view==='routes'?document.querySelectorAll('[data-route-timer]'):[];
+  const historyTimers=view==='routes'?document.querySelectorAll('[data-route-history-timer]'):[];
   const timers=activeRouteTimers(data,now);
   const byStop=new Map(timers.map(item=>[item.routeId+':'+item.stopId,item]));
+  for(const node of historyTimers){
+    const endsAt=Number(node.dataset.endsAt)||0;
+    const timer=routeTimerView({minutes:1,startedAt:endsAt-60000,endsAt},now);
+    if(!timer.active)continue;
+    if(node.textContent!==timer.text)node.textContent=timer.text;
+    node.classList.toggle('overdue',timer.overdue);
+    node.classList.toggle('warning',timer.warning);
+  }
   for(const node of nodes){
     const item=byStop.get(node.dataset.timerRoute+':'+node.dataset.timerStop);
     const clock=item?item.text:'00:00';
@@ -2479,6 +2505,22 @@ document.addEventListener('click',e=>{
   const metaFavorite=e.target.closest('[data-meta-favorite]');if(metaFavorite){toggleMetaFavorite(metaFavorite.dataset.metaFavorite);return;}
   const metaFavorites=e.target.closest('[data-meta-favorites]');if(metaFavorites){toggleMetaFavoritesView();return;}
   const metaFilter=e.target.closest('[data-meta-filter]');if(metaFilter){setMetaFilter(metaFilter.dataset.metaFilter);return;}
+  const historyDetail=e.target.closest('[data-history-detail]');
+  if(historyDetail){
+    const journey=historyJourneyById(historyDetail.dataset.historyDetail);
+    if(journey){routeState.historyDetail=journey;modal('Маршрут из истории',historyDetailHtml(journey,language,routeHelpers()),'','route-history-modal');}
+    return;
+  }
+  const historySave=e.target.closest('[data-history-save]');
+  if(historySave){
+    const id=historySave.dataset.historySave;
+    const journey=(routeState.historyDetail&&routeState.historyDetail.id===id)?routeState.historyDetail:historyJourneyById(id);
+    if(journey){
+      const fromModal=!!historySave.closest('#modal-root');
+      void saveHistoryJourney(journey).then(ok=>{if(ok&&fromModal)closeModal();});
+    }
+    return;
+  }
   const noteClose=e.target.closest('[data-route-note-close]');if(noteClose){dismissRouteNote(noteClose.dataset.routeNoteClose);return;}
   const routeSelect=e.target.closest('[data-route-select]');if(routeSelect){if(routeState.selected!==routeSelect.dataset.routeSelect){routeState.selected=routeSelect.dataset.routeSelect;if(view==='routes')renderRoutes();}return;}
   const routeCheck=e.target.closest('[data-route-check]');if(routeCheck){void routeMutate('/api/routes/check',{routeId:routeState.selected,stopId:routeCheck.dataset.routeCheck,source:'manual'},{ok:'Портал отмечен проверенным'});return;}
@@ -2511,10 +2553,7 @@ document.addEventListener('click',e=>{
     if(view==='routes'){void pollRouteLive();if(routeState.data)void loadRoutePlanner(true);}
     if(view==='overlay'){
       if(!overlayState.config)void ensureOverlay().then(()=>{if(view==='overlay')renderOverlay();});
-      Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit')]).then(([mv,le])=>{
-        const active=mv?.active===true,lootActive=le?.active===true;
-        if(view==='overlay'&&overlayState.config&&(active!==overlayState.move||lootActive!==overlayState.lootEdit)){overlayState.move=active;overlayState.lootEdit=lootActive;renderOverlay();}
-      }).catch(()=>{});
+      else void pollOverlayView();
     }
     return;
   }
@@ -2731,7 +2770,7 @@ document.addEventListener('submit',e=>{
   }
   if(f.dataset.form==='route-timer-start'){
     const minutes=Number(d.minutes);
-    if(!Number.isFinite(minutes)||minutes<1||minutes>240){toast('Проверьте параметры таймера');return;}
+    if(!Number.isFinite(minutes)||minutes<1||minutes>1440){toast('Проверьте параметры таймера');return;}
     void routeMutate('/api/routes/timer/start',{routeId:routeState.selected,stopId:f.dataset.stopId,minutes:Math.round(minutes)},{ok:'Таймер запущен'});
     return;
   }
@@ -2816,13 +2855,14 @@ async function init(){
 async function pollOverlayView(){
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
   try{
-    const [mv,le,cfg]=await Promise.all([json('/api/overlay/move'),json('/api/overlay/loot-edit'),json('/api/overlay/config')]);
+    const snapshot=await json('/api/overlay/snapshot');
     if(view!=='overlay'||!overlayState.config)return;
-    const active=mv?.active===true;
-    const lootActive=le?.active===true;
+    const cfg=snapshot?.config;if(!cfg)return;
+    const active=snapshot?.move?.active===true;
+    const lootActive=snapshot?.lootEdit?.active===true;
     const shape=x=>JSON.stringify({...x,x:0,y:0});
     const nextMove=cfg.enabled?active:false,nextLootEdit=cfg.loot?.enabled?lootActive:false;
-    const cs=capture.data;
+    const cs=snapshot?.capture||capture.data;
     const nextCaptureShape=overlayCaptureShape(cs);
     const changed=nextMove!==overlayState.move||nextLootEdit!==overlayState.lootEdit||shape(cfg)!==shape(overlayState.config)||nextCaptureShape!==overlayState.captureShape;
     overlayState.config=cfg;

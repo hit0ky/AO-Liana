@@ -2192,6 +2192,20 @@ export class AlbionTracker {
       }));
   }
 
+  summary(now = this.now()) {
+    return {
+      identity: {
+        name: this.local.name,
+        objectId: this.local.objectId,
+        auto: !!this.local.autoName,
+        guild: this.local.guild,
+        alliance: this.local.alliance
+      },
+      buffs: this.buffs(now),
+      stats: this.exportStats()
+    };
+  }
+
   snapshot({ now = this.now() } = {}) {
     if (!this.lootItemsCache) {
       this.lootItemsCache = [...this.lootTotals.items.values()]
