@@ -41,8 +41,8 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 - The capture helper (`desktop/CaptureHost.cs`) uses Npcap `wpcap.dll` in passive read-only mode (`pcap_open_live` with promiscuous mode off, Ethernet and raw-IP/TUN/loopback link types).
 - The BPF filter is fixed in code: `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`. It cannot be overridden by command-line arguments. For raw-IP/TUN link types the same Albion port check is additionally enforced in user space.
-- Only UDP payload records with a 12-byte local header are passed from the helper to the local Node.js process over stdout. Packets are parsed locally (Photon protocol) to build loot/trade/DPS/overlay state; **raw dumps are never uploaded or sent to any external server**.
-- The overlay OCR script captures only a small screen region while the overlay is active and the game is foreground, uses Windows OCR locally, stores temporary PNGs in `%TEMP%` and removes them on exit. It sends nothing over the network.
+- Only UDP payload records with a 4-byte length prefix and a 12-byte local header are passed from the helper to the local Node.js process over stdout (buffered in 128 KB chunks flushed every 30 ms). Packets are parsed locally (Photon protocol) to build loot/trade/DPS/overlay state; **raw dumps are never uploaded or sent to any external server**.
+- The overlay OCR script captures only a small screen region while the overlay is active and the game is foreground, uses Windows OCR locally, stores temporary PNGs in `%TEMP%` and removes them on exit. Recognized zone names, portal type and the tooltip closing time are sent only to the local loopback backend; screenshots and pixels never leave the PC.
 
 ## Npcap automatic installation / Автоустановка Npcap
 
@@ -63,7 +63,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 ## Data folder / Папка данных
 
-AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, saved routes and portal check history `routes.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
+AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, saved routes, timers and portal trip history with entry/exit zones and closing deadlines `routes.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
 
 `AvalonAtlas` (and `.avalon-atlas`) are **legacy folder names from earlier builds** of the same app (previously called Avalon Atlas). They are intentionally kept for backward compatibility so existing settings and history survive updates. Both paths are local-only and the uninstaller removes them. Other than the optional `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `AOLiana` for autostart and temporary OCR files in `%TEMP%`, AO Liana does not write to user profile or system locations.
 
