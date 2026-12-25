@@ -1,10 +1,6 @@
-- Исправлено обновление таймеров еды и баффов: повторное использование еды или другого баффа теперь корректно сбрасывает время окончания, а не оставляет старый таймер.
-- Интерфейс стал компактнее: убраны и укорочены длинные подписи и подсказки во всех разделах, уменьшены боковая панель, верхняя строка, отступы и настройки.
-- Улучшена оптимизация: неактивные разделы и скрытые окна больше не опрашивают сервер, интервалы адаптируются к режиму производительности, статика кэшируется, а оверлеи не нагружают систему в фоне.
-- Маршруты Авалона записывают только реально пройденные порталы и обычные зоны входа и выхода; OCR распознаёт порталы и обычные зоны.
-- Прозрачный интерфейс самой программы вынесен в отдельную настройку интерфейса и не затрагивает оверлеи.
-- Fixed food and buff timers: using food or another buff again now refreshes the expiry time instead of keeping the old timer.
-- Compact interface: long labels and hints were removed or shortened across all sections, with tighter sidebar, top bar, spacing and settings.
-- Performance improvements: inactive sections and hidden windows no longer poll the server, intervals adapt to the performance mode, static files are cached, and overlays stay idle in the background.
-- Avalon routes now record only traversed portals plus the ordinary entry and exit zones; OCR recognizes both portals and ordinary zones.
-- The transparent interface setting now applies only to the program itself and does not affect overlays.
+- Боковая панель перестроена: по два раздела в строке с крупными плитками вместо ряда мелких кнопок.
+- Из DPS-метра и лут-логера убрана дублирующая панель «Статистика игрока» — счётчики славы, могущества и остального всегда видны в верхней панели.
+- Раздел лут-логера снова называется «Лут-логер».
+- Sidebar rebuilt: two sections per row with larger tiles instead of a row of small buttons.
+- Removed the duplicate player stats panel from the DPS meter and loot logger — fame, might and other counters remain in the top bar.
+- The loot logger section is named "Лут-логер" again.

@@ -1,4 +1,4 @@
-AO Liana 2.7.4 for Windows x64
+AO Liana 2.7.5 for Windows x64
 ================================
 
 ENGLISH
@@ -10,12 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.7.4:
-- Fixed food and buff timers: using food or another buff again refreshes the expiry time.
-- Compact interface: shorter labels and hints, tighter sidebar, top bar, spacing and settings.
-- Performance improvements: inactive sections and hidden windows stop polling, polling adapts to the performance mode, static files are cached, overlays stay idle in the background.
-- Avalon routes record only traversed portals plus the ordinary entry and exit zones.
-- Transparent interface applies only to the program itself and does not affect overlays.
+What's new in 2.7.5:
+- Sidebar rebuilt: two sections per row with larger tiles.
+- Removed the duplicate player stats panel from the DPS meter and loot logger; counters stay in the top bar.
+- The loot logger section is named "Лут-логер" again.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -164,7 +162,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.7.4 для Windows x64
+AO Liana 2.7.5 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -173,12 +171,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.7.4:
-- Исправлено обновление таймеров еды и баффов: повторное использование еды или другого баффа корректно сбрасывает время окончания.
-- Компактный интерфейс: короче подписи и подсказки, меньше боковая панель, верхняя строка, отступы и настройки.
-- Улучшена оптимизация: неактивные разделы и скрытые окна прекращают опрос, интервалы адаптируются к режиму производительности, статика кэшируется, оверлеи не нагружают систему в фоне.
-- Маршруты Авалона записывают только пройденные порталы и обычные зоны входа и выхода.
-- Прозрачный интерфейс применяется только к самой программе и не затрагивает оверлеи.
+Что нового в 2.7.5:
+- Боковая панель перестроена: по два раздела в строке с крупными плитками.
+- Из DPS-метра и лут-логера убрана дублирующая панель статистики игрока; счётчики остаются в верхней панели.
+- Раздел лут-логера снова называется «Лут-логер».
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
