@@ -14,10 +14,13 @@ import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
 import { createUpdateService } from './update-service.js';
 import { createDiscordLink } from './discord-link.js';
+import { createDiscordPresence } from './discord-presence.js';
+import { createDiscordGate } from './discord-gate.js';
+import { createDiscordVerifier } from './discord-verify.js';
 import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
 import { createRoutePlannerService, createTraversalRecorder } from './route-planner.js';
 import { collectBuffAlerts, buffAlertText } from './buff-alert.js';
-import { normalizeLanguage } from './i18n.js';
+import { normalizeLanguage, translate } from './i18n.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = existsSync(path.join(root, 'package.json')) ? root : path.resolve(root, '..');
@@ -75,6 +78,26 @@ const discord = createDiscordLink({
   apiBase: process.env.AO_LIANA_DISCORD_API_BASE || undefined,
   guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
+const discordPresence = createDiscordPresence();
+const discordPresenceOverride = process.env.AO_LIANA_DISCORD_PRESENCE;
+async function discordPresenceState() {
+  if (discordPresenceOverride === '1' || discordPresenceOverride === '0') {
+    return { running: discordPresenceOverride === '1', checked: true, checkedAt: Date.now(), error: '' };
+  }
+  return discordPresence.check();
+}
+const discordGate = createDiscordGate({
+  configPath: process.env.AO_LIANA_DISCORD_GATE || (process.env.AVALON_DISABLE_REFRESH === '1' ? '' : legacyDataPath('discord-gate.json')),
+  checkPresence: discordPresenceState,
+  onSignal: line => console.log('AO-GATE:' + line)
+});
+const discordVerifier = createDiscordVerifier({
+  clientId: process.env.AO_LIANA_DISCORD_CLIENT_ID || undefined,
+  guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined,
+  apiBase: process.env.AO_LIANA_DISCORD_OAUTH_API_BASE || undefined,
+  redirectUri: () => process.env.AO_LIANA_DISCORD_REDIRECT_URI || ('http://127.0.0.1:' + (server.address() && server.address().port || 4179) + '/api/discord/gate/callback')
+});
+let discordVerifyStatus = { status: 'idle', error: '' };
 let captureRetryAt = 0;
 // Fame and session stats depend on packet capture, so keep it running even with the overlay off.
 const captureAutoSetting = process.env.AO_LIANA_CAPTURE_AUTOSTART;
@@ -143,6 +166,8 @@ const files = new Map([
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
+  ['/discord-gate', ['discord-gate.html', 'text/html; charset=utf-8']],
+  ['/discord-gate-page.js', ['discord-gate-page.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/data/zones.json', ['data/zones.json', 'application/json']],
   ['/data/recipes.json', ['data/recipes-source.json', 'application/json']],
@@ -157,6 +182,28 @@ const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };
+const sendHtml = (res, code, html) => {
+  res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(html);
+};
+const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function discordCallbackPage(ok, errorCode) {
+  const language = normalizeLanguage(clientLanguage, 'ru');
+  const title = translate(ok ? 'Вход в Discord подтверждён' : 'Не удалось подтвердить вход', language);
+  const errorText = errorCode === 'not_member'
+    ? 'Аккаунт не состоит в Discord-сервере AO Liana.'
+    : errorCode === 'cancelled'
+      ? 'Авторизация отменена.'
+      : 'Не удалось проверить вход. Попробуй ещё раз.';
+  const message = translate(ok ? 'Аккаунт состоит в Discord-сервере AO Liana. Можно вернуться в приложение.' : errorText, language);
+  const hint = translate('Можно закрыть эту вкладку.', language);
+  return '<!doctype html><html lang="' + escapeHtml(language) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>' +
+    escapeHtml(title) + '</title><style>*{box-sizing:border-box}html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:24px;background:radial-gradient(120% 120% at 100% 0%,#17353a 0%,#101c26 46%,#0b0f16 100%);color:#eef8fa;font-family:"Segoe UI",Arial,sans-serif}' +
+    '.card{width:min(460px,100%);padding:26px 28px;border:1px solid ' + (ok ? '#2f7a85' : '#70414a') + ';border-radius:16px;background:rgba(12,24,31,.9);box-shadow:0 18px 50px rgba(0,0,0,.35)}' +
+    '.brand{margin:0 0 14px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#8ff5ea}h1{margin:0 0 10px;font-family:Georgia,serif;font-size:24px;font-weight:500;line-height:1.2}' +
+    'p{margin:0 0 10px;font-size:14px;line-height:1.5;color:#d2e4e8}p.hint{margin:16px 0 0;font-size:12px;color:#93aeb8}</style></head><body><div class="card"><div class="brand">AO Liana</div><h1>' +
+    escapeHtml(title) + '</h1><p>' + escapeHtml(message) + '</p><p class="hint">' + escapeHtml(hint) + '</p></div></body></html>';
+}
 const sendImage = (res, body) => {
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
   res.end(body);
@@ -244,8 +291,9 @@ const server = http.createServer(async (req, res) => {
     const isUpdate = url.pathname.startsWith('/api/update/');
     const isRoutes = url.pathname === '/api/routes' || url.pathname.startsWith('/api/routes/');
     const isClient = url.pathname.startsWith('/api/client/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient) {
+    const isDiscordGate = url.pathname === '/api/discord/gate' || url.pathname.startsWith('/api/discord/gate/');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate))) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -287,6 +335,44 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && url.pathname === '/api/client/language') {
           clientLanguage = normalizeLanguage(body.language, 'ru');
           return send(res, 200, { language: clientLanguage });
+        }
+        return send(res, 404, { error: 'Маршрут не найден' });
+      }
+      if (isDiscordGate) {
+        if (req.method === 'GET' && url.pathname === '/api/discord/gate') return send(res, 200, discordGate.state());
+        if (req.method === 'POST' && url.pathname === '/api/discord/gate/dismiss') return send(res, 200, discordGate.dismiss());
+        if (req.method === 'GET' && url.pathname === '/api/discord/gate/verify/status') return send(res, 200, discordVerifyStatus);
+        if (req.method === 'POST' && url.pathname === '/api/discord/gate/verify/start') {
+          if (discordGate.state().confirmed) return send(res, 200, { confirmed: true });
+          try {
+            const started = discordVerifier.start();
+            discordVerifyStatus = { status: 'pending', error: '' };
+            return send(res, 200, { url: started.url });
+          } catch {
+            discordVerifyStatus = { status: 'error', error: 'verify_failed' };
+            return send(res, 500, { error: 'Не удалось начать проверку' });
+          }
+        }
+        if (req.method === 'GET' && url.pathname === '/api/discord/gate/callback') {
+          try {
+            const result = await discordVerifier.complete({
+              code: url.searchParams.get('code') || '',
+              state: url.searchParams.get('state') || '',
+              error: url.searchParams.get('error') || ''
+            });
+            if (result.member) {
+              discordVerifyStatus = { status: 'success', error: '' };
+              discordGate.confirm();
+              return sendHtml(res, 200, discordCallbackPage(true, ''));
+            }
+            discordVerifyStatus = { status: 'error', error: 'not_member' };
+            return sendHtml(res, 400, discordCallbackPage(false, 'not_member'));
+          } catch (error) {
+            const code = String(error?.code || 'verify_failed');
+            const safe = ['cancelled', 'invalid_state', 'expired', 'missing_code', 'oauth_failed', 'token_failed', 'guilds_failed', 'verify_failed'].includes(code) ? code : 'verify_failed';
+            discordVerifyStatus = { status: 'error', error: safe };
+            return sendHtml(res, 400, discordCallbackPage(false, safe));
+          }
         }
         return send(res, 404, { error: 'Маршрут не найден' });
       }
@@ -439,6 +525,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/discord') return send(res, 200, await discord.get());
+      if (url.pathname === '/api/discord/presence') return send(res, 200, await discordPresenceState());
       const region = regions[url.searchParams.get('region') || 'eu'];
       if (!region) return send(res, 400, { error: 'Неизвестный регион' });
       if(url.pathname==='/api/sync')return send(res,200,sync.status());
@@ -522,6 +609,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
   desktop.signal();
+  if (DESKTOP_MODE) void discordGate.start();
   if (captureDesired) ensureCapture(true);
 });
 // Keep live capture alive for overlays and session stats; a manual stop stays stopped.

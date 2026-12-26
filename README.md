@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.8.1 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.1/AO-Liana-2.8.1-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.8.2 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.2/AO-Liana-2.8.2-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.8.1:** The portal checker is faster: hovering shows portal info in about a second thanks to a prewarmed OCR worker, cached frame and contrast fallback only when needed, with no constant scanning. The loot logger now has a player selector at the top so you can see what each player looted, and traffic capture with session fame now starts automatically even when the overlay is off.
+**What's new in 2.8.2:** At startup Liana checks whether Discord is running. If it is not, a reminder window invites you to the AO Liana Discord server and stays on top of Albion Online and other apps; you can close it, it returns every 30 minutes, and it hides automatically when Discord starts. The "Я уже вошёл" button confirms through Discord sign-in in your browser that your account is actually in the server — after that the window never appears again.
 
 ## Features
 
@@ -24,7 +24,7 @@ A Windows desktop companion for **Albion Online**.
 - **Performance** — three refresh profiles (Fast, Standard, Eco) in **Settings → Performance**, a Simplified interface mode that turns off animations, blur, shadows and background effects, and a Transparent interface mode for the app window; background and hidden sections poll less often.
 - **Settings** — available from the top bar in every section; interface language (Русский, English, Deutsch, Español), server region, dark or light theme, window resolution, autostart with Albion Online and tray; **Settings → Traffic capture** selects the network adapter (VPN hints, statuses, refresh); the Npcap panel tests real capture operation by opening an active adapter and applying the capture filter, shows the verified adapter, shows unavailable features, and explains possible problems and fixes when Npcap is installed but not working; install with one button, uninstall at any time, or install from file.
 - **In-app updates** — checks GitHub Releases on startup and every 30 minutes (automatic checks can be disabled in Settings; manual checks are always available); when a new version is available, Liana reminds you on launch, shows what's new and offers to download it, then verifies SHA-256 and installs it right inside AO Liana with a restart. If the GitHub API is rate-limited, Liana switches to the release Atom feed and direct GitHub download links; if a check still fails, Settings → Updates offers manual download. A running download, checksum check or extraction can be cancelled from Settings → Updates.
-- **Discord** — the sidebar Discord card links to both hit0ky.'s Discord profile and the AO Liana Discord server; the server invite is discovered automatically through Discord's public server widget, validated via the Discord API and refreshed on startup and every 30 minutes, so it stays current even if the invite changes; copy buttons copy the nickname and the current invite link.
+- **Discord** — the sidebar Discord card links to both hit0ky.'s Discord profile and the AO Liana Discord server; the server invite is discovered automatically through Discord's public server widget, validated via the Discord API and refreshed on startup and every 30 minutes, so it stays current even if the invite changes; copy buttons copy the nickname and the current invite link. At startup, if Discord is not running, a closeable reminder window invites you to the server and returns every 30 minutes until you confirm membership through Discord sign-in in your browser.
 - **Liana mascot** — greets you on launch, reminds you about Npcap and updates, and reacts to kills, deaths, battle balance and crafting calculations.
 - **Uninstall** — removes program files, autostart and all app data including history, settings and cache (`%LOCALAPPDATA%\AvalonAtlas`) from desktop Settings.
 
@@ -34,7 +34,7 @@ No game memory reading, client injection or modification, game file changes or g
 
 ## Installation
 
-1. Download [`AO-Liana-2.8.1-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.1/AO-Liana-2.8.1-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.8.2-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.2/AO-Liana-2.8.2-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -80,15 +80,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.8.1** release archives:
+For the **v2.8.2** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.1-Windows-x64.zip` | 39,316,132 bytes | `6ce5dd7b4da2fce6509fcd3ac1a04f3b1284d6fb363a4f9ee1ca4f4f68b7ec9a` |
-| `AO-Liana-2.8.1-Source.zip` | 3,207,504 bytes | `b5c34c7e995a5e869da4a3bcf249a8596ed494bb4f1b51c503cdcf165f86433b` |
+| `AO-Liana-2.8.2-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.2-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.2-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -109,9 +109,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.8.1 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.1/AO-Liana-2.8.1-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.8.2 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.2/AO-Liana-2.8.2-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.8.1:** Чекер порталов ускорен: информация после наведения появляется примерно за секунду благодаря прогретому OCR-воркеру, кэшу кадра и контрастному проходу только при необходимости, без постоянного сканирования. В лут-логере сверху добавлен выбор игрока — видно, что лутал каждый персонаж; захват трафика и слава сессии теперь запускаются автоматически даже с выключенным оверлеем.
+**Что нового в 2.8.2:** При запуске Лиана проверяет, запущен ли Discord. Если нет — поверх Albion Online и других приложений появляется окно с приглашением на Discord-сервер AO Liana; его можно закрыть, напоминание вернётся через 30 минут, а при запуске Discord окно скроется само. Кнопка «Я уже вошёл» через вход в Discord в браузере проверяет, что аккаунт действительно состоит в сервере, — после подтверждения окно больше не появляется.
 
 ## Возможности
 
@@ -127,7 +127,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Производительность** — три профиля частоты обновления («Быстрая», «Стандартная», «Экономная») в разделе **«Настройки → Производительность»**, упрощённый интерфейс без анимаций, размытия, теней и фоновых эффектов, а также прозрачный интерфейс окна программы; фоновые и скрытые разделы опрашиваются реже.
 - **Настройки** — доступны в верхней панели из любого раздела; язык интерфейса (Русский, English, Deutsch, Español), регион сервера, тёмная или светлая тема, разрешение окна, автозапуск с Albion Online и трей; в разделе **«Настройки → Захват трафика»** выбирается сетевой адаптер (подсказки по VPN, статусы, обновление списка); панель Npcap проверяет реальную работу захвата — открывает активный адаптер и применяет фильтр, показывает проверенный адаптер и какие функции недоступны, а если Npcap установлен, но не работает — возможные проблемы и способы исправления; установка одной кнопкой, удаление в любой момент или установка из файла.
 - **Обновления** — проверка релизов GitHub при запуске и раз в 30 минут (автопроверку можно отключить в настройках, ручная проверка доступна всегда); если новая версия доступна, Лиана напоминает о ней при запуске, показывает список изменений и предлагает скачать, после чего версия скачивается, проверяется по SHA-256 и устанавливается прямо в AO Liana с перезапуском. Если API GitHub ограничил запросы, Лиана переключается на Atom-фид релизов и прямые ссылки на скачивание; если проверка всё равно не удалась, в разделе «Настройки → Обновления» есть кнопка «Скачать вручную». Начавшуюся загрузку, проверку контрольной суммы или распаковку можно отменить в разделе «Настройки → Обновления».
-- **Discord** — карточка Discord в боковой панели содержит ссылки на профиль hit0ky. и на Discord-сервер AO Liana; актуальное приглашение автоматически находится через публичный виджет сервера Discord, проверяется через API Discord и обновляется при запуске и раз в 30 минут, поэтому ссылка остаётся рабочей, даже если приглашение меняется; кнопки копирования копируют ник и текущую ссылку.
+- **Discord** — карточка Discord в боковой панели содержит ссылки на профиль hit0ky. и на Discord-сервер AO Liana; актуальное приглашение автоматически находится через публичный виджет сервера Discord, проверяется через API Discord и обновляется при запуске и раз в 30 минут, поэтому ссылка остаётся рабочей, даже если приглашение меняется; кнопки копирования копируют ник и текущую ссылку. При запуске, если Discord не запущен, появляется окно с приглашением на сервер: его можно закрыть, оно возвращается каждые 30 минут, пока вход в сервер не подтверждён через авторизацию Discord в браузере.
 - **Маскот Лиана** — встречает при запуске, напоминает об Npcap и обновлениях и реагирует на убийства, смерти, баланс боёв и расчёт крафта.
 - **Удаление** — удаляет файлы программы, автозапуск и все данные приложения, включая историю, настройки и кэш (`%LOCALAPPDATA%\AvalonAtlas`), из настольных настроек.
 
@@ -137,7 +137,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.8.1-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.1/AO-Liana-2.8.1-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.8.2-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.2/AO-Liana-2.8.2-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -183,15 +183,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.8.1**:
+Для архивов релиза **v2.8.2**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.1-Windows-x64.zip` | 39,316,132 bytes | `6ce5dd7b4da2fce6509fcd3ac1a04f3b1284d6fb363a4f9ee1ca4f4f68b7ec9a` |
-| `AO-Liana-2.8.1-Source.zip` | 3,207,504 bytes | `b5c34c7e995a5e869da4a3bcf249a8596ed494bb4f1b51c503cdcf165f86433b` |
+| `AO-Liana-2.8.2-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.2-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.2-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

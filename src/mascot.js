@@ -131,6 +131,26 @@ export function updateReminderBody(update = {}, language = 'ru') {
   '</div>';
 }
 
+export function discordGateBody(url, language = 'ru') {
+  const t = text => translate(text, language);
+  const textUrl = String(url || '');
+  const invite = /^https:\/\/(discord\.gg|discord\.com|www\.discord\.com|discordapp\.com)\//i.test(textUrl)
+    ? textUrl
+    : 'https://discord.gg/J4mpNpfyCP';
+  return '<div class="discord-gate">' +
+    '<div class="mascot-stage mascot-stage-wave discord-gate-stage">' + mascotImg('wave', { className: 'mascot-hero' }) + '</div>' +
+    '<div class="discord-gate-copy">' +
+      '<h3>' + escape(t('Лиана ждёт тебя в Discord')) + '</h3>' +
+      '<p>' + escape(t('Чтобы пользоваться AO Liana, зайди в Discord-сервер AO Liana. Если Discord не запущен, установи или открой его по кнопке ниже.')) + '</p>' +
+      '<p class="muted">' + escape(t('Окно можно закрыть — Лиана напомнит снова через 30 минут. После подтверждения вход больше не потребуется.')) + '</p>' +
+    '</div>' +
+    '<div class="discord-gate-actions">' +
+      '<a class="btn primary" id="discord-gate-link" href="' + escape(invite) + '" target="_blank" rel="noopener noreferrer">' + escape(t('Открыть Discord')) + '</a>' +
+      '<button class="btn" type="button" data-action="discord-joined">' + escape(t('Я уже вошёл')) + '</button>' +
+    '</div>' +
+  '</div>';
+}
+
 export function eventFameAverages(entries = []) {
   const sums = { kill: 0, death: 0 };
   const counts = { kill: 0, death: 0 };

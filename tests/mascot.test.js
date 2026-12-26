@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MASCOT_EMOTIONS, mascotAsset, mascotImg, moodHtml, welcomeMascotBody, npcapReminderBody, updateReminderBody,
+  MASCOT_EMOTIONS, mascotAsset, mascotImg, moodHtml, welcomeMascotBody, npcapReminderBody, updateReminderBody, discordGateBody,
   eventFameAverages, killReaction, killPillHtml, statsReaction,
   statsMascotHtml, craftReaction, craftMascotHtml
 } from '../src/mascot.js';
@@ -43,6 +43,34 @@ test('welcome mascot greets in all languages', () => {
   const fallback = welcomeMascotBody();
   assert.match(fallback, /Hi! I am Liana/);
   assert.match(fallback, /data-welcome-language="en" aria-pressed="true"/);
+});
+
+test('discord gate asks to join with the mascot and translates in all languages', () => {
+  const ru = discordGateBody('https://discord.gg/TestInvite', 'ru');
+  assert.match(ru, /src="\/assets\/mascot-wave\.png"/);
+  assert.match(ru, /Лиана ждёт тебя в Discord/);
+  assert.match(ru, /зайди в Discord-сервер AO Liana/);
+  assert.match(ru, /id="discord-gate-link" href="https:\/\/discord\.gg\/TestInvite"/);
+  assert.match(ru, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(ru, /data-action="discord-joined"/);
+  assert.doesNotMatch(ru, /data-action="discord-recheck"/);
+  assert.match(ru, /Окно можно закрыть — Лиана напомнит снова через 30 минут/);
+  assert.match(ru, /Открыть Discord/);
+  assert.match(ru, /Я уже вошёл/);
+
+  const en = discordGateBody('https://discord.gg/TestInvite', 'en');
+  assert.match(en, /Liana is waiting for you on Discord/);
+  assert.match(en, /30 minutes/);
+  assert.match(en, /Open Discord/);
+  assert.match(en, /I have joined/);
+  assert.doesNotMatch(en, /Лиана ждёт/);
+
+  assert.match(discordGateBody('https://discord.gg/TestInvite', 'de'), /Liana wartet auf dich auf Discord/);
+  assert.match(discordGateBody('https://discord.gg/TestInvite', 'es'), /Liana te espera en Discord/);
+
+  const unsafe = discordGateBody('javascript:alert(1)', 'ru');
+  assert.doesNotMatch(unsafe, /javascript:/);
+  assert.match(unsafe, /href="https:\/\/discord\.gg\/J4mpNpfyCP"/);
 });
 
 test('npcap reminder uses the mascot and translates in all languages', () => {

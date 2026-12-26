@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AO Liana — Discord</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;overflow:hidden;background:#0b1118;color:#eef8fa;user-select:none}
+    body{background:radial-gradient(120% 120% at 100% 0%,#17353a 0%,#101c26 46%,#0b0f16 100%)}
+    html.gate-hidden body{display:none}
+    #gate-shell{height:100%;display:flex;flex-direction:column;padding:12px 18px 16px;gap:8px}
+    .gate-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:28px}
+    .gate-brand{font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:#8ff5ea}
+    .gate-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid #2b4a5a;border-radius:8px;background:#0e1a20;color:#8fd6e2;cursor:pointer;transition:color .12s ease,border-color .12s ease,background .12s ease,transform .08s ease}
+    .gate-close:hover{color:#effffc;border-color:#2fe0c8;background:#102a30}
+    .gate-close:active{transform:scale(.92)}
+    .gate-close svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+    #gate-body{flex:1;min-height:0;display:flex}
+    #gate-body .discord-gate{flex:1;display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px 18px;align-content:center;align-items:center;width:100%}
+    .discord-gate .mascot-stage{min-height:142px;padding:12px;border:1px solid #2f7a85;border-radius:16px;background:radial-gradient(ellipse at 50% 30%,#13353a 0%,#10202a 62%,#0b1219 100%);display:grid;place-items:center;overflow:hidden}
+    .discord-gate .mascot-img{display:block;width:112px;height:auto;margin:auto;animation:mascot-wave 2.6s ease-in-out infinite}
+    .discord-gate-copy h3{font-family:Georgia,serif;font-size:22px;font-weight:500;margin:0 0 8px;letter-spacing:-.4px;line-height:1.15;color:#f4fbfc}
+    .discord-gate-copy p{margin:0 0 8px;line-height:1.5;font-size:13px;color:#d2e4e8}
+    .discord-gate-copy p.muted{font-size:12px;margin-bottom:0;color:#93aeb8}
+    .discord-gate-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 16px;border:1px solid #2b4a5a;border-radius:9px;background:#0e1a20;color:#d5e8ee;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .12s ease,border-color .12s ease,color .12s ease,transform .08s ease}
+    .btn:hover{background:#10262b;border-color:#2f7a85;color:#effffc}
+    .btn:active{transform:scale(.97)}
+    .btn.primary{border-color:#2fe0c8;background:#2fe0c8;color:#07211e}
+    .btn.primary:hover{border-color:#5ff0dd;background:#5ff0dd;color:#07211e}
+    .btn[disabled]{opacity:.55;cursor:default;transform:none}
+    .btn:focus-visible,.gate-close:focus-visible{outline:2px solid #8ff5ea;outline-offset:2px}
+    #gate-status{flex:none;min-height:17px;font-size:12px;line-height:17px;color:#ffb3bd;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    @keyframes mascot-wave{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4deg)}}
+    @media(max-width:480px){#gate-body .discord-gate{grid-template-columns:1fr;text-align:center}.discord-gate-actions{justify-content:stretch}.discord-gate-actions .btn{flex:1 1 auto}}
+    @media(prefers-reduced-motion:reduce){.discord-gate .mascot-img{animation:none}}
+  </style>
+</head>
+<body>
+  <div id="gate-shell">
+    <div class="gate-bar">
+      <span class="gate-brand">AO Liana</span>
+      <button id="gate-close" class="gate-close" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="gate-body"></div>
+    <div id="gate-status" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="/discord-gate-page.js"></script>
+</body>
+</html>

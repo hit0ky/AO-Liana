@@ -568,7 +568,19 @@ const en = {
   'Всего: ':'Total: ','Лут пока не обнаружен.':'No loot detected yet.','Расчётов пока нет.':'No calculations yet.',
   'История сохраняется локально на компьютере. Избранные трейды не удаляются.':'History is saved locally on this computer. Favorites are never deleted.',
   'Избранных трейдов пока нет — отметьте звёздочкой.':'No favorite trades yet — mark one with a star.',
-  'Завершённых трейдов пока нет.':'No completed trades yet.'
+  'Завершённых трейдов пока нет.':'No completed trades yet.',
+  'Лиана ждёт тебя в Discord':'Liana is waiting for you on Discord',
+  'Чтобы пользоваться AO Liana, зайди в Discord-сервер AO Liana. Если Discord не запущен, установи или открой его по кнопке ниже.':'To use AO Liana, join the AO Liana Discord server. If Discord is not running, install or open it with the button below.',
+  'Окно можно закрыть — Лиана напомнит снова через 30 минут. После подтверждения вход больше не потребуется.':'You can close this window — Liana will remind you again in 30 minutes. After you confirm, you will not be asked again.',
+  'Открыть Discord':'Open Discord','Я уже вошёл':'I have joined',
+  'Открываю Discord…':'Opening Discord…','Подтверди вход в браузере…':'Confirm access in your browser…',
+  'Аккаунт не состоит в Discord-сервере AO Liana.':'This account is not a member of the AO Liana Discord server.',
+  'Авторизация отменена.':'Authorization was cancelled.','Не удалось проверить вход. Попробуй ещё раз.':'Could not verify access. Try again.',
+  'Вход в Discord подтверждён':'Discord access confirmed',
+  'Аккаунт состоит в Discord-сервере AO Liana. Можно вернуться в приложение.':'Your account is a member of the AO Liana Discord server. You can return to the app now.',
+  'Не удалось подтвердить вход':'Could not confirm access','Можно закрыть эту вкладку.':'You can close this tab.',
+  'Discord пока не найден. Открой приложение Discord или войди в браузере.':'Discord is not running yet. Open the Discord app or join in a browser.',
+  'Не удалось проверить Discord':'Could not check Discord','Discord обнаружен':'Discord detected'
 };
 
 const de = {
@@ -1141,7 +1153,19 @@ const de = {
   'Всего: ':'Gesamt: ','Лут пока не обнаружен.':'Noch kein Loot erkannt.','Расчётов пока нет.':'Noch keine Berechnungen.',
   'История сохраняется локально на компьютере. Избранные трейды не удаляются.':'Der Verlauf wird lokal gespeichert. Favoriten werden nicht gelöscht.',
   'Избранных трейдов пока нет — отметьте звёздочкой.':'Noch keine Favoriten-Trades — markiere eines mit dem Stern.',
-  'Завершённых трейдов пока нет.':'Noch keine abgeschlossenen Trades.'
+  'Завершённых трейдов пока нет.':'Noch keine abgeschlossenen Trades.',
+  'Лиана ждёт тебя в Discord':'Liana wartet auf dich auf Discord',
+  'Чтобы пользоваться AO Liana, зайди в Discord-сервер AO Liana. Если Discord не запущен, установи или открой его по кнопке ниже.':'Um AO Liana zu nutzen, tritt dem AO-Liana-Discord-Server bei. Wenn Discord nicht läuft, installiere oder öffne es über die Schaltfläche unten.',
+  'Окно можно закрыть — Лиана напомнит снова через 30 минут. После подтверждения вход больше не потребуется.':'Du kannst dieses Fenster schließen — Liana erinnert dich in 30 Minuten erneut. Nach der Bestätigung wirst du nicht mehr gefragt.',
+  'Открыть Discord':'Discord öffnen','Я уже вошёл':'Ich bin beigetreten',
+  'Открываю Discord…':'Discord wird geöffnet…','Подтверди вход в браузере…':'Bestätige den Zugriff im Browser…',
+  'Аккаунт не состоит в Discord-сервере AO Liana.':'Dieses Konto ist kein Mitglied des AO-Liana-Discord-Servers.',
+  'Авторизация отменена.':'Autorisierung abgebrochen.','Не удалось проверить вход. Попробуй ещё раз.':'Anmeldung konnte nicht geprüft werden. Versuche es erneut.',
+  'Вход в Discord подтверждён':'Discord-Zugang bestätigt',
+  'Аккаунт состоит в Discord-сервере AO Liana. Можно вернуться в приложение.':'Dein Konto ist Mitglied des AO-Liana-Discord-Servers. Du kannst jetzt zur App zurückkehren.',
+  'Не удалось подтвердить вход':'Zugang konnte nicht bestätigt werden','Можно закрыть эту вкладку.':'Du kannst diesen Tab jetzt schließen.',
+  'Discord пока не найден. Открой приложение Discord или войди в браузере.':'Discord läuft noch nicht. Öffne die Discord-App oder tritt im Browser bei.',
+  'Не удалось проверить Discord':'Discord konnte nicht geprüft werden','Discord обнаружен':'Discord erkannt'
 };
 
 const es = {
@@ -1712,7 +1736,19 @@ const es = {
   'Всего: ':'Total: ','Лут пока не обнаружен.':'Aún no se ha detectado botín.','Расчётов пока нет.':'Aún no hay cálculos.',
   'История сохраняется локально на компьютере. Избранные трейды не удаляются.':'El historial se guarda localmente. Los favoritos no se eliminan.',
   'Избранных трейдов пока нет — отметьте звёздочкой.':'Aún no hay trades favoritos: márcalos con la estrella.',
-  'Завершённых трейдов пока нет.':'Aún no hay trades completados.'
+  'Завершённых трейдов пока нет.':'Aún no hay trades completados.',
+  'Лиана ждёт тебя в Discord':'Liana te espera en Discord',
+  'Чтобы пользоваться AO Liana, зайди в Discord-сервер AO Liana. Если Discord не запущен, установи или открой его по кнопке ниже.':'Para usar AO Liana, únete al servidor de Discord de AO Liana. Si Discord no está abierto, instálalo o ábrelo con el botón de abajo.',
+  'Окно можно закрыть — Лиана напомнит снова через 30 минут. После подтверждения вход больше не потребуется.':'Puedes cerrar esta ventana — Liana te recordará de nuevo en 30 minutos. Tras confirmar, no se te volverá a pedir.',
+  'Открыть Discord':'Abrir Discord','Я уже вошёл':'Ya me uní',
+  'Открываю Discord…':'Abriendo Discord…','Подтверди вход в браузере…':'Confirma el acceso en el navegador…',
+  'Аккаунт не состоит в Discord-сервере AO Liana.':'Esta cuenta no es miembro del servidor de Discord de AO Liana.',
+  'Авторизация отменена.':'Autorización cancelada.','Не удалось проверить вход. Попробуй ещё раз.':'No se pudo verificar el acceso. Inténtalo de nuevo.',
+  'Вход в Discord подтверждён':'Acceso a Discord confirmado',
+  'Аккаунт состоит в Discord-сервере AO Liana. Можно вернуться в приложение.':'Tu cuenta es miembro del servidor de Discord de AO Liana. Ya puedes volver a la aplicación.',
+  'Не удалось подтвердить вход':'No se pudo confirmar el acceso','Можно закрыть эту вкладку.':'Puedes cerrar esta pestaña.',
+  'Discord пока не найден. Открой приложение Discord или войди в браузере.':'Discord aún no está abierto. Abre la aplicación Discord o entra desde el navegador.',
+  'Не удалось проверить Discord':'No se pudo comprobar Discord','Discord обнаружен':'Discord detectado'
 };
 
 export const LANGUAGES = ['ru', 'en', 'de', 'es'];

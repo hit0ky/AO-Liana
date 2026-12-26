@@ -1656,6 +1656,8 @@ internal sealed class AtlasWindow : Form
     private CoreWebView2Environment environment;
     private volatile OverlayWindow overlay;
     private BuffAlertWindow buffAlert;
+    private DiscordGateWindow discordGate;
+    private bool pendingDiscordGate;
     private PortalDetector detector;
     private string pendingCorner;
     private bool pendingMove;
@@ -1744,6 +1746,8 @@ internal sealed class AtlasWindow : Form
         if (closing) return;
         OverlayWindow activeOverlay = overlay;
         if (activeOverlay != null && !activeOverlay.IsDisposed) activeOverlay.OnAppActivated();
+        DiscordGateWindow activeGate = discordGate;
+        if (activeGate != null && !activeGate.IsDisposed) activeGate.OnAppActivated();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1785,6 +1789,8 @@ internal sealed class AtlasWindow : Form
         if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
         if (overlay != null) { try { overlay.Close(); } catch { } }
         if (buffAlert != null) { try { buffAlert.Close(); } catch { } buffAlert = null; }
+        if (discordGate != null) { try { discordGate.CloseForExit(); } catch { } discordGate = null; }
+        pendingDiscordGate = false;
         StopServer();
         base.OnFormClosing(e);
     }
@@ -2081,6 +2087,7 @@ internal sealed class AtlasWindow : Form
             status.Visible = false;
             web.Visible = true;
             web.BringToFront();
+            if (pendingDiscordGate) ShowDiscordGate();
             initialized = true;
         }
         catch (Exception ex)
@@ -2236,6 +2243,13 @@ internal sealed class AtlasWindow : Form
                 string signal = e.Data.Substring(index + marker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleOverlaySignal), signal); } catch { }
             }
+            const string gateMarker = "AO-GATE:";
+            int gateIndex = e.Data.IndexOf(gateMarker, StringComparison.Ordinal);
+            if (gateIndex >= 0)
+            {
+                string gateSignal = e.Data.Substring(gateIndex + gateMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleDiscordGateSignal), gateSignal); } catch { }
+            }
             const string desktopMarker = "AO-DESKTOP:";
             int desktopIndex = e.Data.IndexOf(desktopMarker, StringComparison.Ordinal);
             if (desktopIndex >= 0)
@@ -2377,7 +2391,30 @@ internal sealed class AtlasWindow : Form
         overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
     }
 
-    private static void OpenExternal(string uri)
+    private void HandleDiscordGateSignal(string signal)
+    {
+        if (closing || string.IsNullOrEmpty(signal)) return;
+        if (signal == "hide")
+        {
+            pendingDiscordGate = false;
+            if (discordGate != null) discordGate.HideGate();
+            return;
+        }
+        if (signal != "show") return;
+        pendingDiscordGate = true;
+        if (environment != null) ShowDiscordGate();
+    }
+
+    private void ShowDiscordGate()
+    {
+        if (closing || environment == null || !pendingDiscordGate) return;
+        pendingDiscordGate = false;
+        if (discordGate == null || discordGate.IsDisposed)
+            discordGate = new DiscordGateWindow(environment, this, OpenExternal);
+        discordGate.ShowGate();
+    }
+
+    internal static void OpenExternal(string uri)
     {
         try
         {
@@ -3011,6 +3048,255 @@ internal sealed class OverlayWindow : Form
             persistPending = false;
             PersistPosition();
         }
+    }
+}
+
+internal sealed class DiscordGateWindow : Form
+{
+    private readonly CoreWebView2Environment environment;
+    private readonly Form appOwner;
+    private readonly Action<string> openExternal;
+    private readonly WebView2 web;
+    private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer();
+    private bool initialized;
+    private bool allowClose;
+    private OverlayForeground.Target foregroundTarget = OverlayForeground.Target.None;
+    private const int GateWidth = 620;
+    private const int GateHeight = 400;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x00000080;
+            return cp;
+        }
+    }
+
+    public DiscordGateWindow(CoreWebView2Environment environment, Form appOwner, Action<string> openExternal)
+    {
+        this.environment = environment;
+        this.appOwner = appOwner;
+        this.openExternal = openExternal;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        ClientSize = new Size(GateWidth, GateHeight);
+        BackColor = Color.FromArgb(11, 15, 22);
+        web = new WebView2 { Dock = DockStyle.Fill };
+        web.DefaultBackgroundColor = Color.FromArgb(11, 15, 22);
+        Controls.Add(web);
+        foregroundTimer.Interval = 200;
+        foregroundTimer.Tick += delegate { UpdateForegroundLayer(false); };
+    }
+
+    public void ShowGate()
+    {
+        if (IsDisposed) return;
+        PlaceCentered();
+        if (!Visible)
+        {
+            UpdateForegroundLayer(true);
+            Show();
+        }
+        UpdateForegroundLayer(true);
+        if (!foregroundTimer.Enabled) foregroundTimer.Start();
+        if (!initialized)
+        {
+            initialized = true;
+            BeginInit();
+        }
+        try
+        {
+            CoreWebView2 core = web.CoreWebView2;
+            if (core != null) core.PostWebMessageAsString("show");
+        }
+        catch { }
+    }
+
+    public void HideGate()
+    {
+        foregroundTimer.Stop();
+        if (!IsDisposed && Visible) Hide();
+    }
+
+    public void OnAppActivated()
+    {
+        if (IsDisposed || !Visible) return;
+        UpdateForegroundLayer(true);
+    }
+
+    public void CloseForExit()
+    {
+        allowClose = true;
+        try { Close(); } catch { }
+    }
+
+    private void PlaceCentered()
+    {
+        float scale = 1f;
+        try
+        {
+            using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                if (graphics.DpiX > 0f) scale = graphics.DpiX / 96f;
+            }
+        }
+        catch { scale = 1f; }
+        Screen screen = Screen.PrimaryScreen;
+        try
+        {
+            IntPtr foreground = NativeInput.GetForegroundWindow();
+            if (foreground != IntPtr.Zero && !(IsHandleCreated && foreground == Handle)) screen = Screen.FromHandle(foreground);
+        }
+        catch { }
+        Rectangle area = screen.WorkingArea;
+        int width = Math.Max(320, (int)Math.Round(GateWidth * scale));
+        int height = Math.Max(220, (int)Math.Round(GateHeight * scale));
+        if (width > area.Width) width = area.Width;
+        if (height > area.Height) height = area.Height;
+        int x = area.Left + Math.Max(0, (area.Width - width) / 2);
+        int y = area.Top + Math.Max(0, (area.Height - height) / 2);
+        Bounds = new Rectangle(x, y, width, height);
+    }
+
+    private void UpdateForegroundLayer(bool force)
+    {
+        if (IsDisposed) return;
+        IntPtr foreground = NativeInput.GetForegroundWindow();
+        if (IsHandleCreated && foreground == Handle) return;
+        OverlayForeground.Target target = OverlayForeground.Current(false);
+        if (!force && target == foregroundTarget) return;
+        foregroundTarget = target;
+        bool overApp = target == OverlayForeground.Target.App;
+        OverlayForeground.ApplyLayer(this, appOwner, overApp);
+    }
+
+    private void DismissFromHost()
+    {
+        HideGate();
+        Task.Run(delegate
+        {
+            try
+            {
+                var request = System.Net.WebRequest.Create("http://127.0.0.1:" + AtlasWindow.Port + "/api/discord/gate/dismiss");
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Timeout = 2000;
+                byte[] data = Encoding.UTF8.GetBytes("{}");
+                request.ContentLength = data.Length;
+                using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var response = request.GetResponse()) { }
+            }
+            catch { }
+        });
+    }
+
+    private async void BeginInit()
+    {
+        try
+        {
+            await web.EnsureCoreWebView2Async(environment);
+            if (IsDisposed) return;
+            CoreWebView2 core = web.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.WebMessageReceived += OnMessage;
+            core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs args)
+            {
+                args.Handled = true;
+                if (openExternal != null) openExternal(args.Uri);
+            };
+            core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs args)
+            {
+                string uri = args.Uri ?? "";
+                if (uri.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://127.0.0.1:", StringComparison.OrdinalIgnoreCase)) return;
+                if (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    args.Cancel = true;
+                    if (openExternal != null) openExternal(uri);
+                }
+            };
+            core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs args)
+            {
+                if (!args.IsSuccess)
+                {
+                    PortalLog.Write("discord gate navigation failed " + args.WebErrorStatus);
+                    return;
+                }
+                try { core.PostWebMessageAsString("show"); } catch { }
+            };
+            core.ProcessFailed += delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
+            {
+                PortalLog.Write("discord gate process failed " + args.ProcessFailedKind);
+                if (IsDisposed) return;
+                try { BeginInvoke((Action)delegate { if (!IsDisposed) core.Reload(); }); } catch { }
+            };
+            core.Navigate("http://127.0.0.1:" + AtlasWindow.Port + "/discord-gate");
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("discord gate init failed " + error.Message);
+            initialized = false;
+            if (IsDisposed || !Visible) return;
+            System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer();
+            retry.Interval = 1500;
+            retry.Tick += delegate
+            {
+                retry.Stop();
+                retry.Dispose();
+                if (IsDisposed || !Visible || initialized) return;
+                initialized = true;
+                BeginInit();
+            };
+            retry.Start();
+        }
+    }
+
+    private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string text = null;
+        try { text = e.TryGetWebMessageAsString(); } catch { }
+        if (text == "hide") HideGate();
+        else if (text != null && text.StartsWith("open:", StringComparison.Ordinal))
+        {
+            string uri = text.Substring(5);
+            if (IsDiscordAuthorizeUri(uri) && openExternal != null) openExternal(uri);
+        }
+    }
+
+    private static bool IsDiscordAuthorizeUri(string uri)
+    {
+        Uri parsed;
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out parsed)) return false;
+        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.Equals(parsed.Host, "discord.com", StringComparison.OrdinalIgnoreCase)) return false;
+        return string.Equals(parsed.AbsolutePath, "/oauth2/authorize", StringComparison.OrdinalIgnoreCase);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!allowClose && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            DismissFromHost();
+            return;
+        }
+        foregroundTimer.Stop();
+        base.OnFormClosing(e);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        foregroundTimer.Stop();
+        base.OnFormClosed(e);
     }
 }
 

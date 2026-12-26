@@ -1,6 +1,4 @@
-- Ускорен чекер порталов: информация после наведения появляется примерно за секунду (OCR-воркер прогрет заранее, кадр кэшируется, контрастный проход только при необходимости, без постоянного сканирования).
-- В лут-логере сверху добавлен выбор игрока — видно, что лутал каждый персонаж.
-- Захват трафика и слава сессии теперь запускаются автоматически даже с выключенным оверлеем.
-- Portal checker is faster: information appears about a second after hovering thanks to a prewarmed OCR worker, a cached frame and contrast fallback only when needed, with no constant scanning.
-- The loot logger now has a player selector at the top so you can see what each player looted.
-- Traffic capture and session fame now start automatically even when the overlay is off.
+- При запуске AO Liana проверяет, запущен ли Discord. Если нет — поверх Albion Online и других приложений появляется окно с приглашением на Discord-сервер AO Liana. Его можно закрыть — напоминание вернётся через 30 минут, а если запустить Discord, окно скроется само.
+- Кнопка «Я уже вошёл» проверяет через вход в Discord в браузере, что аккаунт действительно состоит в сервере AO Liana. После подтверждения окно больше не появляется.
+- At startup AO Liana checks whether Discord is running. If it is not, a reminder window invites you to the AO Liana Discord server and stays on top of Albion Online and other apps. You can close it — it returns every 30 minutes and hides automatically if Discord starts.
+- The "Я уже вошёл" button verifies through Discord sign-in in your browser that your account is actually in the AO Liana server. After confirmation the window never appears again.
