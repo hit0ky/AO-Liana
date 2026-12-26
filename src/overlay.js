@@ -1,4 +1,4 @@
-import { overlayBody, formatBuffTime } from './overlay-view.js';
+import { overlayBody, formatBuffTime, normalizeOverlayTheme, DEFAULT_OVERLAY_THEME } from './overlay-view.js';
 import { translate, normalizeLanguage } from './i18n.js';
 import { readPerfPrefs, PERF_PREFS_KEY, perfDelay, createAdaptiveTimer } from './perf.js';
 
@@ -8,12 +8,13 @@ const moveBar = document.getElementById('ov-move');
 const moveText = document.getElementById('ov-move-text');
 const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
+const THEME_KEY = 'avalon-window-theme';
 const hosted = !!(window.chrome && window.chrome.webview);
 let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
 let simpleUi = false;
 let lastMoveLanguage = '';
 let perfPrefs = readPerfPrefs();
-let simpleRaw = null, perfRaw = null, noAnim = false;
+let simpleRaw = null, perfRaw = null, themeRaw = null, noAnim = false;
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
@@ -93,6 +94,16 @@ function readSimpleUi() {
   try { return localStorage.getItem('avalon-simplified-ui') === '1'; } catch { return false; }
 }
 
+function readTheme() {
+  try { return normalizeOverlayTheme(localStorage.getItem(THEME_KEY)); } catch { return DEFAULT_OVERLAY_THEME; }
+}
+
+function applyTheme(next) {
+  const theme = normalizeOverlayTheme(next);
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
+}
+
 function applySimpleUi(active) {
   const next = active === true;
   if (next === simpleUi && document.documentElement.classList.contains('simple-ui') === next) return;
@@ -108,11 +119,16 @@ function applyAnimations(active) {
 }
 
 function syncUiPrefs() {
-  let simpleValue = '', perfValue = '';
+  let simpleValue = '', perfValue = '', themeValue = '';
   try {
     simpleValue = localStorage.getItem('avalon-simplified-ui') || '';
     perfValue = localStorage.getItem(PERF_PREFS_KEY) || '';
+    themeValue = localStorage.getItem(THEME_KEY) || '';
   } catch { }
+  if (themeValue !== themeRaw) {
+    themeRaw = themeValue;
+    applyTheme(readTheme());
+  }
   if (simpleValue !== simpleRaw) {
     simpleRaw = simpleValue;
     applySimpleUi(readSimpleUi());
@@ -289,7 +305,7 @@ refreshMoveLabels();
 lastMoveLanguage = language;
 syncUiPrefs();
 window.addEventListener('storage', event => {
-  if (event.key !== 'avalon-simplified-ui' && event.key !== PERF_PREFS_KEY) return;
+  if (event.key !== 'avalon-simplified-ui' && event.key !== PERF_PREFS_KEY && event.key !== THEME_KEY) return;
   syncUiPrefs();
   if (event.key === PERF_PREFS_KEY) rescheduleTimers();
 });

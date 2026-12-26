@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, formatBuffTime, overlayBody } from '../src/overlay-view.js';
+import { OVERLAY_WIDGETS, OVERLAY_CORNERS, DEFAULT_OVERLAY, OVERLAY_THEMES, DEFAULT_OVERLAY_THEME, normalizeOverlayTheme, formatBuffTime, overlayBody } from '../src/overlay-view.js';
 
 const zone = {
   name: 'Test Zone <b>',
@@ -116,6 +116,17 @@ test('overlay translates to English', () => {
   assert.match(html, /Green/);
   const waiting = overlayBody({}, { widgets: ['portal'] }, null, 'en');
   assert.match(waiting, /Hover the cursor over a portal in the game/);
+});
+
+test('overlay theme accepts app themes and falls back to dark', () => {
+  assert.deepEqual(OVERLAY_THEMES, ['dark', 'orange', 'light']);
+  assert.equal(DEFAULT_OVERLAY_THEME, 'dark');
+  assert.equal(normalizeOverlayTheme('dark'), 'dark');
+  assert.equal(normalizeOverlayTheme('orange'), 'orange');
+  assert.equal(normalizeOverlayTheme('light'), 'light');
+  assert.equal(normalizeOverlayTheme(''), 'dark');
+  assert.equal(normalizeOverlayTheme('neon'), 'dark');
+  assert.equal(normalizeOverlayTheme(null), 'dark');
 });
 
 test('buff timer formats remaining time compactly', () => {

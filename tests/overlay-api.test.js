@@ -86,6 +86,12 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.match(overlayHtml, /overlay\.js/);
     assert.match(overlayHtml, /id="ov-stage"/);
     assert.match(overlayHtml, /id="ov-resize"/);
+    assert.match(overlayHtml, /html\[data-theme="orange"\]/);
+    assert.match(overlayHtml, /html\[data-theme="light"\]/);
+    const overlayScript = await (await fetch(address + '/overlay.js')).text();
+    assert.match(overlayScript, /avalon-window-theme/);
+    assert.match(overlayScript, /dataset\.theme/);
+    assert.match(overlayScript, /normalizeOverlayTheme/);
 
     assert.equal((await fetch(address + '/api/overlay/config', { method: 'PUT' })).status, 405);
     assert.equal((await post('{}', { 'Content-Type': 'text/plain' })).status, 415);

@@ -12,6 +12,7 @@ import { createOverlayService } from './overlay-service.js';
 import { createTradeHistory } from './trade-history.js';
 import { createKillDetailService } from './kill-detail.js';
 import { createDesktopSettings } from './desktop-settings.js';
+import { createMacroSettings } from './macro-settings.js';
 import { createUpdateService } from './update-service.js';
 import { createDiscordLink } from './discord-link.js';
 import { createDiscordPresence } from './discord-presence.js';
@@ -61,6 +62,10 @@ const savedOverlay=overlay.get();
 if(savedOverlay.enabled) overlay.update({ enabled: false });
 const desktop=createDesktopSettings({
   configPath: process.env.AO_LIANA_DESKTOP_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('desktop.json')),
+  onSignal: line => console.log('AO-DESKTOP:' + line)
+});
+const macroSettings=createMacroSettings({
+  configPath: process.env.AO_LIANA_MACRO_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('macros.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
 });
 const updates=createUpdateService({
@@ -155,6 +160,8 @@ const files = new Map([
   ['/perf.js', ['perf.js', 'text/javascript; charset=utf-8']],
   ['/meta-view.js', ['meta-view.js', 'text/javascript; charset=utf-8']],
   ['/route-view.js', ['route-view.js', 'text/javascript; charset=utf-8']],
+  ['/market-view.js', ['market-view.js', 'text/javascript; charset=utf-8']],
+  ['/macro-view.js', ['macro-view.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
@@ -317,6 +324,8 @@ const server = http.createServer(async (req, res) => {
       if (isDesktop) {
         if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
         if (req.method === 'POST' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.update(body));
+        if (req.method === 'GET' && url.pathname === '/api/desktop/macros') return send(res, 200, macroSettings.get());
+        if (req.method === 'POST' && url.pathname === '/api/desktop/macros') return send(res, 200, macroSettings.update(body));
         if (req.method === 'POST' && url.pathname === '/api/desktop/uninstall') {
           if (process.env.AO_LIANA_DESKTOP !== '1') return send(res, 403, { error: 'uninstall-desktop-only' });
           if (body.confirm !== true) return send(res, 400, { error: 'uninstall-confirm-required' });
@@ -547,6 +556,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
   desktop.signal();
+  macroSettings.signal();
   if (DESKTOP_MODE) void discordGate.start();
   if (captureDesired) ensureCapture(true);
 });

@@ -12,7 +12,7 @@ Security fixes are provided for the latest released version and the `main` branc
 
 ## Security model / Модель безопасности
 
-- **No game memory reading, client injection or modification, game file changes or gameplay automation.** AO Liana only reads network traffic passively and uses public web APIs plus local UI state.
+- **No game memory reading, client injection or modification, or game file changes.** AO Liana reads network traffic passively and uses public web APIs plus local UI state. The optional Scripts section sends keyboard presses through Windows input while Albion Online is active; it is off by default and described below.
 - **No telemetry, analytics, advertising or webhooks.** Credentials, passwords, cookies, Discord tokens, browser profiles and other secrets are not collected or stored.
 - **Local-only server.** The Node.js backend listens on loopback (`127.0.0.1`) and serves the bundled WebView2 UI. It is not exposed to the network. State-changing POST requests require same-origin `application/json` requests and have a 64 KB body limit.
 - **Isolated storage.** The app has its own WebView2 profile and does not open or read your regular browser profile.
@@ -36,6 +36,12 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 | `127.0.0.1` / `localhost` | Local backend loopback only |
 
 `wiki.albiononline.com` appears only as an attribution URL inside bundled data and is not requested. Microsoft Edge WebView2 Runtime may perform its own Microsoft update checks; that is the third-party runtime, not AO Liana code.
+
+## Scripts / Скрипты
+
+- The Scripts section is optional and disabled by default. It does not read game memory, inject into the game client or modify game files.
+- The desktop host (`desktop/AtlasHost.cs`) polls `GetAsyncKeyState` for the configured hotkeys only while the Albion Online window is in the foreground, resets runtime state when you leave the game and injects key taps with Windows `SendInput` using scan codes. Injected keys are suppressed briefly to avoid feedback loops. No mouse input is generated.
+- The configuration is stored locally in `macros.json`. Enabling the Q spammer or any rotation shows a warning that this may be considered cheating, may violate the rules of Albion Online and lead to an account ban; you use it at your own risk and take full responsibility.
 
 ## Npcap capture / Захват Npcap
 
@@ -63,7 +69,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 
 ## Data folder / Папка данных
 
-AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, saved routes, timers and portal trip history with entry/exit zones and closing deadlines `routes.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
+AO Liana stores local data in `%LOCALAPPDATA%\AvalonAtlas` (settings `desktop.json`, overlay `overlay.json`, Scripts `macros.json`, saved routes, timers and portal trip history with entry/exit zones and closing deadlines `routes.json`, capture name cache `capture-names.json`, trade history `trade-history.json`, downloaded updates in `updates\`, and the isolated `WebView2\` profile) and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`.
 
 `AvalonAtlas` (and `.avalon-atlas`) are **legacy folder names from earlier builds** of the same app (previously called Avalon Atlas). They are intentionally kept for backward compatibility so existing settings and history survive updates. Both paths are local-only and the uninstaller removes them. Other than the optional `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `AOLiana` for autostart and temporary OCR files in `%TEMP%`, AO Liana does not write to user profile or system locations.
 

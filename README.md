@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.8.3 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.3/AO-Liana-2.8.3-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.8.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.8.3:** Liana's "Rich kill" reaction now triggers only when the victim has 6.3+ gear and the fame is at least 1.5x the average. The "Expensive loss" reaction uses the same 6.3+ gear threshold; otherwise the standard reactions remain.
+**What's new in 2.8.4:** New Scripts section with a Q spammer and custom auto-rotations bound to a hotkey (with a warning about possible account bans), a market price checker for any item and tier across all cities and the Black Market, and overlay theme sync with the app theme.
 
 ## Features
 
@@ -17,6 +17,8 @@ A Windows desktop companion for **Albion Online**.
 - **Builds & Meta** — enter a weapon to see the top 5 popular killboard builds per weapon with solo/group/ZvZ/Avalon filters and an approximate set cost from current AODP prices; the full fight roster is counted; star your favorite builds to keep them in the **Favorites** tab.
 - **Player Statistics** — fame, kills, deaths and assists in kills, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return with a clear quantity and silver amount to buy after return, focus accounting, Liana's best-city recommendation and automatically selected best crafting city, best parameters, Black Market prices and saved crafts.
+- **Market prices** — search any item, pick its tier and see current prices across Caerleon, Bridgewatch, Fort Sterling, Lymhurst, Martlock, Thetford, Brecilien and the Black Market.
+- **Scripts** — optional Q spammer and up to 20 custom auto-rotations (up to 12 key steps) triggered by a hotkey in hold, toggle or press mode; keys are sent through Windows input only while Albion Online is in the foreground. Enabling shows a warning that this may be considered cheating and lead to an account ban — you take full responsibility.
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
 - **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset. All Npcap adapters, including VPN/TUN, virtual and inactive ones, are listed in **Settings → Traffic capture** for manual selection; Npcap installation is optional (official installer with UAC or install from file).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
@@ -30,11 +32,11 @@ A Windows desktop companion for **Albion Online**.
 
 ## Safety
 
-No game memory reading, client injection or modification, game file changes or gameplay automation. Traffic capture is passive (local Albion Online UDP traffic only, fixed filter `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`), processed locally, and raw dumps are never uploaded. There are no telemetry, analytics or webhooks. Credentials are never collected or stored. Avalon route history and portal closing times stay in the local `routes.json`. Npcap installation is optional and only starts after a user action; see [SECURITY.md](SECURITY.md) for the full security model, network hosts and integrity checks.
+No game memory reading, client injection or modification, or game file changes. Traffic capture is passive (local Albion Online UDP traffic only, fixed filter `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`), processed locally, and raw dumps are never uploaded. There are no telemetry, analytics or webhooks. Credentials are never collected or stored. Avalon route history and portal closing times stay in the local `routes.json`. Npcap installation is optional and only starts after a user action. The optional Scripts section sends keyboard presses through Windows input only while Albion Online is active; it is disabled by default, may violate the rules of Albion Online, be considered cheating and lead to an account ban — you use it at your own risk and take full responsibility. See [SECURITY.md](SECURITY.md) for the full security model, network hosts and integrity checks.
 
 ## Installation
 
-1. Download [`AO-Liana-2.8.3-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.3/AO-Liana-2.8.3-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.8.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -52,7 +54,7 @@ The free Npcap installer cannot be silent (official `/S` is OEM-only), so the in
 
 ## Data and legacy folder
 
-AO Liana keeps local data in `%LOCALAPPDATA%\AvalonAtlas` and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`. `AvalonAtlas` is a **legacy folder name from earlier builds** of the app (previously called Avalon Atlas) and is kept for backward compatibility so settings, trade history and updates survive upgrades. It contains `desktop.json` (settings, including the automatic update check toggle), `overlay.json`, `routes.json` (saved Avalon routes and timers, today's trips with entry/exit zones, portal stops and closing deadlines), `capture-names.json`, `trade-history.json`, `updates/` and the isolated `WebView2/` profile. These files stay on your PC and are never uploaded. Uninstall removes both legacy folders.
+AO Liana keeps local data in `%LOCALAPPDATA%\AvalonAtlas` and the downloaded data cache in `%LOCALAPPDATA%\.avalon-atlas\data-cache`. `AvalonAtlas` is a **legacy folder name from earlier builds** of the app (previously called Avalon Atlas) and is kept for backward compatibility so settings, trade history and updates survive upgrades. It contains `desktop.json` (settings, including the automatic update check toggle), `overlay.json`, `macros.json` (Scripts settings off by default), `routes.json` (saved Avalon routes and timers, today's trips with entry/exit zones, portal stops and closing deadlines), `capture-names.json`, `trade-history.json`, `updates/` and the isolated `WebView2/` profile. These files stay on your PC and are never uploaded. Uninstall removes both legacy folders.
 
 ### Verification
 
@@ -80,15 +82,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.8.3** release archives:
+For the **v2.8.4** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.3-Windows-x64.zip` | 39,330,839 bytes | `baf93837ea2a44c2967e26ac68b5f9c90fcec921db779cd42ea89cb0c9d8100b` |
-| `AO-Liana-2.8.3-Source.zip` | 3,227,354 bytes | `fb96692542e28aad5d0f862e00c01badc0c6f2a839e45fe9e13574c981e60c5a` |
+| `AO-Liana-2.8.4-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.4-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.3-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.4-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -109,9 +111,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.8.3 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.3/AO-Liana-2.8.3-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.8.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.8.3:** Реакция Лианы «Богатый фраг» теперь срабатывает только если у жертвы экипировка от 6.3+ и слава выше среднего в 1.5 раза. «Дорогая потеря» использует тот же порог экипировки 6.3+; в остальных случаях остаются обычные реакции.
+**Что нового в 2.8.4:** Новый раздел «Скрипты» — Q-спамер и свои авто-ротации по горячей клавише с предупреждением о возможном бане; чекер цен на любой предмет и тир по всем городам и Чёрному рынку; тема оверлея теперь синхронизируется с темой приложения.
 
 ## Возможности
 
@@ -120,6 +122,8 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Билды и мета** — введите оружие и увидите 5 лучших популярных сборок на оружие из killboard с фильтрами «соло / группа / ZvZ / Avalon» и примерной ценой сета по текущим ценам AODP; учитывается полный состав боя; любимые сборки можно отметить звёздочкой и открывать во вкладке «Избранное».
 - **Статистика игроков** — слава, убийства, смерти и ассисты в убийствах, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов с понятным количеством и суммой к покупке с учётом возврата, учёт фокуса, подсказка Лианы о лучшем городе и автоматический выбор лучшего города крафта, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
+- **Цены на рынке** — поиск любого предмета, выбор тира и текущие цены в Керлеоне, Бриджвотче, Форт-Стерлинге, Лимхёрсте, Мартлоке, Тетфорде, Бресилиене и на Чёрном рынке.
+- **Скрипты** — опциональные Q-спамер и до 20 своих авто-ротаций (до 12 шагов) с запуском по горячей клавише в режиме удержания, переключателя или нажатия; клавиши отправляются через системный ввод Windows только когда окно Albion Online активно. При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта, — ответственность вы берёте на себя.
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
 - **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса. Все адаптеры Npcap, включая VPN/TUN, виртуальные и неактивные, показываются в разделе **«Настройки → Захват трафика»** для ручного выбора; установка Npcap опциональна (официальный установщик с UAC или установка из файла).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
@@ -133,11 +137,11 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Безопасность
 
-Нет чтения памяти игры, внедрения или изменения клиента, изменения игровых файлов и автоматизации действий. Захват трафика пассивен (только локальный UDP-трафик Albion Online, фиксированный фильтр `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`), обрабатывается локально, сырые дампы никуда не отправляются. Телеметрии, аналитики и вебхуков нет. Учётные данные не собираются и не сохраняются. История маршрутов и время закрытия порталов хранятся только в локальном `routes.json`. Установка Npcap опциональна и начинается только после действия пользователя; полная модель безопасности, список доменов и проверки целостности — в [SECURITY.md](SECURITY.md).
+Нет чтения памяти игры, внедрения или изменения клиента и изменения игровых файлов. Захват трафика пассивен (только локальный UDP-трафик Albion Online, фиксированный фильтр `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`), обрабатывается локально, сырые дампы никуда не отправляются. Телеметрии, аналитики и вебхуков нет. Учётные данные не собираются и не сохраняются. История маршрутов и время закрытия порталов хранятся только в локальном `routes.json`. Установка Npcap опциональна и начинается только после действия пользователя. Опциональный раздел «Скрипты» отправляет нажатия клавиш через системный ввод Windows только когда Albion Online активен; он выключен по умолчанию, может нарушать правила Albion Online, считаться читом и привести к блокировке аккаунта — вы используете его на свой риск и берёте всю ответственность на себя. Полная модель безопасности, список доменов и проверки целостности — в [SECURITY.md](SECURITY.md).
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.8.3-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.3/AO-Liana-2.8.3-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.8.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -155,7 +159,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Данные и legacy-папка
 
-AO Liana хранит локальные данные в `%LOCALAPPDATA%\AvalonAtlas`, а кэш загруженных данных — в `%LOCALAPPDATA%\.avalon-atlas\data-cache`. `AvalonAtlas` — это **legacy-название папки от ранних версий** приложения (раньше оно называлось Avalon Atlas), сохранённое для обратной совместимости, чтобы настройки, история трейдов и обновления пережили апгрейд. Внутри: `desktop.json` (настройки, включая переключатель автопроверки обновлений), `overlay.json`, `routes.json` (сохранённые маршруты Авалона и таймеры, поездки за сегодня с зонами входа и выхода, остановками и временем закрытия порталов), `capture-names.json`, `trade-history.json`, `updates/` и изолированный профиль `WebView2/`. Эти файлы остаются на вашем ПК и никуда не отправляются. Удаление программы очищает обе legacy-папки.
+AO Liana хранит локальные данные в `%LOCALAPPDATA%\AvalonAtlas`, а кэш загруженных данных — в `%LOCALAPPDATA%\.avalon-atlas\data-cache`. `AvalonAtlas` — это **legacy-название папки от ранних версий** приложения (раньше оно называлось Avalon Atlas), сохранённое для обратной совместимости, чтобы настройки, история трейдов и обновления пережили апгрейд. Внутри: `desktop.json` (настройки, включая переключатель автопроверки обновлений), `overlay.json`, `macros.json` (настройки раздела «Скрипты», выключенные по умолчанию), `routes.json` (сохранённые маршруты Авалона и таймеры, поездки за сегодня с зонами входа и выхода, остановками и временем закрытия порталов), `capture-names.json`, `trade-history.json`, `updates/` и изолированный профиль `WebView2/`. Эти файлы остаются на вашем ПК и никуда не отправляются. Удаление программы очищает обе legacy-папки.
 
 ### Проверка подлинности
 
@@ -183,15 +187,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.8.3**:
+Для архивов релиза **v2.8.4**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.3-Windows-x64.zip` | 39,330,839 bytes | `baf93837ea2a44c2967e26ac68b5f9c90fcec921db779cd42ea89cb0c9d8100b` |
-| `AO-Liana-2.8.3-Source.zip` | 3,227,354 bytes | `fb96692542e28aad5d0f862e00c01badc0c6f2a839e45fe9e13574c981e60c5a` |
+| `AO-Liana-2.8.4-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.4-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.3-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.4-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

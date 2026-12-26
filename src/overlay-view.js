@@ -1,5 +1,7 @@
 import { translate, localeOf } from './i18n.js';
 
+export const OVERLAY_THEMES = ['dark', 'orange', 'light'];
+export const DEFAULT_OVERLAY_THEME = 'dark';
 export const OVERLAY_WIDGETS = ['pveFame', 'fameCredits', 'might', 'favor', 'buffs', 'portal'];
 export const OVERLAY_CORNERS = ['tr', 'tl', 'br', 'bl'];
 export const OVERLAY_SCALE_MIN = 0.5;
@@ -30,6 +32,10 @@ const typeLabel = (type, t) => String(type || '').split(',').map(part => {
 
 function block(icon, title, content) {
   return '<section class="ov-block"><div class="ov-block-title">' + I(icon) + '<span>' + esc(title) + '</span></div>' + content + '</section>';
+}
+
+export function normalizeOverlayTheme(value) {
+  return OVERLAY_THEMES.includes(value) ? value : DEFAULT_OVERLAY_THEME;
 }
 
 export function formatBuffTime(ms) {

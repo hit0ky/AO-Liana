@@ -1,2 +1,6 @@
-- «Богатый фраг» теперь срабатывает только за жертву в экипировке от 6.3+ и со славой выше среднего в 1.5 раза; «Дорогая потеря» — по тому же порогу экипировки. В остальных случаях остаются обычные реакции.
-- "Rich kill" now triggers only for a victim in 6.3+ gear with fame at least 1.5x the average; "Expensive loss" follows the same gear threshold. Otherwise standard reactions remain.
+- Добавлен раздел «Скрипты»: Q-спамер и свои авто-ротации с запуском по горячей клавише (удержание, переключатель или нажатие). При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта, ответственность вы берёте на себя.
+- Добавлен чекер цен: выберите любой предмет и тир, чтобы увидеть текущую цену во всех городах и на Чёрном рынке.
+- Исправлено: тема оверлея теперь синхронизируется с темой приложения.
+- Added a Scripts section with a Q spammer and custom auto-rotations triggered by a hotkey (hold, toggle or press). Enabling them shows a warning that this may be considered cheating and lead to an account ban, and you take full responsibility.
+- Added a market price checker: pick any item and tier to see its current price across all cities and the Black Market.
+- Fixed the overlay theme not following the app theme.

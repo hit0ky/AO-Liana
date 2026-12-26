@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using System.Web.Script.Serialization;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -38,6 +39,40 @@ internal static class NativeInput
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int maxCount);
     public delegate bool EnumWindowProc(IntPtr window, IntPtr param);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr param);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+    [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KEYBDINPUT
+    {
+        public ushort wVk;
+        public ushort wScan;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    public struct INPUTUNION
+    {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT
+    {
+        public uint type;
+        public INPUTUNION u;
+    }
 }
 
 internal static class OverlayForeground
@@ -123,6 +158,354 @@ internal static class OverlayForeground
             if (!window.TopMost) window.TopMost = true;
             if (window.IsHandleCreated) NativeInput.SetWindowPos(window.Handle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
         }
+    }
+}
+
+internal sealed class MacroConfigDto
+{
+    public MacroSpammerDto spammer { get; set; }
+    public List<MacroRotationDto> rotations { get; set; }
+}
+
+internal sealed class MacroSpammerDto
+{
+    public bool enabled { get; set; }
+    public string key { get; set; }
+    public string trigger { get; set; }
+    public string mode { get; set; }
+    public int intervalMs { get; set; }
+}
+
+internal sealed class MacroRotationDto
+{
+    public string id { get; set; }
+    public string name { get; set; }
+    public string trigger { get; set; }
+    public string mode { get; set; }
+    public bool enabled { get; set; }
+    public List<MacroStepDto> steps { get; set; }
+}
+
+internal sealed class MacroStepDto
+{
+    public string key { get; set; }
+    public int delayMs { get; set; }
+}
+
+internal sealed class MacroEngine : IDisposable
+{
+    private const int MaxRotations = 20;
+    private const int MaxSteps = 12;
+    private const ushort KeyEventScanCode = 0x0008;
+    private const ushort KeyEventKeyUp = 0x0002;
+    private const int SuppressMs = 100;
+
+    private sealed class Step
+    {
+        public int Vk;
+        public int Scan;
+        public int DelayMs;
+    }
+
+    private sealed class Rotation
+    {
+        public int TriggerVk;
+        public string Mode;
+        public List<Step> Steps;
+        public bool PrevDown;
+        public bool Toggle;
+        public bool Running;
+        public int StepIndex;
+        public long NextAt;
+    }
+
+    private sealed class Config
+    {
+        public bool SpamEnabled;
+        public int SpamKeyVk;
+        public int SpamKeyScan;
+        public int SpamTriggerVk;
+        public string SpamMode;
+        public int SpamInterval;
+        public bool SpamPrevDown;
+        public bool SpamToggle;
+        public bool SpamRunning;
+        public long SpamNextAt;
+        public List<Rotation> Rotations = new List<Rotation>();
+        public readonly long[] SuppressUntil = new long[256];
+        public bool HasWork { get { return SpamEnabled || Rotations.Count > 0; } }
+    }
+
+    private readonly object sync = new object();
+    private readonly Thread worker;
+    private volatile Config config;
+    private volatile bool disposed;
+
+    public MacroEngine()
+    {
+        worker = new Thread(Loop);
+        worker.IsBackground = true;
+        worker.Name = "AOLianaMacros";
+        worker.Start();
+    }
+
+    public void Apply(MacroConfigDto dto)
+    {
+        Config next = Build(dto);
+        lock (sync) { config = next; }
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        lock (sync) { config = null; }
+        try { if (worker.IsAlive) worker.Join(500); } catch { }
+    }
+
+    private void Loop()
+    {
+        while (!disposed)
+        {
+            Config current = config;
+            if (current == null || !current.HasWork)
+            {
+                Thread.Sleep(40);
+                continue;
+            }
+            try { Tick(current); }
+            catch (Exception error)
+            {
+                PortalLog.Write("macro tick failed: " + error.Message);
+                Thread.Sleep(120);
+            }
+            Thread.Sleep(4);
+        }
+    }
+
+    private static void Tick(Config cfg)
+    {
+        long now = NowMs();
+        if (OverlayForeground.Current(false) != OverlayForeground.Target.Game)
+        {
+            ResetRuntime(cfg);
+            return;
+        }
+        TickSpammer(cfg, now);
+        for (int i = 0; i < cfg.Rotations.Count; i++) TickRotation(cfg, cfg.Rotations[i], now);
+    }
+
+    private static void ResetRuntime(Config cfg)
+    {
+        cfg.SpamPrevDown = false;
+        cfg.SpamRunning = false;
+        cfg.SpamToggle = false;
+        cfg.SpamNextAt = 0;
+        for (int i = 0; i < cfg.Rotations.Count; i++)
+        {
+            Rotation rotation = cfg.Rotations[i];
+            rotation.PrevDown = false;
+            rotation.Toggle = false;
+            rotation.Running = false;
+            rotation.StepIndex = 0;
+            rotation.NextAt = 0;
+        }
+    }
+
+    private static void TickSpammer(Config cfg, long now)
+    {
+        if (!cfg.SpamEnabled)
+        {
+            cfg.SpamRunning = false;
+            cfg.SpamNextAt = 0;
+            return;
+        }
+        bool down = IsDown(cfg.SpamTriggerVk, cfg, now);
+        bool rising = down && !cfg.SpamPrevDown;
+        cfg.SpamPrevDown = down;
+        if (cfg.SpamMode == "toggle")
+        {
+            if (rising) cfg.SpamToggle = !cfg.SpamToggle;
+            cfg.SpamRunning = cfg.SpamToggle;
+        }
+        else
+        {
+            cfg.SpamRunning = down;
+        }
+        if (!cfg.SpamRunning)
+        {
+            cfg.SpamNextAt = 0;
+            return;
+        }
+        if (cfg.SpamNextAt == 0 || now >= cfg.SpamNextAt)
+        {
+            Tap(cfg, cfg.SpamKeyVk, cfg.SpamKeyScan, now);
+            cfg.SpamNextAt = now + cfg.SpamInterval;
+        }
+    }
+
+    private static void TickRotation(Config cfg, Rotation rotation, long now)
+    {
+        if (rotation.Steps.Count == 0) return;
+        bool down = IsDown(rotation.TriggerVk, cfg, now);
+        bool rising = down && !rotation.PrevDown;
+        rotation.PrevDown = down;
+        if (rotation.Mode == "toggle")
+        {
+            if (rising)
+            {
+                rotation.Toggle = !rotation.Toggle;
+                rotation.Running = rotation.Toggle;
+                rotation.StepIndex = 0;
+                rotation.NextAt = 0;
+            }
+        }
+        else if (rotation.Mode == "press")
+        {
+            if (rising)
+            {
+                rotation.Running = true;
+                rotation.StepIndex = 0;
+                rotation.NextAt = 0;
+            }
+        }
+        else
+        {
+            if (!down)
+            {
+                rotation.Running = false;
+                rotation.StepIndex = 0;
+                rotation.NextAt = 0;
+                return;
+            }
+            if (!rotation.Running)
+            {
+                rotation.Running = true;
+                rotation.StepIndex = 0;
+                rotation.NextAt = 0;
+            }
+        }
+        if (!rotation.Running) return;
+        if (rotation.NextAt != 0 && now < rotation.NextAt) return;
+        Step step = rotation.Steps[rotation.StepIndex];
+        Tap(cfg, step.Vk, step.Scan, now);
+        bool last = rotation.StepIndex + 1 >= rotation.Steps.Count;
+        if (rotation.Mode == "press" && last)
+        {
+            rotation.Running = false;
+            rotation.StepIndex = 0;
+            rotation.NextAt = 0;
+            return;
+        }
+        rotation.StepIndex = last ? 0 : rotation.StepIndex + 1;
+        rotation.NextAt = now + step.DelayMs;
+    }
+
+    private static bool IsDown(int vk, Config cfg, long now)
+    {
+        if (vk <= 0 || vk >= 256 || now < cfg.SuppressUntil[vk]) return false;
+        return (NativeInput.GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    private static void Tap(Config cfg, int vk, int scan, long now)
+    {
+        if (vk <= 0 || vk >= 256 || scan <= 0) return;
+        NativeInput.INPUT[] inputs = new NativeInput.INPUT[2];
+        inputs[0].type = 1;
+        inputs[0].u.ki.wScan = (ushort)scan;
+        inputs[0].u.ki.dwFlags = KeyEventScanCode;
+        inputs[1].type = 1;
+        inputs[1].u.ki.wScan = (ushort)scan;
+        inputs[1].u.ki.dwFlags = KeyEventScanCode | KeyEventKeyUp;
+        NativeInput.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(NativeInput.INPUT)));
+        cfg.SuppressUntil[vk] = now + SuppressMs;
+    }
+
+    private static long NowMs()
+    {
+        return (long)(Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency));
+    }
+
+    private static Config Build(MacroConfigDto dto)
+    {
+        Config cfg = new Config();
+        if (dto == null) return cfg;
+        MacroSpammerDto spam = dto.spammer;
+        if (spam != null && spam.enabled)
+        {
+            int keyVk = VirtualKey(spam.key);
+            if (keyVk == 0) keyVk = VirtualKey("Q");
+            int triggerVk = VirtualKey(spam.trigger);
+            if (triggerVk == 0) triggerVk = VirtualKey("F1");
+            int keyScan = ScanCode(keyVk);
+            if (keyVk > 0 && triggerVk > 0 && keyScan > 0)
+            {
+                cfg.SpamEnabled = true;
+                cfg.SpamKeyVk = keyVk;
+                cfg.SpamKeyScan = keyScan;
+                cfg.SpamTriggerVk = triggerVk;
+                cfg.SpamMode = string.Equals(spam.mode, "toggle", StringComparison.OrdinalIgnoreCase) ? "toggle" : "hold";
+                int interval = spam.intervalMs <= 0 ? 50 : spam.intervalMs;
+                cfg.SpamInterval = Math.Min(1000, Math.Max(20, interval));
+            }
+        }
+        if (dto.rotations != null)
+        {
+            int count = Math.Min(MaxRotations, dto.rotations.Count);
+            for (int i = 0; i < count; i++)
+            {
+                MacroRotationDto source = dto.rotations[i];
+                if (source == null || !source.enabled) continue;
+                int triggerVk = VirtualKey(source.trigger);
+                if (triggerVk == 0) continue;
+                string mode = "hold";
+                if (string.Equals(source.mode, "toggle", StringComparison.OrdinalIgnoreCase)) mode = "toggle";
+                else if (string.Equals(source.mode, "press", StringComparison.OrdinalIgnoreCase)) mode = "press";
+                List<Step> steps = new List<Step>();
+                if (source.steps != null)
+                {
+                    int stepCount = Math.Min(MaxSteps, source.steps.Count);
+                    for (int j = 0; j < stepCount; j++)
+                    {
+                        MacroStepDto rawStep = source.steps[j];
+                        if (rawStep == null) continue;
+                        int keyVk = VirtualKey(rawStep.key);
+                        int keyScan = ScanCode(keyVk);
+                        if (keyVk <= 0 || keyScan <= 0) continue;
+                        int delay = Math.Min(5000, Math.Max(0, rawStep.delayMs));
+                        steps.Add(new Step { Vk = keyVk, Scan = keyScan, DelayMs = delay });
+                    }
+                }
+                if (steps.Count == 0) continue;
+                cfg.Rotations.Add(new Rotation { TriggerVk = triggerVk, Mode = mode, Steps = steps });
+            }
+        }
+        return cfg;
+    }
+
+    private static int VirtualKey(string key)
+    {
+        string value = (key ?? "").Trim().ToUpperInvariant();
+        if (value == "SPACE") return 0x20;
+        if (value.Length == 1)
+        {
+            char c = value[0];
+            if (c >= 'A' && c <= 'Z') return c;
+            if (c >= '0' && c <= '9') return c;
+            return 0;
+        }
+        if (value.Length >= 2 && value.Length <= 3 && value[0] == 'F')
+        {
+            int number;
+            if (int.TryParse(value.Substring(1), out number) && number >= 1 && number <= 12) return 0x70 + number - 1;
+        }
+        return 0;
+    }
+
+    private static int ScanCode(int vk)
+    {
+        if (vk <= 0) return 0;
+        return (int)NativeInput.MapVirtualKey((uint)vk, 0);
     }
 }
 
@@ -1657,6 +2040,7 @@ internal sealed class AtlasWindow : Form
     private volatile OverlayWindow overlay;
     private BuffAlertWindow buffAlert;
     private DiscordGateWindow discordGate;
+    private readonly MacroEngine macroEngine = new MacroEngine();
     private bool pendingDiscordGate;
     private PortalDetector detector;
     private string pendingCorner;
@@ -1790,6 +2174,7 @@ internal sealed class AtlasWindow : Form
         if (overlay != null) { try { overlay.Close(); } catch { } }
         if (buffAlert != null) { try { buffAlert.Close(); } catch { } buffAlert = null; }
         if (discordGate != null) { try { discordGate.CloseForExit(); } catch { } discordGate = null; }
+        try { macroEngine.Dispose(); } catch { }
         pendingDiscordGate = false;
         StopServer();
         base.OnFormClosing(e);
@@ -2009,6 +2394,7 @@ internal sealed class AtlasWindow : Form
         bool? transparent = null;
         int? width = null;
         int? height = null;
+        string macros = null;
         string[] parts = signal.Split(';');
         for (int i = 0; i < parts.Length; i++)
         {
@@ -2019,10 +2405,12 @@ internal sealed class AtlasWindow : Form
             string value = part.Substring(eq + 1).Trim();
             if (key == "autostart" && (value == "0" || value == "1")) autostart = value == "1";
             if (key == "transparent" && (value == "0" || value == "1")) transparent = value == "1";
+            if (key == "macros") macros = value;
             int parsed;
             if (key == "width" && int.TryParse(value, out parsed)) width = parsed;
             if (key == "height" && int.TryParse(value, out parsed)) height = parsed;
         }
+        if (!string.IsNullOrEmpty(macros) && macros.Length <= 1000000) ApplyMacrosSignal(macros);
         if (autostart.HasValue && autostart.Value != autostartEnabled)
         {
             autostartEnabled = autostart.Value;
@@ -2040,6 +2428,22 @@ internal sealed class AtlasWindow : Form
             desktopConfig.Width = width.Value;
             desktopConfig.Height = height.Value;
             if (changed) ApplyWindowResolution(width.Value, height.Value);
+        }
+    }
+
+    private void ApplyMacrosSignal(string value)
+    {
+        try
+        {
+            string json = Encoding.UTF8.GetString(Convert.FromBase64String(value));
+            var serializer = new JavaScriptSerializer();
+            serializer.MaxJsonLength = 1048576;
+            MacroConfigDto parsed = serializer.Deserialize<MacroConfigDto>(json);
+            macroEngine.Apply(parsed);
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("macro signal failed: " + error.Message);
         }
     }
 

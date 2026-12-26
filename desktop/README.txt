@@ -1,4 +1,4 @@
-AO Liana 2.8.3 for Windows x64
+AO Liana 2.8.4 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.8.3:
-- The "Rich kill" reaction now triggers only when the victim has 6.3+ gear and the fame is at least 1.5x the average. "Expensive loss" uses the same 6.3+ gear threshold; otherwise the standard reactions remain.
+What's new in 2.8.4:
+- Added a Scripts section with a Q spammer and custom auto-rotations triggered by hotkey (hold, toggle or press). Enabling them shows a warning that this may be considered cheating and lead to an account ban; you take full responsibility.
+- Added a market price checker for any item and tier across all cities and the Black Market.
+- Fixed the overlay theme not following the app theme.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -90,6 +92,11 @@ the "Your character" field at the top and is marked with the "You" badge.
 Capture is passive: it does not read game memory, modify the game client or
 automate gameplay. Credentials are never collected or stored.
 
+In the Scripts section you can enable an optional Q spammer and custom
+auto-rotations triggered by a hotkey while Albion Online is active. Keys are
+sent through Windows input; enabling shows a warning that this may be
+considered cheating and lead to an account ban, and you take full responsibility.
+
 In Player Statistics, expand any kill or death card to see detailed information:
 along with the killer and victim builds, the victim's inventory is loaded from
 KillBoard#1 (for your own death it is your inventory) with item icons, names,
@@ -150,7 +157,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.8.3 для Windows x64
+AO Liana 2.8.4 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -159,8 +166,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.8.3:
-- Реакция «Богатый фраг» теперь срабатывает только если у жертвы экипировка от 6.3+ и слава выше среднего в 1.5 раза. «Дорогая потеря» использует тот же порог экипировки 6.3+; в остальных случаях остаются обычные реакции.
+Что нового в 2.8.4:
+- Добавлен раздел «Скрипты»: Q-спамер и свои авто-ротации по горячей клавише (удержание, переключатель или нажатие). При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта; ответственность вы берёте на себя.
+- Добавлен чекер цен на любой предмет и тир по всем городам и Чёрному рынку.
+- Исправлено: тема оверлея теперь синхронизируется с темой приложения.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -239,6 +248,12 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 Захват пассивен: он не читает память игры, не изменяет игровой клиент
 и не автоматизирует игровые действия. Учётные данные не собираются
 и не сохраняются.
+
+В разделе «Скрипты» можно включить опциональные Q-спамер и свои
+авто-ротации с запуском по горячей клавише, пока активно окно Albion Online.
+Клавиши отправляются через системный ввод Windows; при включении
+показывается предупреждение, что это может считаться читом и привести
+к блокировке аккаунта, ответственность вы берёте на себя.
 
 В статистике игроков раскройте любую карточку убийства или смерти, чтобы
 увидеть подробную информацию: помимо билдов убийцы и убитого загружается

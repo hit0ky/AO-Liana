@@ -14,6 +14,8 @@ import { welcomeMascotBody, npcapReminderBody, updateReminderBody, eventFameAver
 import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-alert.js';
 import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS, favoriteBuildKey, readMetaFavorites, writeMetaFavorites, createMetaFavorite, MAX_META_FAVORITES } from './meta-view.js';
 import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, historyRoutes, historyDetailHtml, ROUTE_TIMER_WARN_MS } from './route-view.js';
+import { marketBody, marketAutocompleteHtml, marketResultsHtml, marketSearchIndex, searchMarketItems, marketItemLabel, marketTierChoices } from './market-view.js';
+import { normalizeMacros, normalizeMacroKey, rotationEditorBody, macroWarningBody, macrosViewBody, nextMacroTrigger, macroStepRowHtml, MACRO_ROTATION_MODES, MAX_MACRO_ROTATIONS, MAX_MACRO_STEPS } from './macro-view.js';
 import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
@@ -41,6 +43,7 @@ const icons = {
   layers:'<path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>',
   play:'<path d="m8 5 12 7-12 7z"/>',
   sword:'<path d="M21 3 10 14 M21 3l-1 5-7 7-3-3 7-7z M6 13l5 5 M4 20l4-4"/>',
+  script:'<path d="M5 3h14v18H5z M9.5 9 7 12l2.5 3 M14.5 9 17 12l-2.5 3 M13 8l-2 8"/>',
   swords:'<path d="M4 4l11 11 M20 4 9 15 M15 15l5 5 M9 15l-5 5 M17 13l-4 4 M7 13l4 4"/>',
   skull:'<path d="M12 3a8 8 0 0 0-8 8c0 2.8 1.5 4.8 4 5.9V20h8v-3.1c2.5-1.1 4-3.1 4-5.9a8 8 0 0 0-8-8z M9.5 11.5h.01 M14.5 11.5h.01 M10 16v4 M14 16v4 M12 14v2"/>',
   scale:'<path d="M12 4v16 M7 20h10 M4 6h16 M4 6l-2.5 6h5z M20 6l-2.5 6h5z"/>',
@@ -166,6 +169,7 @@ function itemImage(id){
 }
 let zones={}, recipes=[], names={}, localized={}, focusCosts={}, searchIndex=[], searchMatches=[], searchActive=0, view='map', region='eu', statsState={}, craft={id:'T4_BAG',city:'Caerleon',focus:false,daily:0,tax:6.5,fee:0,qty:1,prices:{},sale:0}, toastTimer;
 let metaWeapons=[], metaState={query:'',weapon:null,matches:[],active:0,open:false,filter:'all',favoritesOnly:false,favorites:readMetaFavorites(window.localStorage),loading:false,error:'',data:null,priceMap:{},pricesLoading:false,request:0,priceRequest:0,region:''};
+let marketIndex=[], marketState={query:'',item:null,matches:[],active:0,open:false,quality:1,region:'',loading:false,error:'',rows:[],request:0};
 let routeState={data:null,loading:false,error:'',selected:'',live:'',lastLiveAt:0,lastRouteRev:0,busy:false,request:0,notified:new Set(),notifications:[],notificationsEnabled:false,livePolling:false};
 const ROUTE_ERRORS={'invalid-name':'Введите название маршрута','invalid-zone':'Зона не найдена в базе Авалона','duplicate-zone':'Этот портал уже есть в маршруте','routes-limit':'Достигнут лимит маршрутов','stops-limit':'В маршруте уже 20 порталов','route-not-found':'Маршрут не найден','stop-not-found':'Портал не найден'};
 let craftSaves=[], activeCraftSave='';
@@ -185,6 +189,8 @@ let capture={data:null,fullData:false,waitFull:false,adapters:null,adaptersError
 let overlayState={config:null,loading:false,error:'',move:false,capture:null,captureShape:''};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
+let macroState={data:normalizeMacros(null),loaded:false,loading:false,error:''};
+let pendingMacroEnable=null,pendingMacroDelete='';
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
 let discordState={url:'https://discord.gg/J4mpNpfyCP',loading:false};
 let npcapDismissed=false;
@@ -251,8 +257,11 @@ function markViewEnter(){
   if(reduceMotion())return;
   pendingViewEnter=true;viewEnterView=view;viewEnterUntil=performance.now()+320;
 }
+function macrosAvailable(){return hosted||updateState.data?.desktop===true;}
 function shell(body){
-  const nav=[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты'],['stats','chart','Статистика игроков','Игроки'],['craft','craft','Калькулятор','Крафт'],['split','chest','Лут-сплитер','Сплит'],['loot','diamond','Лут-логер','Лут-логер'],['dps','target','DPS-метр','DPS'],['trades','trade','История трейдов','Трейды'],['builds','swords','Билды и мета','Билды'],['overlay','overlay','Оверлей','Оверлей']];
+  const nav=[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты'],['stats','chart','Статистика игроков','Игроки'],['craft','craft','Калькулятор','Крафт'],['market','coins','Цены на рынке','Рынок'],['split','chest','Лут-сплитер','Сплит'],['loot','diamond','Лут-логер','Лут-логер'],['dps','target','DPS-метр','DPS'],['trades','trade','История трейдов','Трейды'],['builds','swords','Билды и мета','Билды'],['overlay','overlay','Оверлей','Оверлей']];
+  const dpsIndex=nav.findIndex(item=>item[0]==='dps');
+  if(dpsIndex>=0&&macrosAvailable())nav.splice(dpsIndex+1,0,['macros','script','Скрипты','Скрипты']);
   const navView=view==='compare'?'stats':view;
   const tabs=['stats','compare'].includes(view)?'<div class="stats-tabs">'+
     '<button class="btn '+(view==='stats'?'selected-tab':'')+'" data-view="stats">'+I('user')+'Профиль</button>'+
@@ -269,7 +278,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.8.3 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.4 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -517,6 +526,9 @@ function setLanguage(next){
 }
 function closeModal(){
   if(uninstallState.busy||welcomeOpen)return;
+  const restoreMacro=Boolean(pendingMacroEnable);
+  pendingMacroEnable=null;pendingMacroDelete='';
+  if(restoreMacro&&view==='settings')renderSettings();
   const back=$('#modal-root .modal-back');
   if(back){dismissModal(back);setTimeout(()=>maybeShowReminders(),220);return;}
   clearModalRoot();
@@ -1696,6 +1708,69 @@ async function toggleTradeFavorite(id,favorite){
 }
 function metaHelpers(){return {I,esc,itemImage,itemLabel,tierLabel,button,heading};}
 function renderMeta(){shell(metaBody(metaState,language,metaHelpers()));}
+function marketHelpers(){return {I,esc,itemImage,itemLabel,tierLabel,button,heading,dateTime};}
+function hideMarketResults(){
+  if(!marketState.open)return;
+  marketState.open=false;updateMarketDropdown();
+}
+function updateMarketDropdown(){
+  const el=$('#market-results');if(!el)return;
+  el.innerHTML=marketAutocompleteHtml(marketState.matches,marketState.active,language,marketHelpers());
+  el.classList.toggle('hidden',!marketState.open);
+  $('#market-item')?.setAttribute('aria-expanded',String(marketState.open));
+}
+function updateMarketOutput(){
+  if(view!=='market')return;
+  const el=$('#market-output');if(!el)return;
+  el.innerHTML=marketResultsHtml(marketState,language,marketHelpers());
+  localize(el,language);
+}
+function renderMarket(){
+  shell(marketBody(marketState,language,marketHelpers()));
+  if(marketState.item&&marketState.region!==region&&!marketState.loading)void loadMarketPrices(false);
+}
+async function loadMarketPrices(force=false){
+  const item=marketState.item;if(!item)return;
+  if(!force&&marketState.region===region&&(marketState.loading||(!marketState.error&&marketState.rows.length)))return;
+  const request=++marketState.request,server=region;
+  marketState.region=server;marketState.loading=true;marketState.error='';marketState.rows=[];
+  if(view==='market')updateMarketOutput();
+  try{
+    const rows=await json('/api/prices?region='+encodeURIComponent(server)+'&all=1&ids='+encodeURIComponent(item.id));
+    if(request!==marketState.request||marketState.item?.id!==item.id||marketState.region!==server)return;
+    marketState.rows=Array.isArray(rows)?rows:[];marketState.loading=false;
+  }catch(e){
+    if(request!==marketState.request||marketState.item?.id!==item.id||marketState.region!==server)return;
+    marketState.loading=false;marketState.error=e.message||'Не удалось загрузить цены';marketState.rows=[];
+  }
+  if(view==='market')updateMarketOutput();
+}
+function selectMarketItem(id){
+  const item=marketIndex.find(entry=>entry.id===id);if(!item)return;
+  marketState.item=item;marketState.query=marketItemLabel(item,language);
+  marketState.tiers=marketTierChoices(marketIndex,item.id);
+  marketState.matches=[];marketState.active=0;marketState.open=false;marketState.error='';marketState.rows=[];
+  void loadMarketPrices(true);
+  renderMarket();
+}
+function selectMarketTier(value){
+  const tier=Number(value);
+  const target=(marketState.tiers||[]).find(option=>Number(option.tier)===tier);
+  if(!target||marketState.item?.id===target.id)return;
+  selectMarketItem(target.id);
+}
+function setMarketQuality(value){
+  const quality=Number(value);
+  if(!Number.isInteger(quality)||quality<1||quality>5||marketState.quality===quality)return;
+  marketState.quality=quality;updateMarketOutput();
+}
+function moveMarketSearch(delta){
+  if(!marketState.matches.length)return;
+  const len=marketState.matches.length;
+  marketState.active=(marketState.active+delta+len)%len;
+  marketState.open=true;updateMarketDropdown();
+  $('#market-option-'+marketState.active)?.scrollIntoView({block:'nearest'});
+}
 function routeHelpers(){
   const zoneDetails=name=>{const z=zones[name];if(!z)return null;return {tier:z.tier,type:translate(typeName(z.type),language),chests:z.chests||{}};};
   const zoneNames=()=>Object.keys(zones).sort((a,b)=>a.localeCompare(b));
@@ -1995,7 +2070,12 @@ function toggleMetaFavorite(key){
 }
 function renderSettings(){
   captureSettingsOpen();
-  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false,simplified:simplifiedUi,performance:{rate:perfPrefs.rate,animations:perfPrefs.animations!==false},openSections:[...expandedSettings],windowTransparency:hosted},{heading,button,esc,I}));
+  shell(settingsBody(desktopSettings.data,{language,region,theme,error:desktopSettings.error,update:updateState.data,desktop:updateState.data?.desktop===true,npcap:npcapUiState(),capture:captureAdapterUi(),autoCheckUpdates:desktopSettings.data?.autoCheckUpdates!==false,simplified:simplifiedUi,performance:{rate:perfPrefs.rate,animations:perfPrefs.animations!==false},openSections:[...expandedSettings],windowTransparency:hosted,macros:macroState.data},{heading,button,esc,I}));
+  syncAppTransparency();
+}
+function renderMacros(){
+  if(!macrosAvailable()){view='map';render();return;}
+  shell(heading('macros','Скрипты')+macrosViewBody(macroState.data,language,{esc,I}));
   syncAppTransparency();
 }
 function updateInProgress(u=updateState.data){return ['downloading','verifying','extracting','installing'].includes(u?.status);}
@@ -2032,6 +2112,7 @@ function ensureUpdatePolling(){
 }
 async function refreshUpdateState(){
   if(updateState.polling)return updateState.data;
+  const hadMacros=macrosAvailable();
   updateState.polling=true;
   try{updateState.data=await json('/api/update/state');updateState.error='';}catch{updateState.error='Не удалось проверить обновления';}
   finally{updateState.polling=false;}
@@ -2039,7 +2120,7 @@ async function refreshUpdateState(){
   if(view==='settings'){
     const desktop=updateState.data?.desktop===true;
     if(desktop!==Boolean($('#uninstall-panel')))renderSettings();else renderUpdatePanel();
-  }
+  }else if(macrosAvailable()!==hadMacros)render();
   ensureUpdatePolling();
   return updateState.data;
 }
@@ -2180,6 +2261,49 @@ async function refreshDesktopSettings(force=false){
   syncAppTransparency();
   if(view==='settings')renderSettings();
 }
+async function refreshMacros(force=false){
+  if(macroState.loading)return;
+  if(macroState.loaded&&!force)return;
+  macroState.loading=true;
+  try{
+    macroState.data=normalizeMacros(await json('/api/desktop/macros'));
+    macroState.loaded=true;macroState.error='';
+  }catch{
+    macroState.error='Не удалось загрузить макросы';
+  }finally{macroState.loading=false;}
+  if(view==='macros')renderMacros();
+}
+async function persistMacros(next,successToast=''){
+  const prev=macroState.data;
+  macroState.data=normalizeMacros(next);
+  if(view==='macros')renderMacros();
+  try{
+    macroState.data=normalizeMacros(await apiPost('/api/desktop/macros',macroState.data));
+    macroState.loaded=true;macroState.error='';
+    if(view==='macros')renderMacros();
+    if(successToast)toast(successToast);
+    return true;
+  }catch{
+    macroState.data=prev;
+    if(view==='macros')renderMacros();
+    toast('Не удалось сохранить макросы');
+    return false;
+  }
+}
+function macroTriggerUsed(macros,trigger,rotationId=''){
+  const safe=normalizeMacros(macros);
+  if(safe.spammer.trigger===trigger)return true;
+  return safe.rotations.some(rotation=>rotation.id!==rotationId&&rotation.trigger===trigger);
+}
+function openMacroWarning(pending){
+  pendingMacroEnable=pending;
+  modal('Предупреждение',macroWarningBody(language,{esc})+
+    '<div class="modal-actions"><button class="btn" type="button" data-action="close">'+esc(translate('Отмена',language))+'</button>'+
+    '<button class="btn danger" type="submit">'+esc(translate('Я понимаю, включить',language))+'</button></div>','macro-confirm','macro-modal');
+}
+function openRotationEditor(rotation,isNew=false){
+  modal(isNew?'Новая ротация':'Изменить ротацию',rotationEditorBody(rotation,language,{esc,I}),'macro-rotation','macro-modal');
+}
 async function saveDesktopSettings(patch){
   try{
     desktopSettings.data=await apiPost('/api/desktop/settings',patch);
@@ -2254,7 +2378,7 @@ function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='routes')renderRoutes();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='builds')renderMeta();else if(view==='overlay')renderOverlay();else if(view==='settings')renderSettings();else renderCraft();}
+function render(){if(view==='map')renderMap();else if(view==='routes')renderRoutes();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='builds')renderMeta();else if(view==='market')renderMarket();else if(view==='overlay')renderOverlay();else if(view==='macros')renderMacros();else if(view==='settings')renderSettings();else renderCraft();}
 function go(action){
   if(action==='welcome-start'){
     if(!welcomeOpen)return;
@@ -2342,6 +2466,7 @@ function go(action){
     if(metaState.favoritesOnly&&metaState.favorites.length){void loadMetaPrices({builds:metaState.favorites},metaState.request,region);return;}
     void loadMetaBuilds(true);return;
   }
+  if(action==='market-refresh'||action==='market-retry'){void loadMarketPrices(true);return;}
   if(action==='route-retry'){routeState.error='';routeState.loading=true;renderRoutes();void loadRoutePlanner(true);return;}
   if(action==='route-new'){modal('Новый маршрут','<label class="field">Название маршрута<input name="name" maxlength="60" required placeholder="Например, Маршрут по чёрным зонам"></label>'+actions('Создать маршрут'),'route-new');return;}
   if(action==='route-rename'){
@@ -2415,6 +2540,46 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('click',e=>{
   const closePreview=e.target.closest('[data-close-preview]');
   if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
+  const macroNew=e.target.closest('[data-macro-new]');
+  if(macroNew){
+    const macros=normalizeMacros(macroState.data);
+    if(macros.rotations.length>=MAX_MACRO_ROTATIONS){toast('Достигнут лимит ротаций');return;}
+    openRotationEditor({id:'macro-'+uid(),name:'',trigger:nextMacroTrigger(macros),mode:'hold',enabled:false,steps:[{key:'Q',delayMs:150}]},true);
+    return;
+  }
+  const macroEdit=e.target.closest('[data-macro-edit]');
+  if(macroEdit){
+    const rotation=normalizeMacros(macroState.data).rotations.find(item=>item.id===macroEdit.dataset.macroEdit);
+    if(rotation)openRotationEditor(rotation,false);
+    return;
+  }
+  const macroDelete=e.target.closest('[data-macro-delete]');
+  if(macroDelete){
+    const rotation=normalizeMacros(macroState.data).rotations.find(item=>item.id===macroDelete.dataset.macroDelete);
+    if(rotation){
+      pendingMacroDelete=rotation.id;
+      modal('Удалить ротацию','<p>'+esc(rotation.name||translate('Без названия',language))+'</p><p class="muted">'+esc(translate('Ротация и её шаги будут удалены.',language))+'</p>'+actions('Удалить'),'macro-delete','macro-modal');
+    }
+    return;
+  }
+  const macroStepAdd=e.target.closest('[data-macro-step-add]');
+  if(macroStepAdd){
+    const form=macroStepAdd.closest('form');
+    const list=form?.querySelector('[data-macro-steps]');
+    if(!list)return;
+    if(list.querySelectorAll('.macro-step').length>=MAX_MACRO_STEPS){toast('Достигнут лимит шагов');return;}
+    list.insertAdjacentHTML('beforeend',macroStepRowHtml({key:'Q',delayMs:150},language,{esc,I}));
+    return;
+  }
+  const macroStepRemove=e.target.closest('[data-macro-step-remove]');
+  if(macroStepRemove){
+    const row=macroStepRemove.closest('[data-macro-step]');
+    const list=row?.parentElement;
+    if(!row||!list)return;
+    if(list.querySelectorAll('.macro-step').length<=1){toast('Нужен хотя бы один шаг');return;}
+    row.remove();
+    return;
+  }
   const historyCard=e.target.closest('[data-history-zone]');
   if(historyCard){promoteMapZone(historyCard.dataset.historyZone);return;}
   const killRetry=e.target.closest('[data-kill-retry]');
@@ -2424,7 +2589,11 @@ document.addEventListener('click',e=>{
   const mapPick=e.target.closest('[data-map-zone]');if(mapPick){openMapZone(Object.keys(zones)[Number(mapPick.dataset.mapZone)]);return;}
   if(!e.target.closest('.map-search'))hideMapSearch();
   if(!e.target.closest('.meta-input-wrap'))hideMetaResults();
+  if(!e.target.closest('.market-input-wrap'))hideMarketResults();
   const metaPick=e.target.closest('[data-pick-meta]');if(metaPick){selectMetaWeapon(metaPick.dataset.pickMeta);return;}
+  const marketPick=e.target.closest('[data-pick-market]');if(marketPick){selectMarketItem(marketPick.dataset.pickMarket);return;}
+  const marketTier=e.target.closest('[data-market-tier]');if(marketTier){selectMarketTier(marketTier.dataset.marketTier);return;}
+  const marketQuality=e.target.closest('[data-market-quality]');if(marketQuality){setMarketQuality(marketQuality.dataset.marketQuality);return;}
   const metaFavorite=e.target.closest('[data-meta-favorite]');if(metaFavorite){toggleMetaFavorite(metaFavorite.dataset.metaFavorite);return;}
   const metaFavorites=e.target.closest('[data-meta-favorites]');if(metaFavorites){toggleMetaFavoritesView();return;}
   const metaFilter=e.target.closest('[data-meta-filter]');if(metaFilter){setMetaFilter(metaFilter.dataset.metaFilter);return;}
@@ -2469,6 +2638,7 @@ document.addEventListener('click',e=>{
     closeModal();render();
     syncViewPolling();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)void refreshCaptureAdapters(true,false);}
+    if(view==='macros'){void refreshMacros(true);}
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
     if(view==='trades')refreshTradesNow();
@@ -2496,6 +2666,12 @@ document.addEventListener('keydown',e=>{
     if(open&&e.key==='Enter'&&metaState.matches[metaState.active]){e.preventDefault();selectMetaWeapon(metaState.matches[metaState.active].id);return;}
     if(e.key==='Escape'){hideMetaResults();return;}
   }
+  if(e.target.id==='market-item'){
+    const open=marketState.open&&!$('#market-results')?.classList.contains('hidden');
+    if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveMarketSearch(e.key==='ArrowDown'?1:-1);return;}
+    if(open&&e.key==='Enter'&&marketState.matches[marketState.active]){e.preventDefault();selectMarketItem(marketState.matches[marketState.active].id);return;}
+    if(e.key==='Escape'){hideMarketResults();return;}
+  }
   if(e.target.id==='craft-item'){
     const open=!$('#craft-results')?.classList.contains('hidden');
     if(open&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveItemSearch(e.key==='ArrowDown'?1:-1);return;}
@@ -2521,6 +2697,15 @@ document.addEventListener('input',e=>{
     }
     metaState.matches=searchWeapons(t.value,metaWeapons,40);metaState.active=0;metaState.open=Boolean(t.value.trim());
     updateMetaDropdown();return;
+  }
+  if(t.id==='market-item'){
+    marketState.query=t.value;
+    if(marketState.item&&t.value!==marketItemLabel(marketState.item,language)){
+      marketState.item=null;marketState.rows=[];marketState.error='';marketState.loading=false;marketState.region='';
+      marketState.request++;updateMarketOutput();
+    }
+    marketState.matches=searchMarketItems(t.value,marketIndex,40);marketState.active=0;marketState.open=Boolean(t.value.trim());
+    updateMarketDropdown();return;
   }
   if(t.id==='craft-item'){showItemSearch(t.value);return;}
   if(t.dataset.craft==='qty'&&t.tagName==='INPUT'){
@@ -2560,6 +2745,32 @@ document.addEventListener('change',e=>{
     void saveOverlay({widgets},true);return;
   }
   if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
+  if(t.dataset.settingSpammer!==undefined){
+    if(t.checked)openMacroWarning({kind:'spammer'});
+    else void persistMacros({...macroState.data,spammer:{...macroState.data.spammer,enabled:false}},'Q-спамер выключен');
+    return;
+  }
+  if(t.dataset.macroRotationEnabled!==undefined){
+    const id=t.dataset.macroRotationEnabled;
+    if(t.checked)openMacroWarning({kind:'rotation',id});
+    else void persistMacros({...macroState.data,rotations:macroState.data.rotations.map(rotation=>rotation.id===id?{...rotation,enabled:false}:rotation)},'Ротация выключена');
+    return;
+  }
+  if(t.dataset.macroSpammerTrigger!==undefined){
+    const trigger=normalizeMacroKey(t.value,'F1');
+    if(trigger!==macroState.data.spammer.trigger&&macroTriggerUsed(macroState.data,trigger)){toast('Эта горячая клавиша уже используется');if(view==='macros')renderMacros();return;}
+    void persistMacros({...macroState.data,spammer:{...macroState.data.spammer,trigger}});
+    return;
+  }
+  if(t.dataset.macroSpammerMode!==undefined){
+    const mode=String(t.value)==='toggle'?'toggle':'hold';
+    void persistMacros({...macroState.data,spammer:{...macroState.data.spammer,mode}});
+    return;
+  }
+  if(t.dataset.macroSpammerInterval!==undefined){
+    void persistMacros({...macroState.data,spammer:{...macroState.data.spammer,intervalMs:Number(t.value)}});
+    return;
+  }
   if(t.dataset.settingSimplified!==undefined){setSimplifiedUi(t.checked);return;}
   if(t.dataset.settingLiveRate!==undefined){setLiveRate(t.value);return;}
   if(t.dataset.settingAnimations!==undefined){setAnimationsEnabled(t.checked);return;}
@@ -2587,9 +2798,11 @@ document.addEventListener('change',e=>{
     craft.prices={};craft.qualityPrices={};craft.sale=0;clearPriceTracking();cancelBestSalePending();
     comparison={queries:comparison.queries,matches:null,ids:['',''],profiles:null,loading:false,error:''};
     metaState.request++;metaState.priceRequest++;metaState.region='';metaState.data=null;metaState.priceMap={};metaState.loading=false;metaState.error='';
+    marketState.request++;marketState.region='';marketState.rows=[];marketState.error='';marketState.loading=false;marketState.matches=[];marketState.open=false;
     if(view==='craft'){renderCraft();}
     else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='settings')renderSettings();
     else if(view==='builds'){if(metaState.weapon)void loadMetaBuilds(false);renderMeta();}
+    else if(view==='market')renderMarket();
   }
   if(t.id==='capture-adapter'){void changeCaptureAdapter(t.value);return;}
   if(t.id==='capture-backend'){void changeCaptureBackend(t.value);return;}
@@ -2622,12 +2835,15 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.return){craft.returns||={};craft.returns[t.dataset.return]=t.checked;updateMaterialQuantities();updateTotals();}
 });
-document.addEventListener('focusin',e=>{if(e.target.id==='craft-item')e.target.select();});
-document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item],[data-pick-meta]'))e.preventDefault();});
+document.addEventListener('focusin',e=>{if(e.target.id==='craft-item'||e.target.id==='market-item')e.target.select();});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-pick-item],[data-pick-meta],[data-pick-market]'))e.preventDefault();});
 document.addEventListener('focusout',e=>{
   if(capture.adapterPanelStale)setTimeout(()=>{if(capture.adapterPanelStale&&!captureAdapterPanelFocused())refreshCaptureAdapterPanel();},0);
   if(e.target.id==='meta-weapon')setTimeout(()=>{
     if(!document.activeElement?.closest('.meta-input-wrap'))hideMetaResults();
+  },0);
+  if(e.target.id==='market-item')setTimeout(()=>{
+    if(!document.activeElement?.closest('.market-input-wrap'))hideMarketResults();
   },0);
   if(e.target.id==='craft-item')setTimeout(()=>{
     if(!document.activeElement?.closest('.item-search')){
@@ -2637,6 +2853,41 @@ document.addEventListener('focusout',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
+  if(f.dataset.form==='macro-confirm'){
+    const pending=pendingMacroEnable;pendingMacroEnable=null;
+    if(!pending){closeModal();return;}
+    const macros=normalizeMacros(macroState.data);
+    const next=pending.kind==='spammer'
+      ?{...macros,spammer:{...macros.spammer,enabled:true}}
+      :{...macros,rotations:macros.rotations.map(rotation=>rotation.id===pending.id?{...rotation,enabled:true}:rotation)};
+    closeModal();
+    void persistMacros(next,pending.kind==='spammer'?'Q-спамер включён':'Ротация включена');
+    return;
+  }
+  if(f.dataset.form==='macro-rotation'){
+    const macros=normalizeMacros(macroState.data);
+    const id=String(d.id||'').trim();
+    const existing=id?macros.rotations.find(rotation=>rotation.id===id):null;
+    const name=String(d.name||'').trim();
+    if(!name){toast('Введите название ротации');return;}
+    const trigger=normalizeMacroKey(d.trigger,'F1');
+    if(macroTriggerUsed(macros,trigger,id)){toast('Эта горячая клавиша уже используется');return;}
+    const steps=[...f.querySelectorAll('.macro-step')].map(row=>({key:normalizeMacroKey(row.querySelector('[data-macro-step-key]')?.value),delayMs:Number(row.querySelector('[data-macro-step-delay]')?.value)}));
+    if(!steps.length){toast('Добавьте хотя бы один шаг');return;}
+    const rotation=normalizeMacros({rotations:[{id:id||('macro-'+uid()),name,trigger,mode:MACRO_ROTATION_MODES.includes(d.mode)?d.mode:'hold',enabled:existing?existing.enabled:false,steps}]}).rotations[0];
+    const rotations=existing?macros.rotations.map(item=>item.id===existing.id?rotation:item):[...macros.rotations,rotation];
+    closeModal();
+    void persistMacros({...macros,rotations},existing?'Ротация сохранена':'Ротация создана');
+    return;
+  }
+  if(f.dataset.form==='macro-delete'){
+    const id=pendingMacroDelete;pendingMacroDelete='';
+    if(!id){closeModal();return;}
+    const macros=normalizeMacros(macroState.data);
+    closeModal();
+    void persistMacros({...macros,rotations:macros.rotations.filter(rotation=>rotation.id!==id)},'Ротация удалена');
+    return;
+  }
   if(f.dataset.form==='capture-identity'){saveCaptureIdentity(d.name);return;}
   if(f.dataset.form==='overlay-setup'){
     const widgets=[...f.querySelectorAll('input[name="widget"]:checked')].map(input=>input.value);
@@ -2679,6 +2930,13 @@ document.addEventListener('submit',e=>{
     if(!pick){toast('Оружие не найдено');return;}
     selectMetaWeapon(pick.id);return;
   }
+  if(f.dataset.form==='market-search'){
+    const query=String(d.item??marketState.query??'').trim();
+    const current=marketState.item&&query===marketItemLabel(marketState.item,language)?marketState.item:null;
+    const pick=(marketState.open&&marketState.matches[marketState.active])||current||searchMarketItems(query,marketIndex,1)[0];
+    if(!pick){toast('Предмет не найден');return;}
+    selectMarketItem(pick.id);return;
+  }
   if(f.dataset.form==='route-new'){void submitRouteNew(String(d.name||'').trim());return;}
   if(f.dataset.form==='route-rename'){void submitRouteRename(String(d.name||'').trim());return;}
   if(f.dataset.form==='route-delete'){void submitRouteDelete();return;}
@@ -2711,6 +2969,7 @@ async function loadStaticData(){
   names=nextNames;localized=Object.assign(nextLocalized,dragon.names);focusCosts=dragon.focusCosts||{};
   searchIndex=makeSearchIndex(recipes,localized,names);
   metaWeapons=weaponIndex(recipes,localized,names);
+  marketIndex=marketSearchIndex(localized,names);
 }
 let statsRefreshAt=0,statsRefreshing=false;
 function statsEventSignature(s){

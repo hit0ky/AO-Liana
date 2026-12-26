@@ -147,6 +147,9 @@ test('core settings stay open while secondary sections collapse with persisted s
 
   const desktopFull = settingsBody(settings, { language: 'ru', desktop: true, windowTransparency: true });
   assert.match(desktopFull, /id="uninstall-panel"><summary class="panel-head settings-summary"/);
+  assert.doesNotMatch(desktopFull, /id="macros-panel"|data-setting-spammer/);
+  const desktopFullEn = settingsBody(settings, { language: 'en', desktop: true, windowTransparency: true });
+  assert.match(desktopFullEn, /Uninstall AO Liana/);
 
   const en = settingsBody(settings, { language: 'en', windowTransparency: true });
   assert.match(en, /Expand all/);
