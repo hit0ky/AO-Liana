@@ -1,2 +1,6 @@
-- Исправлен расчёт рыночных цен везде: финансы PvP, стоимость убийств и смертей, цена сборок и калькулятор крафта игнорируют трофейные лоты, устаревшие котировки и оторванные цены покупки/продажи.
-- Fixed market price calculation everywhere: PvP finances, kill and death values, meta build costs and the crafting calculator now ignore absurd listings, stale quotes and detached buy/sell prices.
+- Ускорен чекер порталов: информация после наведения появляется примерно за секунду (OCR-воркер прогрет заранее, кадр кэшируется, контрастный проход только при необходимости, без постоянного сканирования).
+- В лут-логере сверху добавлен выбор игрока — видно, что лутал каждый персонаж.
+- Захват трафика и слава сессии теперь запускаются автоматически даже с выключенным оверлеем.
+- Portal checker is faster: information appears about a second after hovering thanks to a prewarmed OCR worker, a cached frame and contrast fallback only when needed, with no constant scanning.
+- The loot logger now has a player selector at the top so you can see what each player looted.
+- Traffic capture and session fame now start automatically even when the overlay is off.

@@ -73,11 +73,11 @@ if (-not $engine) {
 $out = [Console]::Out
 if (-not $engine) { $out.WriteLine('FATAL no_ocr_engine'); $out.Flush(); exit 1 }
 $tmpDir = [System.IO.Path]::GetTempPath()
-$tmpPlain = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '.png')
-$tmpBin = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '-b.png')
+$tmpPlain = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '.bmp')
+$tmpBin = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '-b.bmp')
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function Invoke-OcrPass([System.Drawing.Bitmap]$bitmap, [string]$path, [string]$id, [int]$firstLine, [int]$scale) {
-  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Bmp)
   $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
   $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
   try {
@@ -103,6 +103,23 @@ function Invoke-OcrPass([System.Drawing.Bitmap]$bitmap, [string]$path, [string]$
   }
   return $li
 }
+$scale = 3
+$lastBig = $null
+$lastRx = 0
+$lastRy = 0
+try {
+  $warm = New-Object System.Drawing.Bitmap(360, 120, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $wg = [System.Drawing.Graphics]::FromImage($warm)
+  $wg.Clear([System.Drawing.Color]::White)
+  $wfont = New-Object System.Drawing.Font('Arial', 18)
+  $wg.DrawString('Avalon Portal Travel 12:34', $wfont, [System.Drawing.Brushes]::Black, 12, 30)
+  $wfont.Dispose()
+  $wg.Dispose()
+  Invoke-OcrPass $warm $tmpPlain 'warm' 0 1 | Out-Null
+  $warmBin = [OcrPrep]::Binarize($warm, 0, 190)
+  try { Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 | Out-Null } finally { $warmBin.Dispose() }
+  $warm.Dispose()
+} catch { }
 $out.WriteLine('READY')
 $out.Flush()
 while ($true) {
@@ -110,12 +127,33 @@ while ($true) {
   if ($null -eq $line) { break }
   if ($line -eq 'quit') { break }
   $parts = $line.Split(' ')
+  if ($parts.Length -eq 3 -and $parts[0] -eq 'full') {
+    $id = $parts[1]
+    try { $li = [int]$parts[2] } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
+    try {
+      if ($null -eq $lastBig) { $out.WriteLine("R $id ERR no_cache"); $out.Flush(); continue }
+      $out.WriteLine("R $id OK $lastRx $lastRy")
+      $bw = [OcrPrep]::Binarize($lastBig, 0, 190)
+      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
+      $bw = [OcrPrep]::Binarize($lastBig, 0, 155)
+      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
+      $out.WriteLine("R $id END")
+      $out.Flush()
+    } catch {
+      $msg = ''
+      try { $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Exception.Message)) } catch { }
+      $out.WriteLine("R $id ERR $msg")
+      $out.Flush()
+    }
+    continue
+  }
   if ($parts.Length -ne 6 -or $parts[0] -ne 'rect') { continue }
   $id = $parts[1]
   try {
     $x = [int]$parts[2]; $y = [int]$parts[3]; $w = [int]$parts[4]; $h = [int]$parts[5]
   } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
   try {
+    if ($null -ne $lastBig) { try { $lastBig.Dispose() } catch { }; $lastBig = $null }
     $rx = [Math]::Max($bounds.Left, [Math]::Min($bounds.Right - 1, $x))
     $ry = [Math]::Max($bounds.Top, [Math]::Min($bounds.Bottom - 1, $y))
     $rw = [Math]::Min($w, $bounds.Right - $rx)
@@ -126,7 +164,6 @@ while ($true) {
       $out.Flush()
       continue
     }
-    $scale = 3
     $bmp = New-Object System.Drawing.Bitmap($rw, $rh, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($rx, $ry, 0, 0, (New-Object System.Drawing.Size($rw, $rh)))
@@ -138,17 +175,12 @@ while ($true) {
     $g2.DrawImage($bmp, 0, 0, $big.Width, $big.Height)
     $g2.Dispose()
     $bmp.Dispose()
+    $lastBig = $big
+    $lastRx = $rx
+    $lastRy = $ry
     $out.WriteLine("R $id OK $rx $ry")
-    try {
-      $li = 0
-      $li = Invoke-OcrPass $big $tmpPlain $id $li $scale
-      $bw = [OcrPrep]::Binarize($big, 0, 190)
-      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
-      $bw = [OcrPrep]::Binarize($big, 0, 155)
-      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
-    } finally {
-      $big.Dispose()
-    }
+    $li = 0
+    $li = Invoke-OcrPass $big $tmpPlain $id $li $scale
     $out.WriteLine("R $id END")
     $out.Flush()
   } catch {
@@ -158,5 +190,6 @@ while ($true) {
     $out.Flush()
   }
 }
+if ($null -ne $lastBig) { try { $lastBig.Dispose() } catch { } }
 try { Remove-Item -LiteralPath $tmpPlain -ErrorAction SilentlyContinue } catch { }
 try { Remove-Item -LiteralPath $tmpBin -ErrorAction SilentlyContinue } catch { }

@@ -96,6 +96,10 @@ test('logs item loot, skips silver pickups and resolves container names and item
   assert.equal(loot.totals[1].itemId, 'T4_BAG');
   assert.equal(loot.totals[1].quantity, 2);
   assert.equal(loot.totals[1].count, 1);
+
+  assert.deepEqual(loot.players.map(player => [player.name, player.events]), [['Ally', 1], ['Hero', 1]]);
+  assert.deepEqual(loot.players[0].totals.map(item => [item.itemIndex, item.quantity, item.count]), [[9999, 3, 1]]);
+  assert.deepEqual(loot.players[1].totals.map(item => [item.itemId, item.quantity, item.count]), [['T4_BAG', 2, 1]]);
 });
 
 test('aggregates damage, healing and damage taken for the encounter', () => {

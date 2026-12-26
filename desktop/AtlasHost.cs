@@ -261,6 +261,16 @@ internal sealed class OcrWorker : IDisposable
 
     public List<OcrWord> Recognize(Rectangle screenRect)
     {
+        return Exchange("rect", screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height, screenRect.X, screenRect.Y, true, 5000);
+    }
+
+    public List<OcrWord> RecognizeFull(int lineOffset)
+    {
+        return Exchange("full", lineOffset.ToString(), 0, 0, false, 5000);
+    }
+
+    private List<OcrWord> Exchange(string kind, string args, int ox, int oy, bool setOrigin, int timeoutMs)
+    {
         lock (sync)
         {
             if (dead || !ready || process == null || input == null) return null;
@@ -269,15 +279,18 @@ internal sealed class OcrWorker : IDisposable
             pending.Clear();
             done = false;
             ok = false;
-            originX = screenRect.X;
-            originY = screenRect.Y;
+            if (setOrigin)
+            {
+                originX = ox;
+                originY = oy;
+            }
             try
             {
-                input.WriteLine("rect " + id + " " + screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height);
+                input.WriteLine(kind + " " + id + " " + args);
                 input.Flush();
             }
             catch { dead = true; return null; }
-            int deadline = Environment.TickCount + 5000;
+            int deadline = Environment.TickCount + timeoutMs;
             while (!done && !dead)
             {
                 int wait = unchecked(deadline - Environment.TickCount);
@@ -327,12 +340,16 @@ internal sealed class PortalDetector : IDisposable
     private int currentClosesInMs;
     private int postedClosesInMs;
     private int missTicks;
-    private int lastOcrTick;
+    private int hoverScans;
+    private int nextScanTick;
     private int cursorX = int.MinValue;
     private int cursorY = int.MinValue;
     private int lastMoveTick;
     private uint cachedPid;
     private string loggedState = "";
+    private const int LoopTickMs = 50;
+    private const int SettleMs = 70;
+    private const int MaxHoverScans = 4;
 
     public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, int port)
     {
@@ -351,10 +368,32 @@ internal sealed class PortalDetector : IDisposable
     {
         while (running)
         {
-            Thread.Sleep(80);
+            Thread.Sleep(LoopTickMs);
             try { Tick(); } catch { }
         }
         DisposeWorker();
+    }
+
+    private OcrWorker EnsureWorker()
+    {
+        OcrWorker current;
+        lock (gate) { current = worker; }
+        if (current == null)
+        {
+            if (!File.Exists(scriptPath)) return null;
+            PortalLog.Write("starting worker");
+            current = new OcrWorker(scriptPath);
+            lock (gate) { worker = current; }
+            current.Start();
+            return current;
+        }
+        if (current.Dead)
+        {
+            PortalLog.Write("worker dead");
+            DisposeWorker();
+            return null;
+        }
+        return current;
     }
 
     private void Tick()
@@ -363,6 +402,7 @@ internal sealed class PortalDetector : IDisposable
         if (!bounds.HasValue) { LogState("overlay-inactive"); ResetSession(); return; }
         if (!IsGameForeground(NativeInput.GetForegroundWindow())) { LogState("not-game-foreground"); ResetSession(); return; }
         LogState("game-foreground");
+        OcrWorker current = EnsureWorker();
         NativeInput.POINT point;
         if (!NativeInput.GetCursorPos(out point)) return;
         int now = Environment.TickCount;
@@ -372,43 +412,50 @@ internal sealed class PortalDetector : IDisposable
             cursorX = point.X;
             cursorY = point.Y;
             lastMoveTick = now;
+            hoverScans = 0;
+            nextScanTick = 0;
             return;
         }
         if (bounds.Value.Contains(point.X, point.Y)) return;
-        if (unchecked(now - lastMoveTick) < 240) return;
-        if (unchecked(now - lastOcrTick) < 380) return;
-        lastOcrTick = now;
-        PortalLog.Write("ocr tick cursor=" + point.X + "," + point.Y + " overlay=" + bounds.Value);
-        OcrWorker current;
-        lock (gate) { current = worker; }
-        if (current == null)
-        {
-            if (!File.Exists(scriptPath)) return;
-            PortalLog.Write("starting worker");
-            current = new OcrWorker(scriptPath);
-            lock (gate) { worker = current; }
-            current.Start();
-            return;
-        }
-        if (current.Dead)
-        {
-            PortalLog.Write("worker dead");
-            if (ReferenceEquals(current, worker)) DisposeWorker();
-            return;
-        }
+        if (hoverScans >= MaxHoverScans) return;
+        if (unchecked(now - lastMoveTick) < SettleMs) return;
+        if (nextScanTick != 0 && unchecked(now - nextScanTick) < 0) return;
+        if (current == null) return;
         if (!current.Ready) return;
+        PortalLog.Write("ocr tick cursor=" + point.X + "," + point.Y + " overlay=" + bounds.Value);
         Rectangle capture = CaptureArea(point.X, point.Y, Screen.PrimaryScreen.Bounds);
         List<OcrWord> words = current.Recognize(capture);
         if (words == null)
         {
             PortalLog.Write("ocr null");
-            if (ReferenceEquals(current, worker)) DisposeWorker();
+            DisposeWorker();
             return;
         }
         PortalHit found = MatchZone(words, bounds.Value);
-        PortalLog.Write("ocr words=" + words.Count + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
+        int wordCount = words.Count;
+        if (found == null && NeedsFullPass(words, bounds.Value, hoverScans == 0))
+        {
+            List<OcrWord> extra = current.RecognizeFull(NextLineOffset(words));
+            if (extra == null)
+            {
+                PortalLog.Write("ocr full null");
+                DisposeWorker();
+                return;
+            }
+            if (extra.Count > 0)
+            {
+                var combined = new List<OcrWord>(words.Count + extra.Count);
+                combined.AddRange(words);
+                combined.AddRange(extra);
+                wordCount = combined.Count;
+                found = MatchZone(combined, bounds.Value);
+            }
+        }
+        PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
+        hoverScans++;
         if (found != null)
         {
+            hoverScans = MaxHoverScans;
             missTicks = 0;
             bool samePortal = found.Zone == currentZone && found.Kind == currentKind;
             if (!samePortal) currentClosesInMs = 0;
@@ -430,7 +477,37 @@ internal sealed class PortalDetector : IDisposable
                 postedKind = "";
                 postedClosesInMs = 0;
             }
+            int gap = hoverScans == 1 ? 40 : (hoverScans == 2 ? 110 : 220);
+            nextScanTick = unchecked(Environment.TickCount + gap);
         }
+    }
+
+    private bool NeedsFullPass(List<OcrWord> words, Rectangle overlay, bool firstScan)
+    {
+        if (firstScan) return true;
+        if (words == null || words.Count == 0) return true;
+        List<OcrLine> lines = BuildLines(words, overlay);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            OcrLine line = lines[i];
+            if (HasPortalHeaderWord(line)) return true;
+            if (HasClosingHint(LineText(line))) return true;
+            if (matcher.MatchLine(line.Texts) != null) return true;
+        }
+        return false;
+    }
+
+    private static int NextLineOffset(List<OcrWord> words)
+    {
+        int max = -1;
+        if (words != null)
+        {
+            for (int i = 0; i < words.Count; i++)
+            {
+                if (words[i].Line > max) max = words[i].Line;
+            }
+        }
+        return max + 1;
     }
 
     private void LogState(string state)
@@ -452,6 +529,8 @@ internal sealed class PortalDetector : IDisposable
         postedKind = "";
         postedClosesInMs = 0;
         missTicks = 0;
+        hoverScans = 0;
+        nextScanTick = 0;
     }
 
     private void PublishIfChanged()
@@ -547,9 +626,8 @@ internal sealed class PortalDetector : IDisposable
         public int MaxHeight;
     }
 
-    private PortalHit MatchZone(List<OcrWord> words, Rectangle overlay)
+    private List<OcrLine> BuildLines(List<OcrWord> words, Rectangle overlay)
     {
-        if (words.Count == 0 || matcher.Count == 0) return null;
         var map = new SortedDictionary<int, List<OcrWord>>();
         foreach (OcrWord word in words)
         {
@@ -584,6 +662,13 @@ internal sealed class PortalDetector : IDisposable
             info.Bottom = bottom;
             lines.Add(info);
         }
+        return lines;
+    }
+
+    private PortalHit MatchZone(List<OcrWord> words, Rectangle overlay)
+    {
+        if (words.Count == 0 || matcher.Count == 0) return null;
+        List<OcrLine> lines = BuildLines(words, overlay);
         // Only the portal tooltip counts: a bold zone line under a localized portal header.
         // Current-zone banners and the minimap HUD label have no such header and must be ignored.
         string ordinaryName = null;

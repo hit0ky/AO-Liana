@@ -307,7 +307,7 @@ export class AlbionTracker {
     this.lootContainer = null;
     this.recordedLocalLoot = new Set();
     this.loot = [];
-    this.lootTotals = { events: 0, items: new Map() };
+    this.lootTotals = { events: 0, items: new Map(), players: new Map() };
     this.stats = emptyStats();
     this.local = { autoName: '', manualName: '', name: '', objectId: '', guid: '', guild: '', alliance: '', interactGuid: '' };
     this.partyGuids = new Set();
@@ -316,6 +316,7 @@ export class AlbionTracker {
     this.partyKeysDirty = true;
     this.partyKeysLocal = '';
     this.lootItemsCache = null;
+    this.lootPlayersCache = null;
     this.meter = null;
     this.ignoredParty = new Set();
     this.loadingNames = false;
@@ -331,8 +332,9 @@ export class AlbionTracker {
   reset(scope = 'all') {
     if (scope === 'loot' || scope === 'all') {
       this.loot = [];
-      this.lootTotals = { events: 0, items: new Map() };
+      this.lootTotals = { events: 0, items: new Map(), players: new Map() };
       this.lootItemsCache = null;
+      this.lootPlayersCache = null;
       this.discoveredItems.clear();
       this.lootContainer = null;
       this.recordedLocalLoot.clear();
@@ -1485,7 +1487,21 @@ export class AlbionTracker {
     total.count++;
     if (!total.itemId && itemId) total.itemId = itemId;
     this.lootTotals.items.set(key, total);
+    const looterName = String(looter || '').trim();
+    if (looterName) {
+      const playerKey = looterName.toLowerCase();
+      let player = this.lootTotals.players.get(playerKey);
+      if (!player) { player = { name: looterName, events: 0, items: new Map() }; this.lootTotals.players.set(playerKey, player); }
+      player.name = looterName;
+      player.events++;
+      const playerTotal = player.items.get(key) || { itemIndex, itemId, quantity: 0, count: 0 };
+      playerTotal.quantity += quantity;
+      playerTotal.count++;
+      if (!playerTotal.itemId && itemId) playerTotal.itemId = itemId;
+      player.items.set(key, playerTotal);
+    }
     this.lootItemsCache = null;
+    this.lootPlayersCache = null;
     return row;
   }
 
@@ -2212,12 +2228,23 @@ export class AlbionTracker {
         .sort((a, b) => b.quantity - a.quantity)
         .slice(0, MAX_LOOT_TOTALS);
     }
+    if (!this.lootPlayersCache) {
+      this.lootPlayersCache = [...this.lootTotals.players.values()].map(player => ({
+        name: player.name,
+        events: player.events,
+        totals: [...player.items.values()]
+          .sort((a, b) => b.quantity - a.quantity)
+          .slice(0, MAX_LOOT_TOTALS)
+          .map(item => ({ ...item }))
+      })).sort((a, b) => b.events - a.events || a.name.localeCompare(b.name));
+    }
     const lootItems = this.lootItemsCache;
     const snapshot = {
       loot: {
         rows: this.loot.slice(-MAX_SNAPSHOT_LOOT).reverse(),
         totalEvents: this.lootTotals.events,
-        totals: lootItems.map(item => ({ ...item }))
+        totals: lootItems.map(item => ({ ...item })),
+        players: this.lootPlayersCache.map(player => ({ ...player, totals: player.totals.map(item => ({ ...item })) }))
       },
       dps: {
         encounter: null

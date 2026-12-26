@@ -470,7 +470,7 @@ export function captureShell(view, data, lang, h, ui = {}) {
 
 export function captureLive(view, data, lang, h, ui = {}) {
   if (!data) return '<div class="empty">Загрузка…</div>';
-  return view === 'loot' ? lootLive(data, lang, h) : dpsLive(data, lang, h, ui);
+  return view === 'loot' ? lootLive(data, lang, h, ui) : dpsLive(data, lang, h, ui);
 }
 
 export function topStats(stats, lang, I, t = value => value, trackingMs = 0) {
@@ -499,18 +499,76 @@ function itemName(id, h) {
   try { return h.itemLabel(id) || id; } catch { return id; }
 }
 
-function lootLive(data, lang, h) {
+function lootTotalsFromRows(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    const key = row.itemIndex ? String(row.itemIndex) : (row.itemId || 'unknown');
+    const item = map.get(key) || { itemIndex: row.itemIndex, itemId: row.itemId || '', quantity: 0, count: 0 };
+    item.quantity += Number(row.quantity || 0);
+    item.count++;
+    if (!item.itemId && row.itemId) item.itemId = row.itemId;
+    map.set(key, item);
+  }
+  return [...map.values()].sort((a, b) => (b.quantity || 0) - (a.quantity || 0));
+}
+
+function lootLive(data, lang, h, ui = {}) {
   const { I, itemImage } = h;
-  const loot = data.loot || { rows: [], totalEvents: 0, totals: [] };
+  const loot = data.loot || { rows: [], totalEvents: 0, totals: [], players: [] };
   const rows = loot.rows || [];
-  const totals = loot.totals || [];
+  const playerTotals = new Map();
+  for (const player of (Array.isArray(loot.players) ? loot.players : [])) {
+    const name = String(player?.name || '').trim();
+    if (!name) continue;
+    const totals = Array.isArray(player.totals) ? player.totals : [];
+    playerTotals.set(name.toLowerCase(), {
+      name,
+      quantity: totals.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+      count: Number(player.events || 0),
+      events: Number(player.events || 0),
+      totals,
+      server: true
+    });
+  }
+  for (const row of rows) {
+    const name = String(row.looter || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const entry = playerTotals.get(key);
+    if (entry?.server) continue;
+    if (entry) {
+      entry.quantity += Number(row.quantity || 0);
+      entry.count++;
+    } else {
+      playerTotals.set(key, { name, quantity: Number(row.quantity || 0), count: 1 });
+    }
+  }
+  const players = [...playerTotals.values()]
+    .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name));
+  const requestedPlayer = String(ui?.lootPlayer || '').trim();
+  const selectedEntry = requestedPlayer ? players.find(entry => samePlayer(entry.name, requestedPlayer)) : null;
+  const selectedPlayer = selectedEntry ? selectedEntry.name : '';
+  const filteredRows = selectedPlayer ? rows.filter(row => samePlayer(String(row.looter || '').trim(), selectedPlayer)) : rows;
+  const totals = selectedPlayer
+    ? (selectedEntry.totals?.length ? selectedEntry.totals : lootTotalsFromRows(filteredRows))
+    : (loot.totals || []);
+  const eventCount = selectedPlayer
+    ? (Number.isFinite(selectedEntry.events) ? selectedEntry.events : filteredRows.length)
+    : (loot.totalEvents || 0);
   const itemCount = totals.reduce((sum, item) => sum + (item.quantity || 0), 0);
   const identityName = data.identity?.name || '';
   const party = new Set(data.party || []);
-  let html = '<div class="metrics metrics-3">' +
+  let html = players.length
+    ? '<div class="dps-toolbar loot-toolbar loot-toolbar-top"><label class="dps-control"><span>Игрок</span>' +
+      '<select data-capture-loot-player aria-label="Игрок">' +
+      '<option value=""' + (!selectedPlayer ? ' selected' : '') + '>Все игроки</option>' +
+      players.map(entry => '<option value="' + escName(entry.name) + '"' + (entry.name === selectedPlayer ? ' selected' : '') + '>' + escName(entry.name) + '</option>').join('') +
+      '</select></label></div>'
+    : '';
+  html += '<div class="metrics metrics-3">' +
     metric(I, 'chest', numFmt(itemCount, lang), 'Предметов') +
     metric(I, 'layers', numFmt(totals.length, lang), 'Видов предметов') +
-    metric(I, 'clock', numFmt(loot.totalEvents, lang), 'Событий лута') +
+    metric(I, 'clock', numFmt(eventCount, lang), 'Событий лута') +
     '</div>';
   if (totals.length) {
     html += '<section class="panel capture-summary"><div class="panel-head"><div class="panel-title">' + I('layers') + 'Сводка по предметам</div></div>' +
@@ -521,23 +579,27 @@ function lootLive(data, lang, h) {
       }).join('') + '</div></div></section>';
   }
   html += '<section class="panel capture-log"><div class="panel-head"><div class="panel-title">' + I('chest') + 'Журнал лута</div>' +
-    '<div class="panel-tools muted">Всего: ' + numFmt(loot.totalEvents, lang) + '</div></div>';
+    '<div class="panel-tools muted">Всего: ' + numFmt(eventCount, lang) + '</div></div>';
   if (!rows.length) {
     html += '<div class="empty">Лут пока не обнаружен.</div>';
   } else {
-    html += '<div class="capture-table-wrap"><table class="table capture-table"><thead><tr>' +
-      '<th>Время</th><th>Кто лутал</th><th>Откуда</th><th>Предмет</th><th class="capture-num">Кол-во</th></tr></thead><tbody>' +
-      rows.map(row => {
-        const looterBadges = (row.looter && identityName && row.looter === identityName ? '<span class="pill capture-you">Вы</span>' : '') +
-          (row.looter && party.has(row.looter) && row.looter !== identityName ? '<span class="pill capture-party">Группа</span>' : '');
-        const itemCell = '<span class="capture-item">' + (row.itemId ? itemImage(row.itemId) : '') + '<span>' +
-          escName(row.itemId ? itemName(row.itemId, h) : 'Предмет #' + row.itemIndex) + '</span></span>';
-        return '<tr><td class="capture-time">' + clock(row.ts, lang) + '</td>' +
-          '<td><span class="capture-player">' + escName(row.looter || '—') + looterBadges + '</span></td>' +
-          '<td>' + escName(row.lootedFrom || '—') + '</td>' +
-          '<td>' + itemCell + '</td>' +
-          '<td class="capture-num">' + numFmt(row.quantity, lang) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+    if (!filteredRows.length) {
+      html += '<div class="empty">У игрока нет событий в последнем журнале.</div>';
+    } else {
+      html += '<div class="capture-table-wrap"><table class="table capture-table"><thead><tr>' +
+        '<th>Время</th><th>Кто лутал</th><th>Откуда</th><th>Предмет</th><th class="capture-num">Кол-во</th></tr></thead><tbody>' +
+        filteredRows.map(row => {
+          const looterBadges = (row.looter && identityName && row.looter === identityName ? '<span class="pill capture-you">Вы</span>' : '') +
+            (row.looter && party.has(row.looter) && row.looter !== identityName ? '<span class="pill capture-party">Группа</span>' : '');
+          const itemCell = '<span class="capture-item">' + (row.itemId ? itemImage(row.itemId) : '') + '<span>' +
+            escName(row.itemId ? itemName(row.itemId, h) : 'Предмет #' + row.itemIndex) + '</span></span>';
+          return '<tr><td class="capture-time">' + clock(row.ts, lang) + '</td>' +
+            '<td><span class="capture-player">' + escName(row.looter || '—') + looterBadges + '</span></td>' +
+            '<td>' + escName(row.lootedFrom || '—') + '</td>' +
+            '<td>' + itemCell + '</td>' +
+            '<td class="capture-num">' + numFmt(row.quantity, lang) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
   }
   html += '</section>';
   return html;

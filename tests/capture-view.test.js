@@ -329,6 +329,55 @@ test('captureLive renders item loot rows with identity and party badges and no s
   assert.match(html, /×3/);
 });
 
+test('lootLive filters rows, summary and metrics by selected player', () => {
+  const data = {
+    identity: { name: 'Hero' },
+    party: ['Ally'],
+    loot: {
+      totalEvents: 9,
+      rows: [
+        { ts: 3000, looter: 'Ally', lootedFrom: 'Chest', itemIndex: 1841, itemId: 'T4_BAG', quantity: 3 },
+        { ts: 2000, looter: 'Hero', lootedFrom: 'Corpse', itemIndex: 4123, itemId: 'T5_SWORD', quantity: 4 },
+        { ts: 1000, looter: 'Ally', lootedFrom: 'Chest', itemIndex: 1841, itemId: 'T4_BAG', quantity: 5 }
+      ],
+      totals: [
+        { itemIndex: 1841, itemId: 'T4_BAG', quantity: 7, count: 2 },
+        { itemIndex: 4123, itemId: 'T5_SWORD', quantity: 4, count: 1 },
+        { itemIndex: 9999, itemId: '', quantity: 6, count: 1 }
+      ],
+      players: [
+        { name: 'Ally', events: 6, totals: [{ itemIndex: 1841, itemId: 'T4_BAG', quantity: 12, count: 5 }, { itemIndex: 9999, itemId: '', quantity: 6, count: 1 }] },
+        { name: 'Hero', events: 3, totals: [{ itemIndex: 4123, itemId: 'T5_SWORD', quantity: 4, count: 1 }] }
+      ]
+    }
+  };
+  const all = captureLive('loot', data, 'ru', h);
+  assert.match(all, /data-capture-loot-player/);
+  assert.match(all, /<option value="" selected>Все игроки<\/option>/);
+  assert.match(all, /<option value="Ally">Ally<\/option>/);
+  assert.match(all, /<option value="Hero">Hero<\/option>/);
+  assert.match(all, /×7/);
+  assert.match(all, /T5_SWORD/);
+
+  const ally = captureLive('loot', data, 'ru', h, { lootPlayer: 'ally' });
+  assert.match(ally, /<option value="Ally" selected>Ally<\/option>/);
+  assert.match(ally, /×12/);
+  assert.match(ally, /×6/);
+  assert.match(ally, /<div class="metric-value">18<\/div>/);
+  assert.match(ally, /<div class="metric-value">6<\/div>/);
+  assert.doesNotMatch(ally, /T5_SWORD/);
+  assert.doesNotMatch(ally, /Corpse/);
+  assert.match(ally, /Chest/);
+
+  const old = captureLive('loot', {
+    ...data,
+    loot: { ...data.loot, rows: data.loot.rows.filter(row => row.looter === 'Hero') }
+  }, 'ru', h, { lootPlayer: 'Ally' });
+  assert.match(old, /×12/);
+  assert.match(old, /У игрока нет событий в последнем журнале\./);
+  assert.doesNotMatch(old, /T5_SWORD/);
+});
+
 test('captureLive renders one continuous party-only meter without bind buttons', () => {
   const data = {
     dps: {

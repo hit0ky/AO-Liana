@@ -153,3 +153,38 @@ test('capture API validates requests and exposes state', async () => {
     child.kill();
   }
 });
+
+test('capture auto-starts without an enabled overlay so session fame is tracked', async () => {
+  const child = spawn(process.execPath, [path.join(root, 'src', 'server.js')], {
+    env: {
+      ...process.env,
+      PORT: '0',
+      AVALON_DISABLE_REFRESH: '1',
+      AO_LIANA_CAPTURE_AUTOSTART: '1',
+      AO_LIANA_CAPTURE_HOST: path.join(root, '__missing_capture_host__.exe')
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    const address = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', code => reject(new Error('Server exited: ' + code)));
+      child.stdout.on('data', chunk => {
+        const match = String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/);
+        if (match) resolve(match[0]);
+      });
+    });
+    const overlay = await (await fetch(address + '/api/overlay/config')).json();
+    assert.equal(overlay.enabled, false);
+    let state = null;
+    for (let attempt = 0; attempt < 80; attempt++) {
+      state = await (await fetch(address + '/api/capture/state')).json();
+      if (state.status === 'error') break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.equal(state.status, 'error');
+    assert.equal(state.error, 'helper_missing');
+  } finally {
+    child.kill();
+  }
+});

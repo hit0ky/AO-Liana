@@ -335,6 +335,8 @@ html[data-theme="light"] .npcap-banner .btn.icon-btn{background:#fff9ec;border-c
 .dps-tab.active{color:#9fe9f5;background:linear-gradient(180deg,#1c2c3d,#16202c);border-color:#2b566a;border-bottom-color:transparent;box-shadow:inset 0 2px 0 var(--teal)}
 .dps-tabs .dps-copy{margin-left:auto;align-self:center;margin-bottom:9px}
 .dps-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:12px 17px;border-bottom:1px solid var(--line)}
+.loot-toolbar-top{align-items:center;margin-bottom:12px;padding:9px 13px;border:1px solid var(--line);border-radius:10px;background:#0f0a16}
+.loot-toolbar-top .dps-control{flex-direction:row;align-items:center;gap:9px}
 .dps-control{display:flex;flex-direction:column;gap:4px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
 .dps-control select{height:32px;min-width:150px;padding:0 10px;border:1px solid #2b4055;border-radius:8px;background:#0c131c;color:var(--text);font:inherit;font-size:12px;text-transform:none;letter-spacing:0}
 .dps-list{display:grid;gap:6px;padding:12px 17px 4px}
@@ -835,6 +837,7 @@ html[data-theme="light"] .capture-total b,html[data-theme="light"] .trade-item-q
 html[data-theme="light"] .capture-you,html[data-theme="light"] .pill.capture-you{background:#fdf1d8;border-color:#dfbd7c;color:#8a5705}
 html[data-theme="light"] .capture-party,html[data-theme="light"] .pill.capture-party{background:#e4f4f6;border-color:#8fc5cd;color:#0a6370}
 html[data-theme="light"] .dps-roster{background:#f6f8fc;border-color:var(--line)}
+html[data-theme="light"] .loot-toolbar-top{background:#f6f8fc;border-color:var(--line)}
 html[data-theme="light"] .dps-roster-label{color:var(--muted)}
 html[data-theme="light"] .dps-roster-chip{background:#e4f4f6;border-color:#8fc5cd;color:#0a6370}
 html[data-theme="light"] .dps-roster-chip.local{background:#fdf1d8;border-color:#dfbd7c;color:#8a5705}

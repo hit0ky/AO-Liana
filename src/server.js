@@ -76,6 +76,10 @@ const discord = createDiscordLink({
   guildId: process.env.AO_LIANA_DISCORD_GUILD_ID || undefined
 });
 let captureRetryAt = 0;
+// Fame and session stats depend on packet capture, so keep it running even with the overlay off.
+const captureAutoSetting = process.env.AO_LIANA_CAPTURE_AUTOSTART;
+const captureAutoStart = captureAutoSetting === '0' ? false : captureAutoSetting === '1' ? true : process.env.AVALON_DISABLE_REFRESH !== '1';
+let captureDesired = captureAutoStart;
 let clientLanguage = 'ru';
 const DESKTOP_MODE = process.env.AO_LIANA_DESKTOP === '1';
 function needsManualWindivertFix(code) {
@@ -390,7 +394,7 @@ const server = http.createServer(async (req, res) => {
           const before = overlay.get();
           const wasEnabled = before.enabled;
           const next = overlay.update(body);
-          if (next.enabled && !wasEnabled) ensureCapture(true);
+          if (next.enabled && !wasEnabled) { captureDesired = true; ensureCapture(true); }
           return send(res, 200, next);
         }
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
@@ -421,12 +425,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, withNpcap(capture.state()));
       }
       if (req.method === 'POST' && url.pathname === '/api/capture/start') {
+        captureDesired = true;
         if (typeof body.backend === 'string' && body.backend) capture.setBackend(body.backend);
         return send(res, 200, withNpcap(await capture.start(typeof body.adapter === 'string' ? body.adapter : undefined)));
       }
       if (req.method === 'POST' && url.pathname === '/api/capture/backend') return send(res, 200, withNpcap(await capture.selectBackend(typeof body.backend === 'string' ? body.backend : '')));
       if (req.method === 'POST' && url.pathname === '/api/capture/adapter') return send(res, 200, withNpcap(await capture.selectAdapter(typeof body.adapter === 'string' ? body.adapter : '')));
-      if (req.method === 'POST' && url.pathname === '/api/capture/stop') return send(res, 200, withNpcap(capture.stop()));
+      if (req.method === 'POST' && url.pathname === '/api/capture/stop') { captureDesired = false; return send(res, 200, withNpcap(capture.stop())); }
       if (req.method === 'POST' && url.pathname === '/api/capture/reset') return send(res, 200, withNpcap(capture.reset(typeof body.scope === 'string' ? body.scope : 'all')));
       if (req.method === 'POST' && url.pathname === '/api/capture/identity') return send(res, 200, withNpcap(capture.setIdentity(body)));
       if (req.method === 'POST' && url.pathname === '/api/capture/assign') return send(res, 200, withNpcap(capture.assignPlayer(body)));
@@ -517,12 +522,12 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`AO Liana: http://127.0.0.1:${server.address().port}`);
   overlay.signal();
   desktop.signal();
-  if (overlay.get().enabled) ensureCapture(true);
+  if (captureDesired) ensureCapture(true);
 });
-// Overlays need live capture: if the helper died or failed to start, retry quietly with backoff.
+// Keep live capture alive for overlays and session stats; a manual stop stays stopped.
 const captureWatch = setInterval(() => {
   const current = overlay.get();
-  if (!current.enabled) return;
+  if (!captureDesired && !current.enabled) return;
   const status = capture.status();
   if (status === 'stopped' || status === 'error') ensureCapture();
 }, 5000);

@@ -181,7 +181,7 @@ let comparison={queries:['',''],matches:null,ids:['',''],profiles:null,loading:f
 let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
-let capture={data:null,fullData:false,waitFull:false,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',backendMode:'',windivert:null,gearup:false,preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage'};
+let capture={data:null,fullData:false,waitFull:false,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',backendMode:'',windivert:null,gearup:false,preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',lootPlayer:''};
 let overlayState={config:null,loading:false,error:'',move:false,capture:null,captureShape:''};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
@@ -269,7 +269,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.8.0 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.1 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -1240,7 +1240,7 @@ async function loadComparison(ids,request=++comparisonRequest){
 }
 function renderSplit(){shell(splitBody(splitState,language,{heading,button,esc,I},splitSaves,splitLimit));}
 function captureHelpers(){return {heading,button,esc,I,itemImage,itemLabel};}
-function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,backendMode:capture.backendMode||capture.data?.backendMode||'',windivert:capture.windivert||null,gearup:capture.gearup===true,npcap:currentNpcap(),dpsTab:capture.dpsTab,dpsSort:capture.dpsSort};}
+function captureUi(){return {adapters:capture.adapters||[],adaptersError:capture.adaptersError,adapterChoice:capture.adapterChoice,identityDraft:capture.identityDraft,busy:capture.busy,backendMode:capture.backendMode||capture.data?.backendMode||'',windivert:capture.windivert||null,gearup:capture.gearup===true,npcap:currentNpcap(),dpsTab:capture.dpsTab,dpsSort:capture.dpsSort,lootPlayer:capture.lootPlayer};}
 function persistCaptureDps(){try{localStorage.setItem('avalon-dps-ui',JSON.stringify({tab:capture.dpsTab,sort:capture.dpsSort}));}catch{}}
 function renderCapture(){shell(captureShell(view,capture.data,language,captureHelpers(),captureUi()));}
 let captureStatusCache={el:null,html:''};
@@ -1252,7 +1252,7 @@ function captureLiveKey(data){
   const party=(data.party||[]).join('\u0001');
   if(view==='loot'){
     const loot=data.loot||{},rows=loot.rows||[],last=rows[0]||{},totals=loot.totals||[],first=totals[0]||{};
-    return language+'|'+(loot.totalEvents||0)+'|'+rows.length+'|'+(last.ts||'')+'|'+(last.looter||'')+'|'+(last.lootedFrom||'')+'|'+(last.itemId||'')+'|'+(last.itemIndex??'')+'|'+(last.quantity||'')+'|'+totals.length+'|'+(first.itemId||'')+'|'+(first.itemIndex??'')+'|'+(first.quantity||'')+'|'+statKey+'|'+identity+'|'+party;
+    return language+'|'+(loot.totalEvents||0)+'|'+rows.length+'|'+(last.ts||'')+'|'+(last.looter||'')+'|'+(last.lootedFrom||'')+'|'+(last.itemId||'')+'|'+(last.itemIndex??'')+'|'+(last.quantity||'')+'|'+totals.length+'|'+(first.itemId||'')+'|'+(first.itemIndex??'')+'|'+(first.quantity||'')+'|'+statKey+'|'+identity+'|'+party+'|'+capture.lootPlayer;
   }
   const enc=data.dps?.encounter;
   if(enc?.active)return '';
@@ -2535,6 +2535,10 @@ document.addEventListener('change',e=>{
   if(t.dataset.captureAssign!==undefined){const name=t.value;t.value='';if(name)void assignCaptureRow(t.dataset.captureAssign,name);return;}
   if(t.dataset.captureDpsSort!==undefined){
     if(['damage','dps','healing','hps'].includes(t.value)&&capture.dpsSort!==t.value){capture.dpsSort=t.value;persistCaptureDps();updateCaptureLive(true);}
+    return;
+  }
+  if(t.dataset.captureLootPlayer!==undefined){
+    if(capture.lootPlayer!==t.value){capture.lootPlayer=t.value;updateCaptureLive(true);}
     return;
   }
   if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}
