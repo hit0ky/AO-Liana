@@ -1,4 +1,4 @@
-AO Liana 2.8.6 for Windows x64
+AO Liana 2.8.7 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,9 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.8.6:
-- The warning popup shown when opening the Scripts section is now fully red: dark red background and border, red title, text, close icon and "Got it" button, making the account ban warning more noticeable.
+What's new in 2.8.7:
+- Hidden overlay is now fully invisible and appears for 3 seconds only when hovering a new portal, then hides again until the next new portal.
+- The top stats bar is wider and larger, sidebar section icons are bigger, the Settings button stands out more, and the data check moved from the top bar to Settings → Data check.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -157,7 +158,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.8.6 для Windows x64
+AO Liana 2.8.7 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -166,8 +167,9 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.8.6:
-- Окно предупреждения при открытии раздела «Скрипты» теперь полностью красное: тёмно-красные фон и рамка, красные заголовок, текст, крестик и кнопка «Понятно» — предупреждение о риске блокировки аккаунта стало заметнее.
+Что нового в 2.8.7:
+- Скрытый оверлей теперь полностью невидим и появляется на 3 секунды только при наведении на новый портал, после чего снова скрывается до следующего нового портала.
+- Верхняя панель статистики стала шире и крупнее, иконки разделов в боковом меню увеличены, кнопка настроек стала заметнее, а проверка данных переехала из верхней панели в «Настройки → Проверка данных».
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

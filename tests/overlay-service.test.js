@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createOverlayService } from '../src/overlay-service.js';
+import { createOverlayService, HIDDEN_REVEAL_MS } from '../src/overlay-service.js';
 
 test('overlay service sanitizes updates and emits show/hide signals', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-'));
@@ -121,6 +121,43 @@ test('overlay service keeps detected portal zone as runtime state only', () => {
     const reloaded = createOverlayService({ configPath });
     assert.equal(reloaded.live().zone, '');
     assert.equal(reloaded.get().enabled, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('hidden overlay reveals for three seconds when a new portal is detected', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-reveal-'));
+  try {
+    const configPath = path.join(dir, 'overlay.json');
+    const signals = [];
+    const service = createOverlayService({ configPath, onSignal: value => signals.push(value), revealMs: 150 });
+    assert.equal(HIDDEN_REVEAL_MS, 3000);
+
+    service.update({ enabled: true, hidden: true });
+    assert.deepEqual(signals, ['show:tr:::hidden']);
+    signals.length = 0;
+
+    service.setDetected('Zone-A');
+    assert.deepEqual(signals, ['show:tr::']);
+    await new Promise(resolve => setTimeout(resolve, 70));
+    service.setDetected('Zone-B');
+    assert.deepEqual(signals, ['show:tr::']);
+    await new Promise(resolve => setTimeout(resolve, 70));
+    assert.deepEqual(signals, ['show:tr::']);
+    await new Promise(resolve => setTimeout(resolve, 130));
+    assert.deepEqual(signals, ['show:tr::', 'show:tr:::hidden']);
+
+    service.setDetected('Zone-C');
+    assert.equal(signals[signals.length - 1], 'show:tr::');
+    service.update({ enabled: false });
+    assert.equal(signals[signals.length - 1], 'hide');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal(signals[signals.length - 1], 'hide');
+
+    service.setDetected('Zone-D');
+    assert.equal(signals[signals.length - 1], 'hide');
+    assert.equal(service.live().zone, 'Zone-D');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

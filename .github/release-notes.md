@@ -1,2 +1,4 @@
-- Окно предупреждения при открытии раздела «Скрипты» теперь полностью красное: тёмно-красные фон и рамка, красные заголовок, текст, крестик и кнопка «Понятно» — предупреждение о риске блокировки аккаунта стало заметнее.
-- The warning popup shown when opening the Scripts section is now fully red: dark red background and border, red title, text, close icon and "Got it" button, making the account ban warning more noticeable.
+- Скрытый оверлей теперь полностью невидим и появляется на 3 секунды только при наведении на новый портал, после чего снова скрывается до следующего нового портала.
+- Верхняя панель статистики стала шире и крупнее, иконки разделов в боковом меню увеличены, кнопка настроек стала заметнее, а проверка данных переехала из верхней панели в «Настройки → Проверка данных».
+- Hidden overlay is now fully invisible and appears for 3 seconds only when hovering a new portal, then hides again until the next new portal.
+- The top stats bar is wider and larger, sidebar section icons are bigger, the Settings button stands out more, and the data check moved from the top bar to Settings → Data check.

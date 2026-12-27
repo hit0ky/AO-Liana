@@ -43,20 +43,44 @@ function sanitize(patch, base) {
   return next;
 }
 
-export function createOverlayService({ configPath = '', onSignal = () => {} } = {}) {
+export const HIDDEN_REVEAL_MS = 3000;
+
+export function createOverlayService({ configPath = '', onSignal = () => {}, revealMs = HIDDEN_REVEAL_MS } = {}) {
   let config = copy(DEFAULT_OVERLAY);
   if (configPath) {
     try { config = sanitize(JSON.parse(readFileSync(configPath, 'utf8')) || {}, config); } catch { }
   }
   let live = { zone: '', at: 0 };
   let moving = false;
+  let revealTimer = null;
+  let revealUntil = 0;
+  const revealDuration = Number.isFinite(revealMs) && revealMs > 0 ? revealMs : HIDDEN_REVEAL_MS;
   const cleanZone = zone => typeof zone === 'string' ? zone.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) : '';
+  const clearReveal = () => {
+    if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
+    revealUntil = 0;
+  };
+  const revealActive = () => config.hidden && revealUntil > Date.now();
   const mainSignal = () => {
-    if (!config.enabled) { moving = false; return onSignal('hide'); }
+    if (!config.enabled) { moving = false; clearReveal(); return onSignal('hide'); }
     const coords = config.x === null || config.y === null ? '::' : ':' + config.x + ':' + config.y;
     const opacity = Math.abs(config.opacity - OVERLAY_OPACITY_DEFAULT) > 0.0001 ? ':opacity=' + config.opacity : '';
     const scale = scaleSuffix(config.scaleX, config.scaleY);
-    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + (config.hidden ? ':hidden' : '') + opacity + scale);
+    const hidden = config.hidden && !revealActive() ? ':hidden' : '';
+    onSignal('show:' + config.corner + coords + (moving ? ':move' : '') + hidden + opacity + scale);
+  };
+  const revealOnPortal = () => {
+    const now = Date.now();
+    const wasActive = revealUntil > now;
+    revealUntil = now + revealDuration;
+    if (revealTimer) clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => {
+      revealTimer = null;
+      revealUntil = 0;
+      if (config.enabled && config.hidden) mainSignal();
+    }, revealDuration);
+    if (typeof revealTimer.unref === 'function') revealTimer.unref();
+    if (!wasActive) mainSignal();
   };
   const signal = mainSignal;
   return {
@@ -64,6 +88,7 @@ export function createOverlayService({ configPath = '', onSignal = () => {} } = 
     update(patch = {}) {
       const clean = patch && typeof patch === 'object' ? patch : {};
       config = sanitize(clean, config);
+      if (!config.enabled || !config.hidden) clearReveal();
       if (configPath) {
         try { mkdirSync(path.dirname(configPath), { recursive: true }); writeFileSync(configPath, JSON.stringify(config, null, 2)); } catch { }
       }
@@ -73,7 +98,10 @@ export function createOverlayService({ configPath = '', onSignal = () => {} } = 
     live: () => ({ ...live }),
     setDetected(zone) {
       const next = cleanZone(zone);
-      if (next) live = { zone: next, at: Date.now() };
+      if (next) {
+        live = { zone: next, at: Date.now() };
+        if (config.enabled && config.hidden) revealOnPortal();
+      }
       return { ...live };
     },
     move: () => ({ active: moving }),

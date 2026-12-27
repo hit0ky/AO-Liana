@@ -2885,7 +2885,7 @@ internal sealed class OverlayWindow : Form
     private const double MinScale = 0.5;
     private const double MaxScale = 2.0;
     private const double OpacityLevel = 0.85;
-    private const double HiddenOpacityLevel = 0.1;
+    private const double HiddenOpacityLevel = 0.0;
     private const double FollowTau = 0.038;
     private const string RenderHostClass = "Chrome_RenderWidgetHostHWND";
     private const int GwlExStyle = -20;
@@ -2991,7 +2991,7 @@ internal sealed class OverlayWindow : Form
             OverlayForeground.ApplyLayer(this, appOwner, overApp);
             if (!Visible) Show();
             OverlayForeground.ApplyLayer(this, appOwner, overApp);
-            hoverHot = !moveMode && CursorOverToggle();
+            hoverHot = !moveMode && !hidden && CursorOverToggle();
             SyncClickThrough();
             ApplyOpacity();
             hoverTimer.Start();
@@ -3019,7 +3019,7 @@ internal sealed class OverlayWindow : Form
 
     private void ApplyOpacity()
     {
-        double next = hidden && !moveMode && !hoverHot
+        double next = hidden && !moveMode
             ? HiddenOpacityLevel
             : (moveMode || hoverHot ? Math.Max(OpacityLevel, opacityLevel) : opacityLevel);
         if (Math.Abs(Opacity - next) > 0.001) Opacity = next;
@@ -3208,7 +3208,7 @@ internal sealed class OverlayWindow : Form
 
     private void OnHoverTick()
     {
-        if (!active || moveMode || IsDisposed || !Visible) return;
+        if (!active || moveMode || hidden || IsDisposed || !Visible) return;
         bool hot = CursorOverToggle();
         if (hot == hoverHot) return;
         hoverHot = hot;

@@ -484,6 +484,13 @@ export function settingsBody(settings, prefs = {}, h = {}) {
           '</div>' +
         '</div>' +
       '</section>' +
+      '<section class="panel settings-panel settings-core" id="settings-sync-panel">' +
+        staticPanelHead(I, esc, 'refresh', t('Проверка данных')) +
+        '<div class="settings-core-body settings-sync-body">' +
+          '<p class="muted settings-hint">' + esc(t('Статус локальных данных и серверов Albion. Нажмите, чтобы проверить и обновить сейчас.')) + '</p>' +
+          '<button class="sync-status settings-sync-status" id="sync-status" type="button" data-action="sync-now"></button>' +
+        '</div>' +
+      '</section>' +
     '</div>' +
     '<details class="panel settings-panel settings-accordion capture-adapter-settings" id="capture-adapter-panel"' + isOpen('capture-adapter-panel') + '>' + captureAdapterBody(prefs.capture || {}, h) + '</details>' +
     '<details class="panel settings-panel settings-accordion update-panel" id="update-panel"' + isOpen('update-panel') + '>' + updatePanelBody(prefs.update, prefs, h) + '</details>' +
