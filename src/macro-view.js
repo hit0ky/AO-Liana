@@ -170,6 +170,15 @@ export function macroWarningBody(language = 'ru', helpers = {}) {
     '</div>';
 }
 
+export function macroEntryNoticeBody(language = 'ru', helpers = {}) {
+  const t = value => translate(value, language);
+  const esc = helpers.esc || defaultEsc;
+  return '<div class="macro-entry-notice">' +
+    macroWarningBody(language, helpers) +
+    '<label class="macro-entry-hide"><input type="checkbox" data-macro-notice-hide><span>' + esc(t('Не показывать больше')) + '</span></label>' +
+    '</div>';
+}
+
 export function macroStepRowHtml(step, language = 'ru', helpers = {}) {
   const safe = normalizeStep(step);
   const t = value => translate(value, language);

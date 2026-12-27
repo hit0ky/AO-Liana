@@ -15,7 +15,7 @@ import { collectBuffAlerts, buffAlertHtml, buffAlertDisplayMs } from './buff-ale
 import { metaBody, metaResultsHtml, metaAutocompleteHtml, weaponIndex, searchWeapons, weaponLabel, META_SLOTS, favoriteBuildKey, readMetaFavorites, writeMetaFavorites, createMetaFavorite, MAX_META_FAVORITES } from './meta-view.js';
 import { routePlannerBody, routeNotificationsHtml, activeRouteTimers, routeTimerView, historyRoutes, historyDetailHtml, ROUTE_TIMER_WARN_MS } from './route-view.js';
 import { marketBody, marketAutocompleteHtml, marketResultsHtml, marketSearchIndex, searchMarketItems, marketItemLabel, marketTierChoices } from './market-view.js';
-import { normalizeMacros, normalizeMacroKey, rotationEditorBody, macroWarningBody, macrosViewBody, nextMacroTrigger, macroStepRowHtml, MACRO_ROTATION_MODES, MAX_MACRO_ROTATIONS, MAX_MACRO_STEPS } from './macro-view.js';
+import { normalizeMacros, normalizeMacroKey, rotationEditorBody, macroWarningBody, macroEntryNoticeBody, macrosViewBody, nextMacroTrigger, macroStepRowHtml, MACRO_ROTATION_MODES, MAX_MACRO_ROTATIONS, MAX_MACRO_STEPS } from './macro-view.js';
 import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
@@ -191,6 +191,7 @@ let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',s
 let desktopSettings={data:null,error:'',loading:false};
 let macroState={data:normalizeMacros(null),loaded:false,loading:false,error:''};
 let pendingMacroEnable=null,pendingMacroDelete='';
+const MACROS_NOTICE_HIDDEN_KEY='avalon-macros-notice-hidden';
 let updateState={data:null,error:'',polling:false,timer:null,busy:false,autoApply:false};
 let discordState={url:'https://discord.gg/J4mpNpfyCP',loading:false};
 let npcapDismissed=false;
@@ -278,7 +279,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.8.4 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.5 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -526,6 +527,7 @@ function setLanguage(next){
 }
 function closeModal(){
   if(uninstallState.busy||welcomeOpen)return;
+  if($('#modal-root [data-macro-notice-hide]')?.checked){try{localStorage.setItem(MACROS_NOTICE_HIDDEN_KEY,'1');}catch{}}
   const restoreMacro=Boolean(pendingMacroEnable);
   pendingMacroEnable=null;pendingMacroDelete='';
   if(restoreMacro&&view==='settings')renderSettings();
@@ -2301,6 +2303,12 @@ function openMacroWarning(pending){
     '<div class="modal-actions"><button class="btn" type="button" data-action="close">'+esc(translate('Отмена',language))+'</button>'+
     '<button class="btn danger" type="submit">'+esc(translate('Я понимаю, включить',language))+'</button></div>','macro-confirm','macro-modal');
 }
+function macrosNoticeHidden(){try{return localStorage.getItem(MACROS_NOTICE_HIDDEN_KEY)==='1';}catch{return false;}}
+function showMacrosNotice(){
+  if(!macrosAvailable()||macrosNoticeHidden())return;
+  modal(translate('Предупреждение',language),macroEntryNoticeBody(language,{esc})+
+    '<div class="modal-actions"><button class="btn primary" type="submit">'+esc(translate('Понятно',language))+'</button></div>','macro-entry-notice','macro-modal');
+}
 function openRotationEditor(rotation,isNew=false){
   modal(isNew?'Новая ротация':'Изменить ротацию',rotationEditorBody(rotation,language,{esc,I}),'macro-rotation','macro-modal');
 }
@@ -2639,6 +2647,7 @@ document.addEventListener('click',e=>{
     syncViewPolling();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)void refreshCaptureAdapters(true,false);}
     if(view==='macros'){void refreshMacros(true);}
+    if(targetView==='macros')showMacrosNotice();
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
     if(view==='trades')refreshTradesNow();
@@ -2853,6 +2862,7 @@ document.addEventListener('focusout',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
+  if(f.dataset.form==='macro-entry-notice'){closeModal();return;}
   if(f.dataset.form==='macro-confirm'){
     const pending=pendingMacroEnable;pendingMacroEnable=null;
     if(!pending){closeModal();return;}

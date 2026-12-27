@@ -1,6 +1,2 @@
-- Добавлен раздел «Скрипты»: Q-спамер и свои авто-ротации с запуском по горячей клавише (удержание, переключатель или нажатие). При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта, ответственность вы берёте на себя.
-- Добавлен чекер цен: выберите любой предмет и тир, чтобы увидеть текущую цену во всех городах и на Чёрном рынке.
-- Исправлено: тема оверлея теперь синхронизируется с темой приложения.
-- Added a Scripts section with a Q spammer and custom auto-rotations triggered by a hotkey (hold, toggle or press). Enabling them shows a warning that this may be considered cheating and lead to an account ban, and you take full responsibility.
-- Added a market price checker: pick any item and tier to see its current price across all cities and the Black Market.
-- Fixed the overlay theme not following the app theme.
+- При открытии раздела «Скрипты» теперь показывается всплывающее предупреждение о возможном читерстве и блокировке аккаунта; галочка «Не показывать больше» отключает его, иначе оно появляется при каждом открытии раздела.
+- Opening the Scripts section now shows a popup warning about possible cheating and account suspension; the "Don't show again" checkbox hides it, otherwise it appears every time you open the section.

@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.8.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.8.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.5/AO-Liana-2.8.5-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.8.4:** New Scripts section with a Q spammer and custom auto-rotations bound to a hotkey (with a warning about possible account bans), a market price checker for any item and tier across all cities and the Black Market, and overlay theme sync with the app theme.
+**What's new in 2.8.5:** Opening the Scripts section now shows a popup warning about possible cheating and account bans; check "Don't show again" to hide it, otherwise it appears every time you open the section.
 
 ## Features
 
@@ -18,7 +18,7 @@ A Windows desktop companion for **Albion Online**.
 - **Player Statistics** — fame, kills, deaths and assists in kills, builds, victim inventory, PvP finances, weapon winrate and player comparison.
 - **Crafting Calculator** — item search, tiers, enchantments, resource return with a clear quantity and silver amount to buy after return, focus accounting, Liana's best-city recommendation and automatically selected best crafting city, best parameters, Black Market prices and saved crafts.
 - **Market prices** — search any item, pick its tier and see current prices across Caerleon, Bridgewatch, Fort Sterling, Lymhurst, Martlock, Thetford, Brecilien and the Black Market.
-- **Scripts** — optional Q spammer and up to 20 custom auto-rotations (up to 12 key steps) triggered by a hotkey in hold, toggle or press mode; keys are sent through Windows input only while Albion Online is in the foreground. Enabling shows a warning that this may be considered cheating and lead to an account ban — you take full responsibility.
+- **Scripts** — optional Q spammer and up to 20 custom auto-rotations (up to 12 key steps) triggered by a hotkey in hold, toggle or press mode; keys are sent through Windows input only while Albion Online is in the foreground. Enabling shows a warning that this may be considered cheating and lead to an account ban — you take full responsibility. Opening the section shows a warning popup every time unless you check "Don't show again".
 - **Loot Splitter** — split silver between participants with guild tax, bonuses and saved splits.
 - **Loot Logger & DPS Meter** — loot log, passive capture and a party-only damage meter for you and your current group with weapon colors, top and personal stats tabs, and a one-click "Copy for chat" fight summary; the fight persists until manual reset. All Npcap adapters, including VPN/TUN, virtual and inactive ones, are listed in **Settings → Traffic capture** for manual selection; Npcap installation is optional (official installer with UAC or install from file).
 - **Trade History** — completed trades with partner, items and silver in both directions; favorites are kept separately.
@@ -36,7 +36,7 @@ No game memory reading, client injection or modification, or game file changes. 
 
 ## Installation
 
-1. Download [`AO-Liana-2.8.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.8.5-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.5/AO-Liana-2.8.5-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -82,15 +82,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.8.4** release archives:
+For the **v2.8.5** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.4-Windows-x64.zip` | 39,358,848 bytes | `04a0dc0beb90f50f53130b7879b4d1691e73884e740aae3b94e8ac1d418cb9f1` |
-| `AO-Liana-2.8.4-Source.zip` | 3,267,746 bytes | `2e084330a9b15b3506970bc5c356dd1364ef1d687be000b96f95cdafbe2da917` |
+| `AO-Liana-2.8.5-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.5-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.4-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.5-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -111,9 +111,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.8.4 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.8.5 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.5/AO-Liana-2.8.5-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.8.4:** Новый раздел «Скрипты» — Q-спамер и свои авто-ротации по горячей клавише с предупреждением о возможном бане; чекер цен на любой предмет и тир по всем городам и Чёрному рынку; тема оверлея теперь синхронизируется с темой приложения.
+**Что нового в 2.8.5:** При открытии раздела «Скрипты» теперь показывается всплывающее предупреждение о возможном читерстве и блокировке аккаунта; галочка «Не показывать больше» отключает его, иначе оно появляется при каждом открытии раздела.
 
 ## Возможности
 
@@ -123,7 +123,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 - **Статистика игроков** — слава, убийства, смерти и ассисты в убийствах, билды, инвентарь жертвы, финансы PvP, винрейт оружия и сравнение игроков.
 - **Калькулятор крафта** — поиск предметов, тиры, зачарования, возврат ресурсов с понятным количеством и суммой к покупке с учётом возврата, учёт фокуса, подсказка Лианы о лучшем городе и автоматический выбор лучшего города крафта, лучшие параметры, цены Чёрного рынка и сохранённые расчёты.
 - **Цены на рынке** — поиск любого предмета, выбор тира и текущие цены в Керлеоне, Бриджвотче, Форт-Стерлинге, Лимхёрсте, Мартлоке, Тетфорде, Бресилиене и на Чёрном рынке.
-- **Скрипты** — опциональные Q-спамер и до 20 своих авто-ротаций (до 12 шагов) с запуском по горячей клавише в режиме удержания, переключателя или нажатия; клавиши отправляются через системный ввод Windows только когда окно Albion Online активно. При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта, — ответственность вы берёте на себя.
+- **Скрипты** — опциональные Q-спамер и до 20 своих авто-ротаций (до 12 шагов) с запуском по горячей клавише в режиме удержания, переключателя или нажатия; клавиши отправляются через системный ввод Windows только когда окно Albion Online активно. При включении показывается предупреждение, что это может считаться читом и привести к блокировке аккаунта, — ответственность вы берёте на себя. При открытии раздела каждый раз показывается всплывающее предупреждение, пока не отмечена галочка «Не показывать больше».
 - **Лут-сплитер** — деление серебра между участниками с казной, бонусами и сохранёнными расчётами.
 - **Лут-логер и DPS-метр** — добыча, пассивный захват и партийный метр урона для вас и текущей группы с цветами оружия, вкладками топа и личной статистики и кнопкой «Скопировать для чата» для быстрой сводки боя; бой сохраняется до ручного сброса. Все адаптеры Npcap, включая VPN/TUN, виртуальные и неактивные, показываются в разделе **«Настройки → Захват трафика»** для ручного выбора; установка Npcap опциональна (официальный установщик с UAC или установка из файла).
 - **История трейдов** — завершённые сделки с партнёром, предметами и серебром в обе стороны; избранное хранится отдельно.
@@ -141,7 +141,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.8.4-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.4/AO-Liana-2.8.4-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.8.5-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.5/AO-Liana-2.8.5-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -187,15 +187,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.8.4**:
+Для архивов релиза **v2.8.5**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.4-Windows-x64.zip` | 39,358,848 bytes | `04a0dc0beb90f50f53130b7879b4d1691e73884e740aae3b94e8ac1d418cb9f1` |
-| `AO-Liana-2.8.4-Source.zip` | 3,267,746 bytes | `2e084330a9b15b3506970bc5c356dd1364ef1d687be000b96f95cdafbe2da917` |
+| `AO-Liana-2.8.5-Windows-x64.zip` | pending | pending |
+| `AO-Liana-2.8.5-Source.zip` | pending | pending |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.4-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.5-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

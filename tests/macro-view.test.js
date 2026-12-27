@@ -5,7 +5,7 @@ import {
   MAX_MACRO_ROTATIONS, MAX_MACRO_STEPS, MIN_SPAM_INTERVAL, MAX_SPAM_INTERVAL, MAX_STEP_DELAY,
   normalizeMacroKey, normalizeMacros, macroKeyLabel, macroModeLabel,
   macroKeyOptions, macroTriggerOptions, macroModeOptions, macroRotationSummary,
-  macroWarningBody, macroStepRowHtml, rotationEditorBody, macrosPanelBody, macrosViewBody, nextMacroTrigger
+  macroWarningBody, macroEntryNoticeBody, macroStepRowHtml, rotationEditorBody, macrosPanelBody, macrosViewBody, nextMacroTrigger
 } from '../src/macro-view.js';
 import { translate } from '../src/i18n.js';
 
@@ -156,6 +156,17 @@ test('macro warning body includes cheat, ban and responsibility text in every la
   assert.match(es, /responsabilidad/);
 });
 
+test('macro entry notice renders warning and hide checkbox in every language', () => {
+  for (const [language, label] of [['ru', 'Не показывать больше'], ['en', 'Don&#39;t show again'], ['de', 'Nicht mehr anzeigen'], ['es', 'No mostrar más']]) {
+    const html = macroEntryNoticeBody(language, helpers);
+    assert.match(html, /class="macro-warning-copy"/);
+    assert.match(html, /data-macro-notice-hide/);
+    assert.ok(html.includes(label), language + ' missing ' + label);
+  }
+  assert.match(macroEntryNoticeBody('ru', helpers), /блокировке аккаунта/);
+  assert.match(macroEntryNoticeBody('en', helpers), /account suspension/);
+});
+
 test('macro panel renders warning, spammer controls, rotations and escaping', () => {
   const html = macrosPanelBody({
     spammer: { enabled: true, trigger: 'F2', mode: 'toggle', intervalMs: 80 },
@@ -276,7 +287,7 @@ test('macro UI strings are translated in all supported languages', () => {
     'Использование может считаться читом и привести к бану. Вы берёте ответственность на себя.',
     'Спамер и авто-ротации могут считаться читом. Возможна блокировка аккаунта. Используя их, вы берёте всю ответственность на себя.',
     'Q-спамер', 'Свои ротации', 'Предупреждение', 'Я понимаю, включить',
-    'Скрипты',
+    'Скрипты', 'Не показывать больше',
     'Эта горячая клавиша уже используется', 'Ротация удалена'
   ];
   for (const language of ['en', 'de', 'es']) {

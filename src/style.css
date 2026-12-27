@@ -2249,6 +2249,9 @@ html[data-theme="orange"].app-transparent #modal-root .modal-back{background:rgb
 .macro-step-remove{align-self:end;color:var(--red)}
 .macro-step-remove:hover{background:#2a121c;border-color:#7a3348;color:#ff9aa6}
 .macro-modal{width:min(560px,100%)}
+.macro-entry-notice{display:grid;gap:14px}
+.macro-entry-hide{display:inline-flex;align-items:center;gap:8px;width:fit-content;cursor:pointer;font-size:13px;color:var(--text-2)}
+.macro-entry-hide input{margin:0}
 html[data-theme="light"] .macro-warning{border-color:#d9bd7e;background:#fdf5e3;color:#7a5307}
 html[data-theme="light"] .macro-card{background:#f8fafd;border-color:var(--line)}
 html[data-theme="light"] .macro-enable{background:transparent;border:0}
