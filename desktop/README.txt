@@ -1,4 +1,4 @@
-AO Liana 2.8.5 for Windows x64
+AO Liana 2.8.6 for Windows x64
 ================================
 
 ENGLISH
@@ -10,8 +10,8 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.8.5:
-- Opening the Scripts section now shows a popup warning about possible cheating and account suspension. Check "Don't show again" to hide it; otherwise it appears every time you open the section.
+What's new in 2.8.6:
+- The warning popup shown when opening the Scripts section is now fully red: dark red background and border, red title, text, close icon and "Got it" button, making the account ban warning more noticeable.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -94,7 +94,7 @@ In the Scripts section you can enable an optional Q spammer and custom
 auto-rotations triggered by a hotkey while Albion Online is active. Keys are
 sent through Windows input; enabling shows a warning that this may be
 considered cheating and lead to an account ban, and you take full responsibility.
-Opening the section shows a warning popup each time unless you check
+Opening the section shows a red warning popup each time unless you check
 "Don't show again".
 
 In Player Statistics, expand any kill or death card to see detailed information:
@@ -157,7 +157,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.8.5 для Windows x64
+AO Liana 2.8.6 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -166,8 +166,8 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.8.5:
-- При открытии раздела «Скрипты» теперь показывается всплывающее предупреждение о возможном читерстве и блокировке аккаунта. Галочка «Не показывать больше» отключает его; иначе оно появляется при каждом открытии раздела.
+Что нового в 2.8.6:
+- Окно предупреждения при открытии раздела «Скрипты» теперь полностью красное: тёмно-красные фон и рамка, красные заголовок, текст, крестик и кнопка «Понятно» — предупреждение о риске блокировки аккаунта стало заметнее.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -252,7 +252,7 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 Клавиши отправляются через системный ввод Windows; при включении
 показывается предупреждение, что это может считаться читом и привести
 к блокировке аккаунта, ответственность вы берёте на себя.
-При открытии раздела каждый раз показывается всплывающее предупреждение,
+При открытии раздела каждый раз показывается красное всплывающее предупреждение,
 пока не отмечена галочка «Не показывать больше».
 
 В статистике игроков раскройте любую карточку убийства или смерти, чтобы

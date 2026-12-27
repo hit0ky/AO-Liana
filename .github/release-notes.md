@@ -1,2 +1,2 @@
-- При открытии раздела «Скрипты» теперь показывается всплывающее предупреждение о возможном читерстве и блокировке аккаунта; галочка «Не показывать больше» отключает его, иначе оно появляется при каждом открытии раздела.
-- Opening the Scripts section now shows a popup warning about possible cheating and account suspension; the "Don't show again" checkbox hides it, otherwise it appears every time you open the section.
+- Окно предупреждения при открытии раздела «Скрипты» теперь полностью красное: тёмно-красные фон и рамка, красные заголовок, текст, крестик и кнопка «Понятно» — предупреждение о риске блокировки аккаунта стало заметнее.
+- The warning popup shown when opening the Scripts section is now fully red: dark red background and border, red title, text, close icon and "Got it" button, making the account ban warning more noticeable.

@@ -2252,6 +2252,23 @@ html[data-theme="orange"].app-transparent #modal-root .modal-back{background:rgb
 .macro-entry-notice{display:grid;gap:14px}
 .macro-entry-hide{display:inline-flex;align-items:center;gap:8px;width:fit-content;cursor:pointer;font-size:13px;color:var(--text-2)}
 .macro-entry-hide input{margin:0}
+#modal-root .modal.macro-entry-modal{background:linear-gradient(160deg,#2b0b12,#1a060b);border-color:#8f2635;box-shadow:0 18px 70px #000a,0 0 0 1px #ff596b26}
+#modal-root .macro-entry-modal .panel-head{background:linear-gradient(90deg,#361017,#22090e);border-color:#7e2433}
+#modal-root .macro-entry-modal h2,#modal-root .macro-entry-modal .macro-warning-copy,#modal-root .macro-entry-modal .macro-warning-copy p,#modal-root .macro-entry-modal .macro-entry-hide{color:#ff7b88}
+#modal-root .macro-entry-modal .macro-warning-copy b{color:#ff9aa4}
+#modal-root .macro-entry-modal .macro-entry-hide input{accent-color:#ff596b}
+#modal-root .macro-entry-modal .btn.icon-btn{background:#361017;border-color:#7e2433;color:#ff9aa4}
+#modal-root .macro-entry-modal .btn.primary{background:linear-gradient(135deg,#ef4659,#b82438);border-color:#ff7b88;color:#fff;box-shadow:0 3px 15px #ff596b44}
+#modal-root .macro-entry-modal .btn.primary:hover{background:linear-gradient(135deg,#ff596b,#c92f43);box-shadow:0 4px 18px #ff596b55}
+html[data-theme="light"] #modal-root .modal.macro-entry-modal{background:linear-gradient(160deg,#fff1f3,#ffe1e6);border-color:#d66a78;box-shadow:0 18px 60px #7c1e2a22,0 0 0 1px #d66a7826}
+html[data-theme="light"] #modal-root .macro-entry-modal .panel-head{background:linear-gradient(90deg,#ffe0e5,#ffd4da);border-color:#e3a1ab}
+html[data-theme="light"] #modal-root .macro-entry-modal h2,html[data-theme="light"] #modal-root .macro-entry-modal .macro-warning-copy,html[data-theme="light"] #modal-root .macro-entry-modal .macro-warning-copy p,html[data-theme="light"] #modal-root .macro-entry-modal .macro-entry-hide{color:#b81d32}
+html[data-theme="light"] #modal-root .macro-entry-modal .macro-warning-copy b{color:#9c1024}
+html[data-theme="light"] #modal-root .macro-entry-modal .btn.icon-btn{background:#ffe0e5;border-color:#e3a1ab;color:#9c1024}
+html[data-theme="light"] #modal-root .macro-entry-modal .btn.primary{background:linear-gradient(135deg,#e13b50,#b11f33);border-color:#c93246;color:#fff;box-shadow:0 3px 13px #cf334522}
+html[data-theme="light"] #modal-root .macro-entry-modal .btn.primary:hover{background:linear-gradient(135deg,#ef4b5f,#c4273c);box-shadow:0 4px 16px #cf334533}
+html.app-transparent #modal-root .modal.macro-entry-modal{background:linear-gradient(160deg,rgba(52,12,20,.92),rgba(24,6,10,.94))!important;border-color:rgba(143,38,53,.85)!important}
+html[data-theme="light"].app-transparent #modal-root .modal.macro-entry-modal{background:linear-gradient(160deg,rgba(255,235,238,.94),rgba(255,219,225,.94))!important;border-color:rgba(214,106,120,.8)!important}
 html[data-theme="light"] .macro-warning{border-color:#d9bd7e;background:#fdf5e3;color:#7a5307}
 html[data-theme="light"] .macro-card{background:#f8fafd;border-color:var(--line)}
 html[data-theme="light"] .macro-enable{background:transparent;border:0}

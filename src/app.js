@@ -279,7 +279,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.8.5 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.6 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'</button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button><button class="sync-status" id="sync-status" data-action="sync-now"></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;
@@ -2307,7 +2307,7 @@ function macrosNoticeHidden(){try{return localStorage.getItem(MACROS_NOTICE_HIDD
 function showMacrosNotice(){
   if(!macrosAvailable()||macrosNoticeHidden())return;
   modal(translate('Предупреждение',language),macroEntryNoticeBody(language,{esc})+
-    '<div class="modal-actions"><button class="btn primary" type="submit">'+esc(translate('Понятно',language))+'</button></div>','macro-entry-notice','macro-modal');
+    '<div class="modal-actions"><button class="btn primary" type="submit">'+esc(translate('Понятно',language))+'</button></div>','macro-entry-notice','macro-modal macro-entry-modal');
 }
 function openRotationEditor(rotation,isNew=false){
   modal(isNew?'Новая ротация':'Изменить ротацию',rotationEditorBody(rotation,language,{esc,I}),'macro-rotation','macro-modal');
