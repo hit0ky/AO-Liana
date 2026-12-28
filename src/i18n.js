@@ -294,7 +294,7 @@ const en = {
   'Свернуть оверлей':'Collapse overlay','Развернуть оверлей':'Expand overlay',
   'Свернуть в полоску':'Collapse to strip','Оверлей свёрнут в полоску':'Overlay collapsed to strip','Оверлей развёрнут':'Overlay expanded',
   'Не удалось сохранить настройки оверлея':'Could not save overlay settings','Не удалось загрузить настройки оверлея':'Could not load overlay settings',
-  'Наведите курсор на портал в игре':'Hover the cursor over a portal in the game','Зона не найдена':'Zone not found',
+  'Наведите курсор на локацию или портал в игре':'Hover the cursor over a zone or portal in the game','Зона':'Zone','Зона не найдена':'Zone not found',
   'Скрытие':'Stealth','Скрытие включено':'Stealth enabled','Скрытие выключено':'Stealth disabled',
   'Напоминать об окончании эффектов':'Remind when effects are ending',
   'Лиана подскажет, когда эффект или еда скоро закончатся.':'Liana will remind you when an effect or food buff is about to end.',
@@ -656,6 +656,11 @@ const en = {
   "Введите название ротации": "Enter a rotation name",
   "Добавьте хотя бы один шаг": "Add at least one step",
   "Нужен хотя бы один шаг": "At least one step is required",
+  "Ближайший город": "Nearest city",
+  "Биом": "Biome",
+  "Город чёрной зоны": "Black zone city",
+  "Выход в Дороги Авалона": "Exit to Roads of Avalon",
+  "Туманы": "Mists",
 };
 
 const de = {
@@ -954,7 +959,7 @@ const de = {
   'Свернуть оверлей':'Overlay einklappen','Развернуть оверлей':'Overlay ausklappen',
   'Свернуть в полоску':'Zu Leiste einklappen','Оверлей свёрнут в полоску':'Overlay zur Leiste eingeklappt','Оверлей развёрнут':'Overlay ausgeklappt',
   'Не удалось сохранить настройки оверлея':'Overlay-Einstellungen konnten nicht gespeichert werden','Не удалось загрузить настройки оверлея':'Overlay-Einstellungen konnten nicht geladen werden',
-  'Наведите курсор на портал в игре':'Bewege den Mauszeiger über ein Portal im Spiel','Зона не найдена':'Zone nicht gefunden',
+  'Наведите курсор на локацию или портал в игре':'Bewege den Mauszeiger über eine Zone oder ein Portal im Spiel','Зона':'Zone','Зона не найдена':'Zone nicht gefunden',
   'Скрытие':'Tarnung','Скрытие включено':'Tarnung aktiviert','Скрытие выключено':'Tarnung deaktiviert',
   'Напоминать об окончании эффектов':'Erinnern, wenn Effekte ablaufen',
   'Лиана подскажет, когда эффект или еда скоро закончатся.':'Liana erinnert dich, wenn ein Effekt oder Essen bald abläuft.',
@@ -1316,6 +1321,11 @@ const de = {
   "Введите название ротации": "Gib einen Rotationsnamen ein",
   "Добавьте хотя бы один шаг": "Füge mindestens einen Schritt hinzu",
   "Нужен хотя бы один шаг": "Mindestens ein Schritt ist erforderlich",
+  "Ближайший город": "Nächste Stadt",
+  "Биом": "Biom",
+  "Город чёрной зоны": "Stadt der schwarzen Zone",
+  "Выход в Дороги Авалона": "Ausgang zu den Straßen von Avalon",
+  "Туманы": "Nebel",
 };
 
 const es = {
@@ -1614,7 +1624,7 @@ const es = {
   'Свернуть оверлей':'Contraer overlay','Развернуть оверлей':'Expandir overlay',
   'Свернуть в полоску':'Contraer a franja','Оверлей свёрнут в полоску':'Overlay contraído a franja','Оверлей развёрнут':'Overlay expandido',
   'Не удалось сохранить настройки оверлея':'No se pudieron guardar los ajustes del overlay','Не удалось загрузить настройки оверлея':'No se pudieron cargar los ajustes del overlay',
-  'Наведите курсор на портал в игре':'Pasa el cursor sobre un portal en el juego','Зона не найдена':'Zona no encontrada',
+  'Наведите курсор на локацию или портал в игре':'Pasa el cursor sobre una zona o un portal en el juego','Зона':'Zona','Зона не найдена':'Zona no encontrada',
   'Скрытие':'Sigilo','Скрытие включено':'Sigilo activado','Скрытие выключено':'Sigilo desactivado',
   'Напоминать об окончании эффектов':'Avisar cuando los efectos estén por terminar',
   'Лиана подскажет, когда эффект или еда скоро закончатся.':'Liana te avisará cuando un efecto o la comida estén a punto de terminar.',
@@ -1974,6 +1984,11 @@ const es = {
   "Введите название ротации": "Introduce un nombre para la rotación",
   "Добавьте хотя бы один шаг": "Añade al menos un paso",
   "Нужен хотя бы один шаг": "Se requiere al menos un paso",
+  "Ближайший город": "Ciudad más cercana",
+  "Биом": "Bioma",
+  "Город чёрной зоны": "Ciudad de zona negra",
+  "Выход в Дороги Авалона": "Salida a los Caminos de Avalon",
+  "Туманы": "Brumas",
 };
 
 export const LANGUAGES = ['ru', 'en', 'de', 'es'];

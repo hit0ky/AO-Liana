@@ -157,7 +157,7 @@ const fmt = n => Number(n||0).toLocaleString(localeOf(language), {maximumFractio
 const uid = () => Math.random().toString(36).slice(2,10);
 const reduceMotion = () => simplifiedUi || perfPrefs.animations===false || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const types = {black:'Чёрная зона',royal:'Королевская зона',tunnel:'Туннель',ho:'Укрытие',
-  breci:'Брецилен','gold port':'Золотой портал','gold portal':'Золотой портал'};
+  breci:'Brecilien','gold port':'Золотой портал','gold portal':'Золотой портал'};
 const typeName = t => String(t||'').split(',').map(p=>types[p.trim().toLowerCase()]||p.trim()).filter(Boolean).join(' · ')||'Другая зона';
 const chestNames = {'Big Gold Chest':'Большой золотой','Small Gold Chest':'Малый золотой','Blue Chest':'Синий','Green Chest':'Зелёный'};
 const localIcons=new Set(['T4_BAG','T4_CLOTH','T4_LEATHER','T4_METALBAR','T4_WOOD','T4_MAIN_SWORD','T4_MAIN_FIRESTAFF','T4_2H_BOW','T4_MAIN_HOLYSTAFF','T4_2H_INFERNOSTAFF','T4_2H_CLEAVER_HELL','T4_2H_CLAYMORE']);
@@ -279,7 +279,7 @@ function shell(body){
       '<a class="discord-id" id="discord-link" href="'+esc(discordState.url)+'" target="_blank" rel="noopener noreferrer" title="Открыть Discord-сервер AO Liana" aria-label="Открыть Discord-сервер AO Liana">'+I('discord','icon discord-mark')+'<span><strong>AO Liana</strong></span></a>'+
       '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
     '</div></div>'+
-    '<div class="side-foot">AO Liana · v2.8.7 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
+    '<div class="side-foot">AO Liana · v2.8.8 <span class="side-author">by hit0ky &amp; platinum</span></div></div></aside>'+
     '<main class="workspace"><header class="topbar"><div class="top-stats" id="top-stats"></div><div class="top-actions"><button class="topbar-settings'+(view==='settings'?' active':'')+'" id="settings-button" type="button" data-view="settings" title="Настройки" aria-label="Настройки">'+I('settings')+'<span>Настройки</span></button><button class="update-pill" id="update-pill" data-action="update-open" hidden></button></div></header><div id="npcap-banner-slot"></div><div class="content">'+tabs+body+'</div></main></div>'+
     '<input type="file" id="npcap-file-global" accept=".exe,application/x-msdownload,application/octet-stream" hidden>';
   pendingViewEnter=false;

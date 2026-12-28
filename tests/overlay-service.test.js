@@ -101,11 +101,11 @@ test('overlay service keeps detected portal zone as runtime state only', () => {
   try {
     const configPath = path.join(dir, 'overlay.json');
     const service = createOverlayService({ configPath });
-    assert.equal(service.live().zone, '');
-    assert.equal(service.live().at, 0);
+    assert.deepEqual(service.live(), { zone: '', at: 0, kind: '' });
 
     const detected = service.setDetected('  Cases-Ugumlos\u0007 ');
     assert.equal(detected.zone, 'Cases-Ugumlos');
+    assert.equal(detected.kind, 'avalon');
     assert.equal(typeof detected.at, 'number');
     assert.deepEqual(service.live(), detected);
 
@@ -158,6 +158,77 @@ test('hidden overlay reveals for three seconds when a new portal is detected', a
     service.setDetected('Zone-D');
     assert.equal(signals[signals.length - 1], 'hide');
     assert.equal(service.live().zone, 'Zone-D');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('overlay service tracks ordinary and avalon kinds for detected zones', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-kind-'));
+  try {
+    const configPath = path.join(dir, 'overlay.json');
+    const service = createOverlayService({ configPath });
+    assert.deepEqual(service.live(), { zone: '', at: 0, kind: '' });
+
+    const ordinary = service.setDetected(' Windgrass Border ', 'ordinary');
+    assert.equal(ordinary.zone, 'Windgrass Border');
+    assert.equal(ordinary.kind, 'ordinary');
+    assert.equal(typeof ordinary.at, 'number');
+    assert.ok(ordinary.at > 0);
+    assert.deepEqual(service.live(), ordinary);
+
+    const keptOrdinary = service.live();
+    assert.deepEqual(service.setDetected('', 'avalon'), keptOrdinary);
+    assert.deepEqual(service.setDetected('   ', 'avalon'), keptOrdinary);
+    assert.deepEqual(service.setDetected('\u0007', 'avalon'), keptOrdinary);
+    assert.deepEqual(service.setDetected(null, 'avalon'), keptOrdinary);
+    assert.deepEqual(service.setDetected(42, 'ordinary'), keptOrdinary);
+    assert.deepEqual(service.setDetected({ zone: 'X' }, 'ordinary'), keptOrdinary);
+    assert.deepEqual(service.live(), keptOrdinary);
+
+    const avalon = service.setDetected('Cases-Ugumlos');
+    assert.equal(avalon.zone, 'Cases-Ugumlos');
+    assert.equal(avalon.kind, 'avalon');
+    assert.equal(typeof avalon.at, 'number');
+    assert.deepEqual(service.live(), avalon);
+
+    const keptAvalon = service.live();
+    assert.deepEqual(service.setDetected('', 'ordinary'), keptAvalon);
+    assert.deepEqual(service.setDetected(0, 'ordinary'), keptAvalon);
+    assert.deepEqual(service.live(), keptAvalon);
+    assert.equal(service.live().kind, 'avalon');
+
+    assert.equal(service.setDetected('X', 'weird').kind, 'avalon');
+    assert.equal(service.setDetected('Y', '').kind, 'avalon');
+    assert.equal(service.setDetected('Z', 42).kind, 'avalon');
+    assert.equal(service.setDetected('Windgrass Border', 'ordinary').zone, 'Windgrass Border');
+    assert.equal(service.setDetected('Windgrass Border', 'ordinary').kind, 'ordinary');
+    assert.equal(service.setDetected('x'.repeat(80), 'ordinary').zone.length, 60);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('hidden overlay reveals for ordinary zones as well as avalon portals', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-reveal-ordinary-'));
+  try {
+    const configPath = path.join(dir, 'overlay.json');
+    const signals = [];
+    const service = createOverlayService({ configPath, onSignal: value => signals.push(value), revealMs: 150 });
+    service.update({ enabled: true, hidden: true });
+    assert.deepEqual(signals, ['show:tr:::hidden']);
+    signals.length = 0;
+
+    const ordinary = service.setDetected('Windgrass Border', 'ordinary');
+    assert.equal(ordinary.zone, 'Windgrass Border');
+    assert.equal(ordinary.kind, 'ordinary');
+    assert.deepEqual(signals, ['show:tr::']);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.deepEqual(signals, ['show:tr::', 'show:tr:::hidden']);
+
+    service.setDetected('Windgrass Border', 'ordinary');
+    assert.deepEqual(signals, ['show:tr::', 'show:tr:::hidden', 'show:tr::']);
+    service.update({ enabled: false });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

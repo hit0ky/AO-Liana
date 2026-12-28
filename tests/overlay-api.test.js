@@ -194,6 +194,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     const liveInitial = await (await fetch(address + '/api/overlay/live')).json();
     assert.equal(liveInitial.zone, '');
     assert.equal(liveInitial.at, 0);
+    assert.equal(liveInitial.kind, '');
     assert.deepEqual(liveInitial.buffs, []);
     assert.equal((await fetch(address + '/api/overlay/detected', { method: 'PUT' })).status, 405);
     assert.equal((await postDetected({ zone: 'Cases-Ugumlos' }, { 'Content-Type': 'text/plain' })).status, 415);
@@ -202,15 +203,51 @@ test('overlay API validates requests, persists config and signals the host', asy
 
     const detected = await (await postDetected({ zone: ' Cases-Ugumlos\u0007 ' })).json();
     assert.equal(detected.zone, 'Cases-Ugumlos');
+    assert.equal(detected.kind, 'avalon');
     assert.equal(typeof detected.at, 'number');
-    assert.equal((await (await fetch(address + '/api/overlay/live')).json()).zone, 'Cases-Ugumlos');
+    const liveAfterAvalon = await (await fetch(address + '/api/overlay/live')).json();
+    assert.equal(liveAfterAvalon.zone, 'Cases-Ugumlos');
+    assert.equal(liveAfterAvalon.kind, 'avalon');
     const empty = await (await postDetected({})).json();
     assert.equal(empty.zone, 'Cases-Ugumlos');
-    const ordinary = await (await postDetected({ zone: 'Thetford', kind: 'ordinary' })).json();
-    assert.equal(ordinary.zone, 'Cases-Ugumlos');
-    assert.equal(ordinary.kind, 'ordinary');
+    assert.equal(empty.kind, 'avalon');
     assert.equal((await (await fetch(address + '/api/overlay/live')).json()).zone, 'Cases-Ugumlos');
-    await (await postDetected({ zone: 'Casitos-Alieam' })).json();
+
+    const ordinary = await (await postDetected({ zone: 'Thetford', kind: 'ordinary' })).json();
+    assert.equal(ordinary.zone, 'Thetford');
+    assert.equal(ordinary.kind, 'ordinary');
+    assert.equal(typeof ordinary.at, 'number');
+    const liveAfterOrdinary = await (await fetch(address + '/api/overlay/live')).json();
+    assert.equal(liveAfterOrdinary.zone, 'Thetford');
+    assert.equal(liveAfterOrdinary.kind, 'ordinary');
+    const snapshotOrdinary = await (await fetch(address + '/api/overlay/snapshot')).json();
+    assert.equal(snapshotOrdinary.live.zone, 'Thetford');
+    assert.equal(snapshotOrdinary.live.kind, 'ordinary');
+    assert.equal(typeof snapshotOrdinary.live.at, 'number');
+
+    const blankOrdinary = await (await postDetected({ zone: '  ', kind: 'ordinary' })).json();
+    assert.equal(blankOrdinary.zone, 'Thetford');
+    const badOrdinary = await postDetected({ zone: 42, kind: 'ordinary' });
+    assert.equal(badOrdinary.status, 200);
+    assert.equal((await badOrdinary.json()).zone, 'Thetford');
+    const liveAfterBlank = await (await fetch(address + '/api/overlay/live')).json();
+    assert.equal(liveAfterBlank.zone, 'Thetford');
+    assert.equal(liveAfterBlank.kind, 'ordinary');
+
+    const avalonAgain = await (await postDetected({ zone: 'Casitos-Alieam' })).json();
+    assert.equal(avalonAgain.zone, 'Casitos-Alieam');
+    assert.equal(avalonAgain.kind, 'avalon');
+    const liveAfterAgain = await (await fetch(address + '/api/overlay/live')).json();
+    assert.equal(liveAfterAgain.zone, 'Casitos-Alieam');
+    assert.equal(liveAfterAgain.kind, 'avalon');
+    const snapshotAvalon = await (await fetch(address + '/api/overlay/snapshot')).json();
+    assert.equal(snapshotAvalon.live.zone, 'Casitos-Alieam');
+    assert.equal(snapshotAvalon.live.kind, 'avalon');
+    const emptyAgain = await (await postDetected({})).json();
+    assert.equal(emptyAgain.zone, 'Casitos-Alieam');
+    const liveAfterEmpty = await (await fetch(address + '/api/overlay/live')).json();
+    assert.equal(liveAfterEmpty.zone, 'Casitos-Alieam');
+    assert.equal(liveAfterEmpty.kind, 'avalon');
 
     const ignoredLoot = await (await post({ loot: { enabled: true, corner: 'tl', rows: 3, opacity: 0.5 } })).json();
     assert.equal('loot' in ignoredLoot, false);
@@ -243,6 +280,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.equal('loot' in restored, false);
     const liveRestored = await (await fetch(address + '/api/overlay/live')).json();
     assert.equal(liveRestored.zone, '');
+    assert.equal(liveRestored.kind, '');
     assert.deepEqual(await (await fetch(address + '/api/overlay/move')).json(), { active: false });
   } finally {
     second.child.kill();

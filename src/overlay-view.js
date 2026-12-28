@@ -24,7 +24,37 @@ const icons = {
 };
 const I = name => '<svg class="ov-ico" viewBox="0 0 24 24" aria-hidden="true">' + (icons[name] || '') + '</svg>';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const zoneTypes = { black: 'Чёрная зона', royal: 'Королевская зона', tunnel: 'Туннель', ho: 'Укрытие', breci: 'Брецилен', 'gold port': 'Золотой портал', 'gold portal': 'Золотой портал' };
+const zoneTypes = { black: 'Чёрная зона', royal: 'Королевская зона', tunnel: 'Туннель', ho: 'Укрытие', breci: 'Brecilien', 'gold port': 'Золотой портал', 'gold portal': 'Золотой портал' };
+const worldBiomes = { forest: 'Лес', highland: 'Нагорье', steppe: 'Степь', swamp: 'Болото', mountain: 'Горы', mists: 'Туманы' };
+
+const zoneTones = ['blue', 'yellow', 'red', 'black', 'city', 'city-black'];
+
+function ordinaryZoneHtml(zone, t) {
+  const color = String(zone.color || '').toLowerCase();
+  const tone = zoneTones.includes(color) ? color : 'neutral';
+  const tierNumber = Number(zone.tier);
+  const hasTier = zone.tier !== null && zone.tier !== undefined && zone.tier !== '' && Number.isFinite(tierNumber);
+  const tier = hasTier ? '<span class="ov-pill">' + esc(t('Тир') + ' ' + tierNumber) + '</span>' : '';
+  const name = '<b class="ov-zone-name">' + esc(String(zone.name ?? '').trim()) + '</b>';
+  const city = String(zone.city ?? '').trim();
+  const cityLine = city ? '<span class="ov-zone-meta"><span class="ov-zone-key">' + esc(t('Ближайший город')) + ':</span><span class="ov-zone-val">' + esc(city) + '</span></span>' : '';
+  const biome = worldBiomes[zone.biome] ? '<span class="ov-zone-tag">' + esc(t(worldBiomes[zone.biome])) + '</span>' : '';
+  const qualityNumber = Number(zone.quality);
+  const hasQuality = zone.quality !== null && zone.quality !== undefined && zone.quality !== '' && Number.isFinite(qualityNumber);
+  const qualityLevel = Math.max(0, Math.min(6, Math.round(qualityNumber)));
+  const pips = '<span class="ov-zone-pips" aria-hidden="true">' + Array.from({ length: 6 }, (_, index) => '<i' + (index < qualityLevel ? ' class="on"' : '') + '></i>').join('') + '</span>';
+  const quality = hasQuality ? '<span class="ov-zone-meta"><span class="ov-zone-key">' + esc(t('Качество зоны')) + ':</span><span class="ov-zone-val">' + esc(qualityNumber) + '</span>' + pips + '</span>' : '';
+  let parts;
+  if (color === 'blue' || color === 'yellow') parts = [tier, name, cityLine];
+  else if (color === 'red') parts = [name, tier, biome];
+  else if (color === 'black') parts = [biome, quality, name, tier];
+  else if (color === 'city' || color === 'city-black') {
+    const mark = '<span class="ov-pill">' + esc(t(color === 'city-black' ? 'Город чёрной зоны' : 'Город')) + '</span>';
+    const exit = zone.portal === true ? '<span class="ov-zone-meta ov-zone-exit"><span class="ov-zone-val">' + esc(t('Выход в Дороги Авалона')) + '</span></span>' : '';
+    parts = [name, mark, biome, exit];
+  } else parts = [name, tier];
+  return '<div class="ov-zone ov-zone-card z-' + esc(tone) + '">' + parts.filter(Boolean).join('') + '</div>';
+}
 const typeLabel = (type, t) => String(type || '').split(',').map(part => {
   const key = part.trim().toLowerCase();
   return zoneTypes[key] ? t(zoneTypes[key]) : part.trim();
@@ -32,6 +62,59 @@ const typeLabel = (type, t) => String(type || '').split(',').map(part => {
 
 function block(icon, title, content) {
   return '<section class="ov-block"><div class="ov-block-title">' + I(icon) + '<span>' + esc(title) + '</span></div>' + content + '</section>';
+}
+
+const zoneConfusables = {
+  а: 'a', ә: 'a', ɑ: 'a', α: 'a',
+  в: 'b', β: 'b',
+  с: 'c', ϲ: 'c',
+  ԁ: 'd',
+  е: 'e', ё: 'e', ε: 'e',
+  ɡ: 'g',
+  н: 'h',
+  і: 'i', ї: 'i', ӏ: 'i', ι: 'i',
+  ј: 'j',
+  к: 'k', κ: 'k',
+  м: 'm', μ: 'm',
+  о: 'o', ο: 'o',
+  р: 'p', ρ: 'p',
+  ѕ: 's',
+  т: 't', τ: 't',
+  ν: 'v',
+  х: 'x', χ: 'x',
+  у: 'y', ү: 'y', υ: 'y'
+};
+
+export function normalizeZoneKey(value) {
+  let out = '';
+  for (const ch of String(value ?? '').normalize('NFKC').toLowerCase()) {
+    const mapped = zoneConfusables[ch] || ch;
+    if ((mapped >= 'a' && mapped <= 'z') || (mapped >= '0' && mapped <= '9')) out += mapped;
+  }
+  return out;
+}
+
+export function buildZoneKeyIndex(zones) {
+  const index = new Map();
+  for (const name of Object.keys(zones || {})) {
+    const key = normalizeZoneKey(name);
+    if (key && !index.has(key)) index.set(key, name);
+  }
+  return index;
+}
+
+export function resolveOverlayZone(zones, index, detectedZone, kind = 'avalon') {
+  if (!detectedZone) return null;
+  const isOrdinary = kind === 'ordinary';
+  const zoneKind = isOrdinary ? 'ordinary' : 'avalon';
+  const own = name => typeof name === 'string' && zones && Object.prototype.hasOwnProperty.call(zones, name) ? zones[name] : null;
+  const exact = own(detectedZone);
+  if (exact) return { kind: zoneKind, name: detectedZone, ...exact };
+  const key = normalizeZoneKey(detectedZone);
+  const matched = key && index && index.get(key);
+  const data = matched ? own(matched) : null;
+  if (data) return { kind: zoneKind, name: matched, ...data };
+  return { kind: zoneKind, name: detectedZone, missing: true };
 }
 
 export function normalizeOverlayTheme(value) {
@@ -105,8 +188,11 @@ export function overlayBody(state, config, zone, lang = 'ru') {
   }
 
   if (widgets.includes('portal')) {
-    if (!zone) html.push(block('portal', t('Портал'), '<div class="ov-muted">' + esc(t('Наведите курсор на портал в игре')) + '</div>'));
-    else if (zone.missing) html.push(block('portal', t('Портал'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
+    if (!zone) html.push(block('portal', t('Портал'), '<div class="ov-muted">' + esc(t('Наведите курсор на локацию или портал в игре')) + '</div>'));
+    else if (zone.kind === 'ordinary') {
+      if (zone.missing) html.push(block('portal', t('Зона'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
+      else html.push(block('portal', t('Зона'), ordinaryZoneHtml(zone, t)));
+    } else if (zone.missing) html.push(block('portal', t('Портал'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
     else {
       const chestRows = [['Большой золотой', 'Big Gold Chest', 'gold'], ['Малый золотой', 'Small Gold Chest', 'gold'], ['Синий', 'Blue Chest', 'blue'], ['Зелёный', 'Green Chest', 'green']]
         .map(([label, key, color]) => '<div class="ov-chest ' + color + '">' + I('chest') + '<span>' + esc(t(label)) + '</span><b>' + num(zone.chests?.[key] || 0) + '</b></div>').join('');

@@ -68,6 +68,11 @@ test('local application serves data and validates requests', async () => {
     assert.equal(marketView.status, 200);
     assert.match(marketView.headers.get('content-type'), /text\/javascript/);
     assert.match(await marketView.text(), /export function marketBody/);
+    const worldZones = await fetch(address + '/data/world-zones.json');
+    assert.equal(worldZones.status, 200);
+    assert.match(worldZones.headers.get('content-type'), /application\/json/);
+    assert.equal((await worldZones.json()).zones.length, 414);
+    assert.equal((await fetch(address + '/world-map-view.js')).status, 404);
     assert.equal((await fetch(address + '/api/prices?ids=T4_MAIN_SWORD&city=Unknown')).status, 400);
     assert.equal((await fetch(address + '/api/builds?region=eu&weapon=bad!')).status, 400);
     assert.equal((await fetch(address + '/api/builds?region=unknown&weapon=T4_MAIN_SWORD')).status, 400);

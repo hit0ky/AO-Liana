@@ -117,6 +117,7 @@ test('routes API validates mutations, keeps detections pending until traversal a
     assert.equal(detected1.body.kind, 'avalon');
     const liveAfterDetect = await (await fetch(base + '/api/overlay/live')).json();
     assert.equal(liveAfterDetect.zone, 'Cases-Ugumlos');
+    assert.equal(liveAfterDetect.kind, 'avalon');
     assert.equal(typeof liveAfterDetect.routeRev, 'number');
     const afterDetect = await (await fetch(base + '/api/routes')).json();
     assert.equal(afterDetect.checks.length, 1);
@@ -124,13 +125,23 @@ test('routes API validates mutations, keeps detections pending until traversal a
 
     const ordinary = await post(base, '/api/overlay/detected', { zone: 'Thetford', kind: 'ordinary' });
     assert.equal(ordinary.status, 200);
-    assert.equal(ordinary.body.zone, 'Cases-Ugumlos');
+    assert.equal(ordinary.body.zone, 'Thetford');
     assert.equal(ordinary.body.kind, 'ordinary');
+    assert.equal(typeof ordinary.body.at, 'number');
     const liveAfterOrdinary = await (await fetch(base + '/api/overlay/live')).json();
-    assert.equal(liveAfterOrdinary.zone, 'Cases-Ugumlos');
+    assert.equal(liveAfterOrdinary.zone, 'Thetford');
+    assert.equal(liveAfterOrdinary.kind, 'ordinary');
     const afterOrdinary = await (await fetch(base + '/api/routes')).json();
     assert.equal(afterOrdinary.checks.length, 1);
     assert.deepEqual(afterOrdinary.trail, initial.trail);
+
+    const empty = await post(base, '/api/overlay/detected', {});
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.zone, 'Thetford');
+    assert.equal(empty.body.kind, 'avalon');
+    const liveAfterEmpty = await (await fetch(base + '/api/overlay/live')).json();
+    assert.equal(liveAfterEmpty.zone, 'Thetford');
+    assert.equal(liveAfterEmpty.kind, 'ordinary');
 
     const cleared = await post(base, '/api/routes/history/clear', {});
     assert.equal(cleared.status, 200);

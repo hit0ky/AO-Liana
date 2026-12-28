@@ -1,4 +1,8 @@
-- Скрытый оверлей теперь полностью невидим и появляется на 3 секунды только при наведении на новый портал, после чего снова скрывается до следующего нового портала.
-- Верхняя панель статистики стала шире и крупнее, иконки разделов в боковом меню увеличены, кнопка настроек стала заметнее, а проверка данных переехала из верхней панели в «Настройки → Проверка данных».
-- Hidden overlay is now fully invisible and appears for 3 seconds only when hovering a new portal, then hides again until the next new portal.
-- The top stats bar is wider and larger, sidebar section icons are bigger, the Settings button stands out more, and the data check moved from the top bar to Settings → Data check.
+- Блок «Портал» в оверлее теперь показывает последнюю наведённую в игре локацию: обычные зоны (синие и жёлтые — тир, название и ближайший город на английском; красные — название, тир и биом; чёрные — биом, качество зоны, название и тир; города) и направления порталов «Путь Авалона в …»; зона меняется только при наведении.
+- Карточка зоны оформлена заново с цветовыми акцентами по цвету зоны для тёмной, светлой, оранжевой и простой тем.
+- Распознавание зон в оверлее стало надёжнее: основной OCR-движок en-US для латинских названий и русский для кириллических заголовков, нормализация кириллических букв-двойников, широкий fuzzy-матч под портальным заголовком, а нераспознанный текст больше не выводится как «Зона не найдена».
+- Метка Брецилена теперь на английском — Brecilien.
+- The Portal block in the overlay now shows the last location hovered in the game: regular zones (blue and yellow — tier, name and nearest city in English; red — name, tier and biome; black — biome, zone quality, name and tier; cities) and portal directions "Avalon Road to …"; the zone changes only on hover.
+- The zone card is redesigned with color accents matching the zone color for dark, light, orange and simple themes.
+- Zone recognition in the overlay is more reliable: the primary OCR engine is en-US for Latin names and Russian handles Cyrillic headers, Cyrillic look-alike letters are normalized, fuzzy matching under a portal header is wider, and unrecognized text is no longer shown as "Zone not found".
+- The Brecilien label is now in English — Brecilien.

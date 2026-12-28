@@ -588,6 +588,11 @@ internal sealed class OcrWorker : IDisposable
                     lock (sync) { done = true; Monitor.PulseAll(sync); }
                     continue;
                 }
+                if (line.StartsWith("ENGINE ", StringComparison.Ordinal))
+                {
+                    PortalLog.Write(line);
+                    continue;
+                }
                 string[] parts = line.Split(' ');
                 if (parts.Length >= 3 && parts[0] == "R")
                 {
@@ -710,9 +715,11 @@ internal sealed class PortalDetector : IDisposable
     private readonly Func<Rectangle?> overlayBounds;
     private readonly string scriptPath;
     private readonly string zonesPath;
+    private readonly string worldZonesPath;
     private readonly int port;
     private readonly object gate = new object();
     private readonly ZoneMatcher matcher = new ZoneMatcher();
+    private readonly WorldZoneMatcher worldMatcher = new WorldZoneMatcher();
     private Thread thread;
     private OcrWorker worker;
     private volatile bool running = true;
@@ -734,14 +741,16 @@ internal sealed class PortalDetector : IDisposable
     private const int SettleMs = 70;
     private const int MaxHoverScans = 4;
 
-    public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, int port)
+    public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, string worldZonesPath, int port)
     {
         this.overlayBounds = overlayBounds;
         this.scriptPath = scriptPath;
         this.zonesPath = zonesPath;
+        this.worldZonesPath = worldZonesPath;
         this.port = port;
         LoadZones();
-        PortalLog.Write("detector start zones=" + matcher.Count + " script=" + File.Exists(scriptPath));
+        LoadWorldZones();
+        PortalLog.Write("detector start zones=" + matcher.Count + " worldZones=" + worldMatcher.Count + " script=" + File.Exists(scriptPath));
         thread = new Thread(Loop);
         thread.IsBackground = true;
         thread.Start();
@@ -814,7 +823,7 @@ internal sealed class PortalDetector : IDisposable
             DisposeWorker();
             return;
         }
-        PortalHit found = MatchZone(words, bounds.Value);
+        PortalHit found = MatchZone(words, bounds.Value, point.X, point.Y);
         int wordCount = words.Count;
         if (found == null && NeedsFullPass(words, bounds.Value, hoverScans == 0))
         {
@@ -831,7 +840,7 @@ internal sealed class PortalDetector : IDisposable
                 combined.AddRange(words);
                 combined.AddRange(extra);
                 wordCount = combined.Count;
-                found = MatchZone(combined, bounds.Value);
+                found = MatchZone(combined, bounds.Value, point.X, point.Y);
             }
         }
         PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
@@ -876,6 +885,12 @@ internal sealed class PortalDetector : IDisposable
             if (HasPortalHeaderWord(line)) return true;
             if (HasClosingHint(LineText(line))) return true;
             if (matcher.MatchLine(line.Texts) != null) return true;
+            if (worldMatcher.Count > 0)
+            {
+                bool worldFuzzy;
+                if (worldMatcher.MatchWholeLine(line.Texts, out worldFuzzy) != null) return true;
+                if (worldMatcher.ContainsExact(line.Texts)) return true;
+            }
         }
         return false;
     }
@@ -1048,26 +1063,257 @@ internal sealed class PortalDetector : IDisposable
         return lines;
     }
 
-    private PortalHit MatchZone(List<OcrWord> words, Rectangle overlay)
+    private PortalHit MatchZone(List<OcrWord> words, Rectangle overlay, int cursorX, int cursorY)
     {
-        if (words.Count == 0 || matcher.Count == 0) return null;
+        if (words.Count == 0 || (matcher.Count == 0 && worldMatcher.Count == 0)) return null;
         List<OcrLine> lines = BuildLines(words, overlay);
-        // Only the portal tooltip counts: a bold zone line under a localized portal header.
+        // Avalon zones: only the portal tooltip counts (a bold zone line under a localized portal header).
         // Current-zone banners and the minimap HUD label have no such header and must be ignored.
-        string ordinaryName = null;
-        int ordinaryIndex = -1;
+        // Ordinary world zones: either the destination under a portal header, or the heading of the
+        // world-map tooltip that opens next to the hovered zone marker.
+        string portalOrdinary = null;
+        int portalOrdinaryIndex = -1;
+        string mapTooltip = null;
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
+            bool hasTooltipHeader = HasTooltipHeader(lines, i);
+            bool hasPortalHeader = hasTooltipHeader && HasPortalNamedHeader(lines, i);
             string hit = matcher.MatchLine(line.Texts);
-            if (hit != null && HasTooltipHeader(lines, i)) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight));
-            if (ordinaryName == null && HasPortalNamedHeader(lines, i))
+            if (hit != null && hasTooltipHeader) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight));
+            if (portalOrdinary == null && (hasTooltipHeader || hasPortalHeader))
             {
-                string ordinary = ReadOrdinaryZone(line);
-                if (ordinary != null) { ordinaryName = ordinary; ordinaryIndex = i; }
+                bool worldFuzzy = false;
+                string worldZone = worldMatcher.Count > 0 ? worldMatcher.FindInLine(line.Texts, out worldFuzzy) : null;
+                int matchedIndex = i;
+                string matchedRaw = LineText(line);
+                if (worldZone == null && worldMatcher.Count > 0)
+                {
+                    // The destination can wrap over two OCR lines ("Glacierfall" / "Passage").
+                    int next = NextTooltipLine(lines, i);
+                    if (next >= 0)
+                    {
+                        var joined = new List<string>(line.Texts);
+                        joined.AddRange(lines[next].Texts);
+                        worldFuzzy = false;
+                        string joinedZone = worldMatcher.FindInLine(joined, out worldFuzzy);
+                        if (joinedZone != null)
+                        {
+                            worldZone = joinedZone;
+                            matchedIndex = next;
+                            matchedRaw = matchedRaw + " " + LineText(lines[next]);
+                        }
+                    }
+                }
+                if (worldZone != null)
+                {
+                    portalOrdinary = worldZone;
+                    portalOrdinaryIndex = matchedIndex;
+                    PortalLog.Write("portal dest raw=[" + matchedRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(matchedRaw) + "] zone=[" + worldZone + "] fuzzy=" + worldFuzzy);
+                    PortalLog.Write("portal destination zone=[" + worldZone + "] fuzzy=" + worldFuzzy + " line=" + matchedRaw);
+                }
+                else if (hasPortalHeader)
+                {
+                    // Under an explicit portal header the destination must be a known zone name. Try a wider
+                    // fuzzy search (strict uniqueness gap) and never post raw OCR text to the overlay.
+                    string wideZone;
+                    string wideKind;
+                    int wideDistance;
+                    TryWideZone(line.Texts, out wideZone, out wideKind, out wideDistance);
+                    int wideIndex = i;
+                    string wideRaw = matchedRaw;
+                    int next = NextTooltipLine(lines, i);
+                    if (next >= 0)
+                    {
+                        var joined = new List<string>(line.Texts);
+                        joined.AddRange(lines[next].Texts);
+                        string joinedZone;
+                        string joinedKind;
+                        int joinedDistance;
+                        TryWideZone(joined, out joinedZone, out joinedKind, out joinedDistance);
+                        if (joinedZone != null && joinedDistance <= wideDistance)
+                        {
+                            wideZone = joinedZone;
+                            wideKind = joinedKind;
+                            wideDistance = joinedDistance;
+                            wideIndex = next;
+                            wideRaw = matchedRaw + " " + LineText(lines[next]);
+                        }
+                    }
+                    if (wideZone != null && wideKind == "avalon")
+                    {
+                        PortalLog.Write("portal dest raw=[" + wideRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(wideRaw) + "] zone=[" + wideZone + "] fuzzy=wide-avalon dist=" + wideDistance);
+                        return new PortalHit(wideZone, "avalon", ReadClosesInMs(lines, wideIndex, lines[wideIndex].MaxHeight));
+                    }
+                    if (wideZone != null && wideKind == "ordinary")
+                    {
+                        portalOrdinary = wideZone;
+                        portalOrdinaryIndex = wideIndex;
+                        PortalLog.Write("portal dest raw=[" + wideRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(wideRaw) + "] zone=[" + wideZone + "] fuzzy=wide dist=" + wideDistance);
+                        PortalLog.Write("portal destination zone=[" + wideZone + "] fuzzy=wide dist=" + wideDistance + " line=" + wideRaw);
+                    }
+                    else if (!HasClosingHint(matchedRaw) && !HasPortalHeaderWord(line))
+                    {
+                        PortalLog.Write("portal dest unresolved raw=[" + matchedRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(matchedRaw) + "]");
+                    }
+                }
+            }
+            if (mapTooltip == null && worldMatcher.Count > 0)
+            {
+                bool wholeFuzzy = false;
+                string wholeZone = worldMatcher.MatchWholeLine(line.Texts, out wholeFuzzy);
+                if (wholeZone != null)
+                {
+                    string reason = CheckWorldTooltip(lines, i, cursorX, cursorY);
+                    string where = " line=" + line.Left + ".." + line.Right + "," + line.Top + ".." + line.Bottom + " text=[" + LineText(line) + "]";
+                    if (reason == null)
+                    {
+                        mapTooltip = wholeZone;
+                        PortalLog.Write("world tooltip zone=[" + wholeZone + "] fuzzy=" + wholeFuzzy + where + " cursor=" + cursorX + "," + cursorY);
+                    }
+                    else
+                    {
+                        PortalLog.Write("world tooltip candidate zone=[" + wholeZone + "] rejected=" + reason + where + " cursor=" + cursorX + "," + cursorY);
+                    }
+                }
             }
         }
-        return ordinaryName != null ? new PortalHit(ordinaryName, "ordinary", ReadClosesInMs(lines, ordinaryIndex, lines[ordinaryIndex].MaxHeight)) : null;
+        if (portalOrdinary != null) return new PortalHit(portalOrdinary, "ordinary", ReadClosesInMs(lines, portalOrdinaryIndex, lines[portalOrdinaryIndex].MaxHeight));
+        if (mapTooltip != null) return new PortalHit(mapTooltip, "ordinary", 0);
+        return null;
+    }
+
+    // Conservative heuristics for the world-map tooltip: its heading is the hovered zone name next to the
+    // cursor, followed by at least one support line (tier/type/biome). Top-center zone banners, the minimap
+    // label, chat lines and player nameplates must not trigger it.
+    private static string CheckWorldTooltip(List<OcrLine> lines, int index, int cursorX, int cursorY)
+    {
+        OcrLine zone = lines[index];
+        int height = Math.Max(zone.MaxHeight, 1);
+        int centerX = (zone.Left + zone.Right) / 2;
+        int centerY = (zone.Top + zone.Bottom) / 2;
+        if (Math.Abs(centerX - cursorX) > 350 || Math.Abs(centerY - cursorY) > 300) return "far-from-cursor";
+        string ownText = LineText(zone);
+        if (LooksLikeBannerMeta(ownText)) return "banner-meta-inline";
+        if (HasDigits(ownText)) return "digits-inline";
+        if (HasBannerMetaBeside(lines, index)) return "banner-meta-beside";
+        if (IsTopCenterBanner(zone)) return "top-center-banner";
+        if (HasLineAbove(lines, index)) return "not-top-line";
+        if (!HasSupportBelow(lines, index)) return "no-support-line";
+        return null;
+    }
+
+    private static bool HasDigits(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] >= '0' && text[i] <= '9') return true;
+        }
+        return false;
+    }
+
+    private static bool HasBannerMetaBeside(List<OcrLine> lines, int index)
+    {
+        OcrLine zone = lines[index];
+        int height = Math.Max(zone.MaxHeight, 1);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == index) continue;
+            OcrLine other = lines[i];
+            int overlap = Math.Min(zone.Bottom, other.Bottom) - Math.Max(zone.Top, other.Top);
+            int minHeight = Math.Max(1, Math.Min(height, Math.Max(other.MaxHeight, 1)));
+            if (overlap * 2 < minHeight) continue;
+            int gap = other.Left >= zone.Right ? other.Left - zone.Right : (zone.Left >= other.Right ? zone.Left - other.Right : 0);
+            if (gap > height * 3) continue;
+            if (LooksLikeBannerMeta(LineText(other))) return true;
+        }
+        return false;
+    }
+
+    private static bool LooksLikeBannerMeta(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var token = new StringBuilder();
+        for (int i = 0; i <= text.Length; i++)
+        {
+            char c = i < text.Length ? char.ToLowerInvariant(text[i]) : ' ';
+            if (char.IsLetterOrDigit(c)) { token.Append(c); continue; }
+            if (token.Length == 0) continue;
+            string word = token.ToString();
+            token.Length = 0;
+            if (IsRomanTierWord(word)) return true;
+            if (word.StartsWith("region", StringComparison.Ordinal) || word.StartsWith("r\u00e9gion", StringComparison.Ordinal) ||
+                word.StartsWith("regi\u00f3n", StringComparison.Ordinal) || word.StartsWith("regi\u00e3o", StringComparison.Ordinal) ||
+                word.StartsWith("\u0440\u0435\u0433\u0438\u043e\u043d", StringComparison.Ordinal) || word.StartsWith("\u0440\u0435\u0433\u0456\u043e\u043d", StringComparison.Ordinal) ||
+                word.StartsWith("zone", StringComparison.Ordinal) || word.StartsWith("zona", StringComparison.Ordinal) ||
+                word.StartsWith("\u0437\u043e\u043d", StringComparison.Ordinal) || word.StartsWith("strefa", StringComparison.Ordinal) ||
+                word.StartsWith("tier", StringComparison.Ordinal) || word.StartsWith("\u0442\u0438\u0440", StringComparison.Ordinal) ||
+                word.StartsWith("\u0443\u0440\u043e\u0432\u0435\u043d", StringComparison.Ordinal) || word.StartsWith("stufe", StringComparison.Ordinal) ||
+                word.StartsWith("nivel", StringComparison.Ordinal) || word.StartsWith("n\u00edvel", StringComparison.Ordinal) ||
+                word.StartsWith("niveau", StringComparison.Ordinal) || word.StartsWith("livello", StringComparison.Ordinal) ||
+                word.StartsWith("poziom", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsRomanTierWord(string word)
+    {
+        if (string.IsNullOrEmpty(word) || word.Length > 4) return false;
+        bool roman = false;
+        for (int i = 0; i < word.Length; i++)
+        {
+            char c = word[i];
+            if (c == 'i' || c == 'v' || c == 'x') { roman = true; continue; }
+            if (c == 'l' || c == '1' || c == '|' || c == '!') continue;
+            return false;
+        }
+        return roman;
+    }
+
+    private static bool IsTopCenterBanner(OcrLine zone)
+    {
+        Rectangle screen = Screen.PrimaryScreen.Bounds;
+        if (zone.Top > screen.Top + 110) return false;
+        int centerX = (zone.Left + zone.Right) / 2;
+        int screenCenterX = screen.Left + screen.Width / 2;
+        return Math.Abs(centerX - screenCenterX) <= Math.Max(240, screen.Width / 5);
+    }
+
+    private static bool HasLineAbove(List<OcrLine> lines, int index)
+    {
+        OcrLine zone = lines[index];
+        int height = Math.Max(zone.MaxHeight, 1);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == index) continue;
+            OcrLine other = lines[i];
+            int overlap = Math.Min(zone.Bottom, other.Bottom) - Math.Max(zone.Top, other.Top);
+            int minHeight = Math.Max(1, Math.Min(height, Math.Max(other.MaxHeight, 1)));
+            if (overlap * 2 >= minHeight) continue; // duplicate reading of the same visual line
+            if (other.Bottom > zone.Top + height / 3) continue; // not clearly above
+            if (zone.Top - other.Bottom > height * 3 / 2) continue; // too far above to belong to the tooltip
+            if (other.Right <= zone.Left || other.Left >= zone.Right) continue; // no horizontal overlap
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasSupportBelow(List<OcrLine> lines, int index)
+    {
+        OcrLine zone = lines[index];
+        int height = Math.Max(zone.MaxHeight, 1);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == index) continue;
+            OcrLine other = lines[i];
+            if (other.Top <= zone.Top + height / 2) continue; // support line starts below the heading
+            if (other.Top - zone.Top > height * 22 / 10) continue; // within ~2.2 heading heights
+            if (other.Right <= zone.Left || other.Left >= zone.Right) continue; // horizontal overlap
+            if (LineText(other).Length < 2) continue;
+            return true;
+        }
+        return false;
     }
 
     private static bool HasTooltipHeader(List<OcrLine> lines, int index)
@@ -1102,6 +1348,29 @@ internal sealed class PortalDetector : IDisposable
             if (HasPortalHeaderWord(header)) return true;
         }
         return false;
+    }
+
+    // Nearest OCR line directly under a tooltip line (continuation of a wrapped destination name).
+    private static int NextTooltipLine(List<OcrLine> lines, int index)
+    {
+        OcrLine zone = lines[index];
+        int height = Math.Max(zone.MaxHeight, 1);
+        int best = -1;
+        int bestGap = int.MaxValue;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i == index) continue;
+            OcrLine other = lines[i];
+            if (other.Top <= zone.Top + height / 2) continue; // same visual line or above
+            int gap = other.Top - zone.Bottom;
+            if (gap < -height / 2 || gap > height * 2) continue; // too far below to belong to the tooltip
+            if (other.Right <= zone.Left || other.Left >= zone.Right) continue; // no horizontal overlap
+            string text = LineText(other);
+            if (text.Length == 0 || text.Length > 24) continue;
+            if (HasDigits(text) || HasPortalHeaderWord(other)) continue;
+            if (gap < bestGap) { bestGap = gap; best = i; }
+        }
+        return best;
     }
 
     private static string ReadOrdinaryZone(OcrLine line)
@@ -1148,6 +1417,29 @@ internal sealed class PortalDetector : IDisposable
             if (lower == blocked[i] || lower.StartsWith(blocked[i] + " ")) return null;
         }
         return value;
+    }
+
+    private void TryWideZone(List<string> texts, out string zone, out string kind, out int distance)
+    {
+        zone = null;
+        kind = null;
+        distance = int.MaxValue;
+        if (texts == null || texts.Count == 0) return;
+        if (worldMatcher.Count > 0)
+        {
+            int d;
+            string z = worldMatcher.FindWideInLine(texts, out d);
+            if (z != null) { zone = z; kind = "ordinary"; distance = d; }
+        }
+        if (matcher.Count > 0)
+        {
+            int d;
+            string z = matcher.FindWideInLine(texts, out d);
+            if (z == null) return;
+            if (zone == null) { zone = z; kind = "avalon"; distance = d; return; }
+            if (d < distance) { zone = z; kind = "avalon"; distance = d; return; }
+            if (d == distance) { zone = null; kind = null; distance = int.MaxValue; }
+        }
     }
 
     private static readonly string[] PortalHeaderWords = {
@@ -1421,6 +1713,69 @@ internal sealed class PortalDetector : IDisposable
         catch { }
     }
 
+    private void LoadWorldZones()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(worldZonesPath) || !File.Exists(worldZonesPath)) return;
+            string json = File.ReadAllText(worldZonesPath, Encoding.UTF8);
+            int i = 0;
+            SkipWhitespace(json, ref i);
+            if (i >= json.Length || json[i] != '{') return;
+            i++;
+            while (i < json.Length)
+            {
+                SkipWhitespace(json, ref i);
+                if (i >= json.Length || json[i] == '}') break;
+                if (json[i] != '"') break;
+                string key = ReadJsonString(json, ref i);
+                if (key == null) break;
+                SkipWhitespace(json, ref i);
+                if (i >= json.Length || json[i] != ':') break;
+                i++;
+                SkipWhitespace(json, ref i);
+                if (key == "zones" && i < json.Length && json[i] == '[') ReadWorldZoneList(json, ref i);
+                else SkipJsonValue(json, ref i);
+                SkipWhitespace(json, ref i);
+                if (i < json.Length && json[i] == ',') i++;
+            }
+        }
+        catch { }
+    }
+
+    private void ReadWorldZoneList(string json, ref int index)
+    {
+        if (index >= json.Length || json[index] != '[') return;
+        index++;
+        while (index < json.Length)
+        {
+            SkipWhitespace(json, ref index);
+            if (index >= json.Length) return;
+            if (json[index] == ']') { index++; return; }
+            if (json[index] == ',') { index++; continue; }
+            if (json[index] != '{') { SkipJsonValue(json, ref index); continue; }
+            index++;
+            string name = null;
+            while (index < json.Length)
+            {
+                SkipWhitespace(json, ref index);
+                if (index >= json.Length) break;
+                if (json[index] == '}') { index++; break; }
+                if (json[index] == ',') { index++; continue; }
+                if (json[index] != '"') break;
+                string field = ReadJsonString(json, ref index);
+                if (field == null) break;
+                SkipWhitespace(json, ref index);
+                if (index >= json.Length || json[index] != ':') break;
+                index++;
+                SkipWhitespace(json, ref index);
+                if (field == "name" && index < json.Length && json[index] == '"') name = ReadJsonString(json, ref index);
+                else SkipJsonValue(json, ref index);
+            }
+            if (!string.IsNullOrEmpty(name)) worldMatcher.Add(name);
+        }
+    }
+
     private static void SkipWhitespace(string text, ref int index)
     {
         while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
@@ -1492,10 +1847,74 @@ internal sealed class PortalDetector : IDisposable
     }
 }
 
+// OCR under a Cyrillic/Greek recognizer turns Latin letters into look-alike letters
+// ("Glacierfall Passage" -> "Glacierfаll Passagе" with Cyrillic а/е). Map them back to
+// Latin before matching so zone names resolve to the canonical world-zones.json entry.
+internal static class OcrTextMap
+{
+    public static bool TryMap(char c, out char mapped)
+    {
+        if (c >= 'A' && c <= 'Z') { mapped = (char)(c + 32); return true; }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { mapped = c; return true; }
+        mapped = c;
+        switch (c)
+        {
+            // Cyrillic look-alikes (lower + upper).
+            case '\u0430': case '\u0410': mapped = 'a'; return true; // а А
+            case '\u0432': case '\u0412': case '\u044c': case '\u042c': mapped = 'b'; return true; // в В ь Ь
+            case '\u0435': case '\u0415': case '\u0451': case '\u0401': mapped = 'e'; return true; // е Е ё Ё
+            case '\u043a': case '\u041a': mapped = 'k'; return true; // к К
+            case '\u043c': case '\u041c': mapped = 'm'; return true; // м М
+            case '\u043d': case '\u041d': mapped = 'h'; return true; // н Н
+            case '\u043e': case '\u041e': mapped = 'o'; return true; // о О
+            case '\u0440': case '\u0420': mapped = 'p'; return true; // р Р
+            case '\u0441': case '\u0421': mapped = 'c'; return true; // с С
+            case '\u0442': case '\u0422': mapped = 't'; return true; // т Т
+            case '\u0443': case '\u0423': mapped = 'y'; return true; // у У
+            case '\u0445': case '\u0425': mapped = 'x'; return true; // х Х
+            case '\u0456': case '\u0406': case '\u0457': case '\u0407': mapped = 'i'; return true; // і І ї Ї
+            case '\u0458': case '\u0408': mapped = 'j'; return true; // ј Ј
+            case '\u0455': case '\u0405': mapped = 's'; return true; // ѕ Ѕ
+            case '\u0501': case '\u0500': mapped = 'd'; return true; // ԁ Ԁ
+            // Latin/IPA look-alikes.
+            case '\u0261': mapped = 'g'; return true; // ɡ
+            case '\u0269': case '\u0131': case '\u026a': mapped = 'i'; return true; // ɩ ı ɪ
+            case '\u029f': mapped = 'l'; return true; // ʟ
+            // Greek look-alikes.
+            case '\u03b1': case '\u0391': mapped = 'a'; return true; // α Α
+            case '\u03b2': case '\u0392': mapped = 'b'; return true; // β Β
+            case '\u03b5': case '\u0395': mapped = 'e'; return true; // ε Ε
+            case '\u03b9': case '\u0399': mapped = 'i'; return true; // ι Ι
+            case '\u03ba': case '\u039a': mapped = 'k'; return true; // κ Κ
+            case '\u03bc': case '\u039c': mapped = 'm'; return true; // μ Μ
+            case '\u03bf': case '\u039f': mapped = 'o'; return true; // ο Ο
+            case '\u03c1': case '\u03a1': mapped = 'p'; return true; // ρ Ρ
+            case '\u03c4': case '\u03a4': mapped = 't'; return true; // τ Τ
+            case '\u03c7': case '\u03a7': mapped = 'x'; return true; // χ Χ
+        }
+        return false;
+    }
+
+    public static string Normalize(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var builder = new StringBuilder(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            char mapped;
+            if (TryMap(value[i], out mapped)) builder.Append(mapped);
+        }
+        return builder.ToString();
+    }
+}
+
 internal sealed class ZoneMatcher
 {
     private const int MinCandidateLength = 10;
     private const int MaxCandidateLength = 16;
+    private const int WideMinLength = 10;
+    private const int WideMaxDistance = 12;
+    private const int WideMinGap = 4;
     private readonly Dictionary<string, string> exactZones = new Dictionary<string, string>();
     private readonly List<KeyValuePair<string, string>> zoneList = new List<KeyValuePair<string, string>>();
 
@@ -1613,6 +2032,106 @@ internal sealed class ZoneMatcher
         return Confusion[a, b];
     }
 
+    public string FindWideInLine(List<string> line, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
+        string bestZone = null;
+        int best = int.MaxValue;
+        bool ambiguous = false;
+        for (int i = 0; i < line.Count; i++)
+        {
+            var raw = new StringBuilder();
+            for (int span = 1; span <= 4 && i + span <= line.Count; span++)
+            {
+                if (raw.Length > 0) raw.Append(' ');
+                raw.Append(line[i + span - 1]);
+                string text = TrimEdges(raw.ToString());
+                if (text.Length < 8 || text.Length > 48) continue;
+                string normalized = Normalize(text);
+                if (normalized.Length < WideMinLength || normalized.Length > 30) continue;
+                if (!LooksLikeWideName(text, normalized)) continue;
+                int distance;
+                string zone = FindWideClosest(normalized, out distance);
+                if (zone == null) continue;
+                if (distance < best)
+                {
+                    best = distance;
+                    bestZone = zone;
+                    ambiguous = false;
+                }
+                else if (distance == best && zone != bestZone)
+                {
+                    ambiguous = true;
+                }
+            }
+        }
+        if (bestZone == null || ambiguous) return null;
+        bestDistance = best;
+        return bestZone;
+    }
+
+    private string FindWideClosest(string candidate, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
+        if (candidate.Length < WideMinLength) return null;
+        int searchLimit = WideMaxDistance + WideMinGap;
+        string best = null;
+        int distance = int.MaxValue;
+        int runnerUp = int.MaxValue;
+        for (int i = 0; i < zoneList.Count; i++)
+        {
+            string key = zoneList[i].Key;
+            if (key.Length < WideMinLength) continue;
+            if (Math.Abs(key.Length - candidate.Length) * 2 > searchLimit) continue;
+            int d = EditDistance(candidate, key, searchLimit);
+            if (d < 0) continue;
+            if (d < distance)
+            {
+                runnerUp = distance;
+                distance = d;
+                best = zoneList[i].Value;
+            }
+            else if (d < runnerUp)
+            {
+                runnerUp = d;
+            }
+        }
+        if (best == null || distance > WideMaxDistance) return null;
+        if (runnerUp - distance < WideMinGap) return null;
+        bestDistance = distance;
+        return best;
+    }
+
+    private static bool LooksLikeWideName(string text, string normalized)
+    {
+        if (text.Length < 8 || text.Length > 48) return false;
+        int letters = 0, digits = 0, junk = 0, words = 1;
+        bool previousSpace = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            char mapped;
+            if (OcrTextMap.TryMap(c, out mapped))
+            {
+                if (mapped >= '0' && mapped <= '9') digits++; else letters++;
+                previousSpace = false;
+                continue;
+            }
+            if (c == ' ' || c == '\t' || c == '\u00a0')
+            {
+                if (!previousSpace && i > 0) words++;
+                previousSpace = true;
+                continue;
+            }
+            if (c == '-' || c == '\'' || c == '\u2019' || c == '\u2010' || c == '\u2011' || c == '.') { previousSpace = false; continue; }
+            junk++;
+        }
+        if (letters < WideMinLength || digits > 2 || junk > 2) return false;
+        if (words > 5) return false;
+        return letters + digits == normalized.Length;
+    }
+
     private static bool PlausibleName(string text, string normalized)
     {
         if (text.Length < 9 || text.Length > 22) return false;
@@ -1620,8 +2139,12 @@ internal sealed class ZoneMatcher
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { letters++; run++; }
-            else if (c >= '0' && c <= '9') { digits++; run++; }
+            char mapped;
+            if (OcrTextMap.TryMap(c, out mapped))
+            {
+                if (mapped >= '0' && mapped <= '9') digits++; else letters++;
+                run++;
+            }
             else if (IsSeparator(c))
             {
                 if (run == 0) return false;
@@ -1678,15 +2201,350 @@ internal sealed class ZoneMatcher
 
     private static string Normalize(string value)
     {
-        if (string.IsNullOrEmpty(value)) return "";
-        var builder = new StringBuilder(value.Length);
-        for (int i = 0; i < value.Length; i++)
+        return OcrTextMap.Normalize(value);
+    }
+}
+
+internal sealed class WorldZoneMatcher
+{
+    // Ordinary world zones (world-zones.json): 6..24 characters, spaces and apostrophes.
+    // Short names must match exactly; long names allow a small edit distance with a unique best match.
+    private const int MinNormalizedLength = 5;
+    private const int MaxNormalizedLength = 30;
+    // Wide fuzzy fallback (portal destinations under an explicit portal header only).
+    private const int WideMinLength = 10;
+    private const int WideMaxDistance = 12;
+    private const int WideMinGap = 4;
+    private readonly Dictionary<string, string> exactZones = new Dictionary<string, string>();
+    private readonly List<KeyValuePair<string, string>> zoneList = new List<KeyValuePair<string, string>>();
+
+    public int Count { get { return exactZones.Count; } }
+
+    public void Add(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        string normalized = Normalize(name);
+        if (normalized.Length < MinNormalizedLength || normalized.Length > MaxNormalizedLength) return;
+        if (exactZones.ContainsKey(normalized)) return;
+        exactZones[normalized] = name;
+        zoneList.Add(new KeyValuePair<string, string>(normalized, name));
+    }
+
+    // Whole line equals a known world zone name (ignoring case and punctuation).
+    public string MatchWholeLine(List<string> line, out bool fuzzy)
+    {
+        fuzzy = false;
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
+        var builder = new StringBuilder();
+        for (int i = 0; i < line.Count; i++)
         {
-            char c = value[i];
-            if (c >= 'A' && c <= 'Z') builder.Append((char)(c + 32));
-            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) builder.Append(c);
+            if (string.IsNullOrEmpty(line[i])) continue;
+            if (builder.Length > 0) builder.Append(' ');
+            builder.Append(line[i]);
         }
-        return builder.ToString();
+        string text = TrimEdges(builder.ToString());
+        if (text.Length == 0) return null;
+        string normalized = Normalize(text);
+        if (normalized.Length < MinNormalizedLength || normalized.Length > MaxNormalizedLength) return null;
+        string exact;
+        if (exactZones.TryGetValue(normalized, out exact)) return exact;
+        if (!LooksLikeName(text, normalized)) return null;
+        int distance;
+        string zone = FindClosest(normalized, out distance);
+        if (zone != null) fuzzy = true;
+        return zone;
+    }
+
+    // A world zone name appears somewhere inside the line (exact wins over fuzzy).
+    public string FindInLine(List<string> line, out bool fuzzy)
+    {
+        fuzzy = false;
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
+        string exactHit = null;
+        string fuzzyHit = null;
+        int fuzzyDistance = int.MaxValue;
+        for (int i = 0; i < line.Count; i++)
+        {
+            var raw = new StringBuilder();
+            for (int span = 1; span <= 4 && i + span <= line.Count; span++)
+            {
+                if (raw.Length > 0) raw.Append(' ');
+                raw.Append(line[i + span - 1]);
+                string text = TrimEdges(raw.ToString());
+                if (text.Length == 0) continue;
+                string normalized = Normalize(text);
+                if (normalized.Length < MinNormalizedLength || normalized.Length > MaxNormalizedLength) continue;
+                string exact;
+                if (exactZones.TryGetValue(normalized, out exact))
+                {
+                    if (exactHit == null) exactHit = exact;
+                    continue;
+                }
+                if (exactHit != null || !LooksLikeName(text, normalized)) continue;
+                int distance;
+                string zone = FindClosest(normalized, out distance);
+                if (zone != null && distance < fuzzyDistance)
+                {
+                    fuzzyDistance = distance;
+                    fuzzyHit = zone;
+                }
+            }
+        }
+        if (exactHit != null) return exactHit;
+        if (fuzzyHit != null) fuzzy = true;
+        return fuzzyHit;
+    }
+
+    public bool ContainsExact(List<string> line)
+    {
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return false;
+        for (int i = 0; i < line.Count; i++)
+        {
+            var raw = new StringBuilder();
+            for (int span = 1; span <= 4 && i + span <= line.Count; span++)
+            {
+                if (raw.Length > 0) raw.Append(' ');
+                raw.Append(line[i + span - 1]);
+                string normalized = Normalize(TrimEdges(raw.ToString()));
+                if (normalized.Length < MinNormalizedLength || normalized.Length > MaxNormalizedLength) continue;
+                if (exactZones.ContainsKey(normalized)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int FuzzyLimit(int length)
+    {
+        if (length <= 9) return 0;
+        if (length <= 14) return 2;
+        if (length <= 19) return 4;
+        return 6;
+    }
+
+    private string FindClosest(string candidate, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
+        int limit = FuzzyLimit(candidate.Length);
+        if (limit <= 0) return null;
+        string best = null;
+        int distance = int.MaxValue;
+        int runnerUp = int.MaxValue;
+        for (int i = 0; i < zoneList.Count; i++)
+        {
+            string key = zoneList[i].Key;
+            if (Math.Abs(key.Length - candidate.Length) * 2 > limit) continue;
+            int d = EditDistance(candidate, key, limit);
+            if (d < 0) continue;
+            if (d < distance)
+            {
+                runnerUp = distance;
+                distance = d;
+                best = zoneList[i].Value;
+            }
+            else if (d < runnerUp) runnerUp = d;
+        }
+        if (best == null) return null;
+        if (distance >= runnerUp) return null;
+        if (distance > 0 && runnerUp - distance < 2) return null;
+        bestDistance = distance;
+        return best;
+    }
+
+    private static bool LooksLikeName(string text, string normalized)
+    {
+        if (text.Length < 6 || text.Length > 40) return false;
+        int letters = 0, digits = 0, junk = 0, words = 1;
+        bool previousSpace = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            char mapped;
+            if (OcrTextMap.TryMap(c, out mapped))
+            {
+                if (mapped >= '0' && mapped <= '9') digits++; else letters++;
+                previousSpace = false;
+                continue;
+            }
+            if (c == ' ' || c == '\t' || c == '\u00a0')
+            {
+                if (!previousSpace && i > 0) words++;
+                previousSpace = true;
+                continue;
+            }
+            if (c == '-' || c == '\'' || c == '\u2019' || c == '\u2010' || c == '\u2011' || c == '.') { previousSpace = false; continue; }
+            junk++;
+        }
+        if (letters < 6 || digits > 2 || junk > 3) return false;
+        if (words > 5) return false;
+        return letters + digits == normalized.Length;
+    }
+
+    // Wider fuzzy match for portal destinations: heavier OCR corruption than FindInLine allows, but only
+    // when one candidate is clearly closer than every other zone (unique best match).
+    public string FindWideInLine(List<string> line, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
+        if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
+        string bestZone = null;
+        int best = int.MaxValue;
+        bool ambiguous = false;
+        for (int i = 0; i < line.Count; i++)
+        {
+            var raw = new StringBuilder();
+            for (int span = 1; span <= 4 && i + span <= line.Count; span++)
+            {
+                if (raw.Length > 0) raw.Append(' ');
+                raw.Append(line[i + span - 1]);
+                string text = TrimEdges(raw.ToString());
+                if (text.Length < 8 || text.Length > 48) continue;
+                string normalized = Normalize(text);
+                if (normalized.Length < WideMinLength || normalized.Length > MaxNormalizedLength) continue;
+                if (!LooksLikeWideName(text, normalized)) continue;
+                int distance;
+                string zone = FindWideClosest(normalized, out distance);
+                if (zone == null) continue;
+                if (distance < best)
+                {
+                    best = distance;
+                    bestZone = zone;
+                    ambiguous = false;
+                }
+                else if (distance == best && zone != bestZone)
+                {
+                    ambiguous = true;
+                }
+            }
+        }
+        if (bestZone == null || ambiguous) return null;
+        bestDistance = best;
+        return bestZone;
+    }
+
+    private string FindWideClosest(string candidate, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
+        if (candidate.Length < WideMinLength) return null;
+        int searchLimit = WideMaxDistance + WideMinGap;
+        string best = null;
+        int distance = int.MaxValue;
+        int runnerUp = int.MaxValue;
+        for (int i = 0; i < zoneList.Count; i++)
+        {
+            string key = zoneList[i].Key;
+            if (key.Length < WideMinLength) continue;
+            if (Math.Abs(key.Length - candidate.Length) * 2 > searchLimit) continue;
+            int d = EditDistance(candidate, key, searchLimit);
+            if (d < 0) continue;
+            if (d < distance)
+            {
+                runnerUp = distance;
+                distance = d;
+                best = zoneList[i].Value;
+            }
+            else if (d < runnerUp)
+            {
+                runnerUp = d;
+            }
+        }
+        if (best == null || distance > WideMaxDistance) return null;
+        if (runnerUp - distance < WideMinGap) return null;
+        bestDistance = distance;
+        return best;
+    }
+
+    private static bool LooksLikeWideName(string text, string normalized)
+    {
+        if (text.Length < 8 || text.Length > 48) return false;
+        int letters = 0, digits = 0, junk = 0, words = 1;
+        bool previousSpace = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            char mapped;
+            if (OcrTextMap.TryMap(c, out mapped))
+            {
+                if (mapped >= '0' && mapped <= '9') digits++; else letters++;
+                previousSpace = false;
+                continue;
+            }
+            if (c == ' ' || c == '\t' || c == '\u00a0')
+            {
+                if (!previousSpace && i > 0) words++;
+                previousSpace = true;
+                continue;
+            }
+            if (c == '-' || c == '\'' || c == '\u2019' || c == '\u2010' || c == '\u2011' || c == '.') { previousSpace = false; continue; }
+            junk++;
+        }
+        if (letters < WideMinLength || digits > 2 || junk > 2) return false;
+        if (words > 5) return false;
+        return letters + digits == normalized.Length;
+    }
+
+    private static bool[,] BuildConfusion()
+    {
+        string[] pairs = { "il", "i1", "l1", "i!", "l!", "1!", "i?", "l?", "1?", "i|", "l|", "1|", "o0", "s5", "s$", "a4", "e3", "b6", "b8", "g9", "z2", "vw", "uw", "ij", "jl", "os", "oc" };
+        var map = new bool[128, 128];
+        for (int p = 0; p < pairs.Length; p++)
+        {
+            char a = pairs[p][0], b = pairs[p][1];
+            map[a, b] = true;
+            map[b, a] = true;
+        }
+        return map;
+    }
+
+    private static readonly bool[,] Confusion = BuildConfusion();
+
+    private static bool IsConfusable(char a, char b)
+    {
+        if (a >= 128 || b >= 128) return false;
+        return Confusion[a, b];
+    }
+
+    private static string TrimEdges(string text)
+    {
+        int start = 0;
+        int end = text.Length;
+        while (start < end && !char.IsLetterOrDigit(text[start])) start++;
+        while (end > start && !char.IsLetterOrDigit(text[end - 1])) end--;
+        return start >= end ? "" : text.Substring(start, end - start);
+    }
+
+    private static int EditDistance(string a, string b, int limit)
+    {
+        if (Math.Abs(a.Length - b.Length) * 2 > limit) return -1;
+        int[] previous = new int[b.Length + 1];
+        int[] current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) previous[j] = j * 2;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            current[0] = i * 2;
+            int rowMin = current[0];
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : IsConfusable(a[i - 1], b[j - 1]) ? 1 : 2;
+                int value = Math.Min(Math.Min(previous[j] + 2, current[j - 1] + 2), previous[j - 1] + cost);
+                current[j] = value;
+                if (value < rowMin) rowMin = value;
+            }
+            if (rowMin > limit) return -1;
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        int result = previous[b.Length];
+        return result <= limit ? result : -1;
+    }
+
+    public static string NormalizeText(string value)
+    {
+        return OcrTextMap.Normalize(value);
+    }
+
+    private static string Normalize(string value)
+    {
+        return OcrTextMap.Normalize(value);
     }
 }
 
@@ -2485,6 +3343,7 @@ internal sealed class AtlasWindow : Form
                 },
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
                 Path.Combine(baseDir, "app", "data", "zones.json"),
+                Path.Combine(baseDir, "app", "data", "world-zones.json"),
                 Port);
             if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity);
             web.Source = new Uri("http://127.0.0.1:" + Port + "/");

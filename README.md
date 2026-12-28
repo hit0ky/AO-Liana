@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.8.7 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.7/AO-Liana-2.8.7-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.8.8 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.8/AO-Liana-2.8.8-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.8.7:** Hidden overlay is now fully invisible and appears for 3 seconds only when hovering a new portal, then hides again until the next new portal. The top stats bar is wider and larger, sidebar section icons are bigger, the Settings button stands out more, and the data check moved from the top bar to Settings → Data check.
+**What's new in 2.8.8:** The Portal block in the overlay now shows the last location hovered in the game: regular zones (blue and yellow — tier, name and nearest city in English; red — name, tier and biome; black — biome, zone quality, name and tier; cities) and portal directions "Avalon Road to …"; the zone changes only on hover. The zone card is redesigned with color accents matching the zone color for dark, light, orange and simple themes. Zone recognition in the overlay is more reliable: the primary OCR engine is en-US for Latin names and Russian handles Cyrillic headers, Cyrillic look-alike letters are normalized, fuzzy matching under a portal header is wider, and unrecognized text is no longer shown as "Zone not found". The Brecilien label is now in English — Brecilien.
 
 ## Features
 
@@ -36,7 +36,7 @@ No game memory reading, client injection or modification, or game file changes. 
 
 ## Installation
 
-1. Download [`AO-Liana-2.8.7-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.7/AO-Liana-2.8.7-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.8.8-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.8/AO-Liana-2.8.8-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -82,15 +82,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.8.7** release archives:
+For the **v2.8.8** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.7-Windows-x64.zip` | 39,361,261 bytes | `898972311d9a4bea5b5d877d50e6e0d57d6a7642664ee493643de61c8272d41b` |
-| `AO-Liana-2.8.7-Source.zip` | 3,270,680 bytes | `9a8a4ba932f7c54674f5b91700a904a78c455b8511be53786c846fde5265c359` |
+| `AO-Liana-2.8.8-Windows-x64.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
+| `AO-Liana-2.8.8-Source.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.7-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.8-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -111,9 +111,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.8.7 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.7/AO-Liana-2.8.7-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.8.8 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.8/AO-Liana-2.8.8-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.8.7:** Скрытый оверлей теперь полностью невидим и появляется на 3 секунды только при наведении на новый портал, после чего снова скрывается до следующего нового портала. Верхняя панель статистики стала шире и крупнее, иконки разделов в боковом меню увеличены, кнопка настроек стала заметнее, а проверка данных переехала из верхней панели в «Настройки → Проверка данных».
+**Что нового в 2.8.8:** Блок «Портал» в оверлее теперь показывает последнюю наведённую в игре локацию: обычные зоны (синие и жёлтые — тир, название и ближайший город на английском; красные — название, тир и биом; чёрные — биом, качество зоны, название и тир; города) и направления порталов «Путь Авалона в …»; зона меняется только при наведении. Карточка зоны оформлена заново с цветовыми акцентами по цвету зоны для тёмной, светлой, оранжевой и простой тем. Распознавание зон в оверлее стало надёжнее: основной OCR-движок en-US для латинских названий и русский для кириллических заголовков, нормализация кириллических букв-двойников, широкий fuzzy-матч под портальным заголовком, а нераспознанный текст больше не выводится как «Зона не найдена». Метка Брецилена теперь на английском — Brecilien.
 
 ## Возможности
 
@@ -141,7 +141,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.8.7-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.7/AO-Liana-2.8.7-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.8.8-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.8.8/AO-Liana-2.8.8-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -187,15 +187,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.8.7**:
+Для архивов релиза **v2.8.8**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.8.7-Windows-x64.zip` | 39,361,261 bytes | `898972311d9a4bea5b5d877d50e6e0d57d6a7642664ee493643de61c8272d41b` |
-| `AO-Liana-2.8.7-Source.zip` | 3,270,680 bytes | `9a8a4ba932f7c54674f5b91700a904a78c455b8511be53786c846fde5265c359` |
+| `AO-Liana-2.8.8-Windows-x64.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
+| `AO-Liana-2.8.8-Source.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.7-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.8.8-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.

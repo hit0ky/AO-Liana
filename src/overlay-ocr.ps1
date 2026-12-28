@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -57,39 +57,75 @@ function Await($op, [Type]$type) {
   $task.Wait(-1) | Out-Null
   $task.Result
 }
-$engine = $null
-try {
-  $ui = [System.Globalization.CultureInfo]::CurrentUICulture.Name
-  if ($ui) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language($ui))) }
-} catch { }
-if (-not $engine) { try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() } catch { } }
-if (-not $engine) { try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) } catch { } }
-if (-not $engine) {
+# Primary recognizer: en-US reads Latin zone names cleanly. Earlier versions picked CurrentUICulture
+# first (ru-RU on Russian Windows), which turned "Southgrove Escarp" into "Swthgrwe Escorp".
+$primary = $null
+try { $primary = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) } catch { }
+if (-not $primary) { try { $primary = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() } catch { } }
+if (-not $primary) {
   try {
-    $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
-    if ($langs.Count -gt 0) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($langs[0]) }
+    $ui = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+    if ($ui) { $primary = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language($ui))) }
   } catch { }
 }
+if (-not $primary) {
+  try {
+    $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
+    if ($langs.Count -gt 0) { $primary = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($langs[0]) }
+  } catch { }
+}
+$primaryTag = ''
+if ($primary) { try { $primaryTag = [string]$primary.RecognizerLanguage.LanguageTag } catch { } }
+# Secondary recognizer (ru-RU): only for Cyrillic tooltip headers/hints in the full pass.
+$secondary = $null
+$secondaryTag = ''
+try {
+  $ru = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('ru-RU')))
+  if ($ru) {
+    $ruTag = ''
+    try { $ruTag = [string]$ru.RecognizerLanguage.LanguageTag } catch { }
+    if ($ruTag -and ($ruTag -ne $primaryTag)) { $secondary = $ru; $secondaryTag = $ruTag }
+  }
+} catch { }
 $out = [Console]::Out
-if (-not $engine) { $out.WriteLine('FATAL no_ocr_engine'); $out.Flush(); exit 1 }
+if (-not $primary) { $out.WriteLine('FATAL no_ocr_engine'); $out.Flush(); exit 1 }
+$out.WriteLine('ENGINE primary=' + $primaryTag + ' secondary=' + $secondaryTag)
 $tmpDir = [System.IO.Path]::GetTempPath()
 $tmpPlain = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '.bmp')
 $tmpBin = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '-b.bmp')
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-function Invoke-OcrPass([System.Drawing.Bitmap]$bitmap, [string]$path, [string]$id, [int]$firstLine, [int]$scale) {
+function Invoke-OcrPass {
+  param(
+    [System.Drawing.Bitmap]$bitmap,
+    [string]$path,
+    [string]$id,
+    [int]$firstLine,
+    [int]$scale,
+    $ocrEngine,
+    [switch]$cyrillicOnly
+  )
   $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Bmp)
   $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
   $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
   try {
     $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
     $software = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $result = Await ($engine.RecognizeAsync($software)) ([Windows.Media.Ocr.OcrResult])
+    $result = Await ($ocrEngine.RecognizeAsync($software)) ([Windows.Media.Ocr.OcrResult])
   } finally {
     $stream.Dispose()
   }
   $li = $firstLine
   foreach ($ol in $result.Lines) {
+    $words = @()
     foreach ($word in $ol.Words) {
+      $text = [string]$word.Text
+      # The secondary recognizer is only needed for Cyrillic tooltip headers/hints; drop its Latin
+      # readings so they never duplicate or corrupt the en-US zone name.
+      if ($cyrillicOnly -and -not ($text -match '[\u0400-\u04FF]')) { continue }
+      $words += $word
+    }
+    if ($words.Count -eq 0) { continue }
+    foreach ($word in $words) {
       $text = [string]$word.Text
       $r = $word.BoundingRect
       $wx = [int]([double]$r.X / [double]$scale)
@@ -115,9 +151,12 @@ try {
   $wg.DrawString('Avalon Portal Travel 12:34', $wfont, [System.Drawing.Brushes]::Black, 12, 30)
   $wfont.Dispose()
   $wg.Dispose()
-  Invoke-OcrPass $warm $tmpPlain 'warm' 0 1 | Out-Null
+  Invoke-OcrPass $warm $tmpPlain 'warm' 0 1 $primary | Out-Null
   $warmBin = [OcrPrep]::Binarize($warm, 0, 190)
-  try { Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 | Out-Null } finally { $warmBin.Dispose() }
+  try {
+    Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 $primary | Out-Null
+    if ($secondary) { Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 $secondary | Out-Null }
+  } finally { $warmBin.Dispose() }
   $warm.Dispose()
 } catch { }
 $out.WriteLine('READY')
@@ -134,9 +173,12 @@ while ($true) {
       if ($null -eq $lastBig) { $out.WriteLine("R $id ERR no_cache"); $out.Flush(); continue }
       $out.WriteLine("R $id OK $lastRx $lastRy")
       $bw = [OcrPrep]::Binarize($lastBig, 0, 190)
-      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
+      try {
+        $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $primary
+        if ($secondary) { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $secondary -cyrillicOnly }
+      } finally { $bw.Dispose() }
       $bw = [OcrPrep]::Binarize($lastBig, 0, 155)
-      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale } finally { $bw.Dispose() }
+      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $primary } finally { $bw.Dispose() }
       $out.WriteLine("R $id END")
       $out.Flush()
     } catch {
@@ -180,7 +222,7 @@ while ($true) {
     $lastRy = $ry
     $out.WriteLine("R $id OK $rx $ry")
     $li = 0
-    $li = Invoke-OcrPass $big $tmpPlain $id $li $scale
+    $li = Invoke-OcrPass $big $tmpPlain $id $li $scale $primary
     $out.WriteLine("R $id END")
     $out.Flush()
   } catch {

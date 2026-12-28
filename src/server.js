@@ -176,6 +176,7 @@ const files = new Map([
   ,['/data/extra-recipes.json', ['data/extra-recipes.json', 'application/json']]
   ,['/data/city-bonuses.json', ['data/city-bonuses.json', 'application/json']]
   ,['/data/spells.json', ['data/spell-effects.json', 'application/json']]
+  ,['/data/world-zones.json', ['data/world-zones.json', 'application/json']]
 ]);
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -433,7 +434,7 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && url.pathname === '/api/overlay/detected') {
           const kind = body.kind === 'ordinary' ? 'ordinary' : 'avalon';
           const closesInMs = Number(body.closesInMs);
-          const detected = overlay.setDetected(kind === 'avalon' ? body.zone : '');
+          const detected = overlay.setDetected(body.zone, kind);
           traversalRecorder.detect({ zone: kind === 'avalon' ? detected.zone : body.zone, kind, closesInMs: Number.isFinite(closesInMs) && closesInMs > 0 ? closesInMs : 0 });
           return send(res, 200, { ...detected, kind });
         }

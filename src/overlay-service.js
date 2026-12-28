@@ -50,7 +50,7 @@ export function createOverlayService({ configPath = '', onSignal = () => {}, rev
   if (configPath) {
     try { config = sanitize(JSON.parse(readFileSync(configPath, 'utf8')) || {}, config); } catch { }
   }
-  let live = { zone: '', at: 0 };
+  let live = { zone: '', at: 0, kind: '' };
   let moving = false;
   let revealTimer = null;
   let revealUntil = 0;
@@ -96,10 +96,10 @@ export function createOverlayService({ configPath = '', onSignal = () => {}, rev
       return copy(config);
     },
     live: () => ({ ...live }),
-    setDetected(zone) {
+    setDetected(zone, kind) {
       const next = cleanZone(zone);
       if (next) {
-        live = { zone: next, at: Date.now() };
+        live = { zone: next, at: Date.now(), kind: kind === 'ordinary' ? 'ordinary' : 'avalon' };
         if (config.enabled && config.hidden) revealOnPortal();
       }
       return { ...live };

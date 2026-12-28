@@ -1,4 +1,4 @@
-import { overlayBody, formatBuffTime, normalizeOverlayTheme, DEFAULT_OVERLAY_THEME } from './overlay-view.js';
+import { overlayBody, formatBuffTime, normalizeOverlayTheme, DEFAULT_OVERLAY_THEME, buildZoneKeyIndex, resolveOverlayZone } from './overlay-view.js';
 import { translate, normalizeLanguage } from './i18n.js';
 import { readPerfPrefs, PERF_PREFS_KEY, perfDelay, createAdaptiveTimer } from './perf.js';
 
@@ -10,7 +10,7 @@ const moveHint = document.getElementById('ov-move-hint');
 const moveDone = document.getElementById('ov-move-done');
 const THEME_KEY = 'avalon-window-theme';
 const hosted = !!(window.chrome && window.chrome.webview);
-let zones = {}, config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', moveMode = false, lastHtml = '';
+let zones = {}, worldZones = {}, zoneKeys = new Map(), worldZoneKeys = new Map(), config = null, state = null, language = 'en', lastHeight = 0, detectedZone = '', detectedKind = 'avalon', moveMode = false, lastHtml = '';
 let simpleUi = false;
 let lastMoveLanguage = '';
 let perfPrefs = readPerfPrefs();
@@ -50,8 +50,9 @@ function refreshMoveLabels() {
 
 function resolveZone() {
   if (!detectedZone) return null;
-  const data = zones[detectedZone];
-  return data ? { name: detectedZone, ...data } : { name: detectedZone, missing: true };
+  return detectedKind === 'ordinary'
+    ? resolveOverlayZone(worldZones, worldZoneKeys, detectedZone, 'ordinary')
+    : resolveOverlayZone(zones, zoneKeys, detectedZone, 'avalon');
 }
 
 function buffViewState(value) {
@@ -203,6 +204,7 @@ async function pollSnapshot() {
       const buffs = Array.isArray(capture.buffs) ? capture.buffs : Array.isArray(snapshot.live?.buffs) ? snapshot.live.buffs : [];
       state = { status: capture.status, stats: capture.stats, buffs };
       detectedZone = typeof snapshot.live?.zone === 'string' ? snapshot.live.zone : '';
+      detectedKind = snapshot.live?.kind === 'ordinary' ? 'ordinary' : 'avalon';
       syncUiPrefs();
       if (config && !resizing && performance.now() - lastScaleMsg > 1500) setUiScale(config.scaleY);
       applyMove(snapshot.move?.active === true);
@@ -300,7 +302,17 @@ const timers = [pollTimer, buffTimer];
 const startTimers = () => { for (const timer of timers) timer.start(); };
 const stopTimers = () => { for (const timer of timers) timer.stop(); };
 const rescheduleTimers = () => { for (const timer of timers) timer.reschedule(); };
-fetch('/data/zones.json').then(res => res.json()).then(data => { zones = data; render(); }).catch(() => { });
+fetch('/data/zones.json').then(res => res.json()).then(data => {
+  zones = data && typeof data === 'object' ? data : {};
+  zoneKeys = buildZoneKeyIndex(zones);
+  render();
+}).catch(() => { });
+fetch('/data/world-zones.json').then(res => res.json()).then(data => {
+  const list = Array.isArray(data?.zones) ? data.zones : [];
+  worldZones = Object.fromEntries(list.filter(zone => zone && typeof zone.name === 'string').map(zone => [zone.name, zone]));
+  worldZoneKeys = buildZoneKeyIndex(worldZones);
+  render();
+}).catch(() => { });
 refreshMoveLabels();
 lastMoveLanguage = language;
 syncUiPrefs();
