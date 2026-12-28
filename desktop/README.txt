@@ -116,13 +116,14 @@ and lets you star favorites that are never deleted automatically and are
 shown in a separate list.
 
 The overlay is a separate compact semi-transparent window on top of other
-windows: PvE fame, fame credits, Might, Favor and portal info. The portal
-zone is detected automatically: hover the cursor over a portal in the game
-and the tooltip is read from the screen with the built-in Windows OCR (the
-game must run in windowed or borderless mode). If the recognized zone is not
-in the Roads of Avalon zone list, the overlay keeps showing the last found
-zone; when you move the cursor away from a portal, the card also keeps the
-last found portal and does not reset to your current-location zone.
+windows: PvE fame, fame credits, Might, Favor and portal info. The hovered
+location is detected automatically: hover the cursor over a zone or portal in
+the game and the tooltip is read from the screen with the built-in Windows OCR
+(the game must run in windowed or borderless mode). The zone changes only on
+hover. If the recognized zone is not in the zone list, the overlay keeps
+showing the last found zone; when you move the cursor away from a portal, the
+card also keeps the last found portal and does not reset to your
+current-location zone.
 The overlay window can be resized freely by pulling its corner: click
 "Настроить оверлей" ("Set up overlay") in the Overlay section or the dot in
 the overlay's top-right corner. Setup mode shows a frame and a corner handle:
@@ -278,12 +279,12 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 
 Оверлей — это отдельное компактное полупрозрачное окно поверх других
 окон: слава, свободка, могущество, благосклонность и информация о
-портале. Зона портала определяется сама: наведите курсор на портал
-в игре — подсказка распознаётся с экрана через встроенный OCR Windows
-(игра должна быть в оконном или безрамочном режиме). Если распознанной
-зоны нет в списке зон Дорог Авалона, оверлей продолжает показывать
-последнюю найденную зону; когда курсор уходит с портала, карточка тоже
-остаётся на последнем найденном портале и не сбрасывается на зону, где вы
+портале. Локация под курсором определяется сама: наведите курсор на зону или
+портал в игре — подсказка распознаётся с экрана через встроенный OCR Windows
+(игра должна быть в оконном или безрамочном режиме). Зона меняется только
+при наведении. Если распознанной зоны нет в списке зон, оверлей продолжает
+показывать последнюю найденную зону; когда курсор уходит с портала, карточка
+тоже остаётся на последнем найденном портале и не сбрасывается на зону, где вы
 находитесь. Оверлей можно свободно менять по размеру, потянув за уголок: нажмите
 «Настроить оверлей» в разделе «Оверлей» или точку в правом верхнем углу
 самого оверлея. В режиме настройки появляются рамка и уголок для изменения
