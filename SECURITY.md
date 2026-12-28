@@ -48,7 +48,7 @@ All outbound requests go to the public hosts below over HTTPS (HTTP is allowed o
 - The capture helper (`desktop/CaptureHost.cs`) uses Npcap `wpcap.dll` in passive read-only mode (`pcap_open_live` with promiscuous mode off, Ethernet and raw-IP/TUN/loopback link types).
 - The BPF filter is fixed in code: `udp and (port 4535 or port 5055 or port 5056 or port 5057 or port 5058)`. It cannot be overridden by command-line arguments. For raw-IP/TUN link types the same Albion port check is additionally enforced in user space.
 - Only UDP payload records with a 4-byte length prefix and a 12-byte local header are passed from the helper to the local Node.js process over stdout (buffered in 128 KB chunks flushed every 30 ms). Packets are parsed locally (Photon protocol) to build loot/trade/DPS/overlay state; **raw dumps are never uploaded or sent to any external server**.
-- The overlay OCR script captures only a small screen region while the overlay is active and the game is foreground, uses Windows OCR locally, stores temporary PNGs in `%TEMP%` and removes them on exit. Recognized zone names, portal type and the tooltip closing time are sent only to the local loopback backend; screenshots and pixels never leave the PC.
+- The overlay OCR script captures only a small screen region while the overlay is active and the game is foreground, uses Windows OCR locally, stores temporary BMPs in `%TEMP%` and removes them on exit. Recognized zone names, portal type and the tooltip closing time are sent only to the local loopback backend; screenshots and pixels never leave the PC.
 
 ## Npcap automatic installation / Автоустановка Npcap
 
