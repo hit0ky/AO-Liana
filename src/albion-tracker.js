@@ -42,6 +42,8 @@ export const EVENTS = {
 export const OPS = { JOIN: 2, INVENTORY_MOVE_ITEM: 30, INVENTORY_MOVE_GIVEN_ITEMS: 39, INVITE_TO_PLAYER_TRADE: 161 };
 
 const ENCOUNTER_GAP_MS = 8000;
+const MAX_PENDING_TAKEN_IDS = 128;
+const MAX_PENDING_TAKEN_EVENTS = 64;
 const MAX_LOOT_ROWS = 5000;
 const MAX_SNAPSHOT_LOOT = 200;
 const MAX_LOOT_TOTALS = 100;
@@ -318,6 +320,8 @@ export class AlbionTracker {
     this.lootItemsCache = null;
     this.lootPlayersCache = null;
     this.meter = null;
+    this.pendingTaken = new Map();
+    this.clusterEpoch = 0;
     this.ignoredParty = new Set();
     this.loadingNames = false;
     this.namesDirty = false;
@@ -341,6 +345,7 @@ export class AlbionTracker {
     }
     if (scope === 'dps' || scope === 'all') {
       this.meter = null;
+      this.pendingTaken.clear();
     }
     if (scope === 'stats' || scope === 'all') {
       this.stats = emptyStats();
@@ -358,7 +363,10 @@ export class AlbionTracker {
     if (reason === 'cluster' && typeof this.onClusterChange === 'function') {
       try { this.onClusterChange(); } catch { }
     }
+    this.clusterEpoch++;
+    this.pendingTaken.clear();
     if (this.meter) {
+      this.reindexMeterRows();
       for (const row of this.meter.rows.values()) this.syncMeterRow(row);
     }
     this.entities.clear();
@@ -624,6 +632,8 @@ export class AlbionTracker {
       }
     }
     this.refreshLocalEntity();
+    if (this.meter) this.reindexMeterRows();
+    if (this.pendingTaken.size) this.flushPendingTaken();
   }
 
   refreshLocalEntity() {
@@ -651,6 +661,8 @@ export class AlbionTracker {
     if (changed) {
       this.refreshLocalEntity();
       this.markNamesChanged();
+      if (this.meter) this.reindexMeterRows();
+      if (this.pendingTaken.size) this.flushPendingTaken();
     }
   }
 
@@ -658,6 +670,7 @@ export class AlbionTracker {
     const key = idKey(id);
     if (!key || key === '0') return null;
     let entity = this.entities.get(key);
+    let created = false;
     if (!entity) {
       if (this.entities.size >= MAX_ENTITIES) {
         const oldest = this.entities.keys().next().value;
@@ -665,9 +678,10 @@ export class AlbionTracker {
       }
       entity = {
         id: key, name: '', kind: 'unknown', guild: '', alliance: '', guid: '', hpMax: 0, nameAt: 0,
-        weaponIndex: 0, weaponId: '', gearSlots: null, autoGuid: false
+        weaponIndex: 0, weaponId: '', gearSlots: null, autoGuid: false, cluster: this.clusterEpoch
       };
       this.entities.set(key, entity);
+      created = true;
     }
     let nameChanged = false;
     let mappingChanged = false;
@@ -723,6 +737,8 @@ export class AlbionTracker {
       if (this.tryResolveGuid(entity)) mappingChanged = true;
     }
     if (nameChanged || mappingChanged) this.markNamesChanged();
+    if (this.meter && (created || nameChanged || mappingChanged)) this.syncMeterRowsForEntity(entity);
+    if (this.pendingTaken.size) this.flushPendingTaken();
     if (nameChanged && entity.name) {
       if (this.local.guid && entity.guid && entity.guid === this.local.guid) {
         if (this.local.objectId !== entity.id) this.bindLocal(entity, true);
@@ -1289,7 +1305,11 @@ export class AlbionTracker {
         changed = true;
       }
     }
-    if (changed) this.markNamesChanged();
+    if (changed) {
+      this.markNamesChanged();
+      if (this.meter) this.reindexMeterRows();
+      if (this.pendingTaken.size) this.flushPendingTaken();
+    }
   }
 
   assignPlayer({ objectId, name } = {}) {
@@ -1641,12 +1661,17 @@ export class AlbionTracker {
   }
 
   applyHealth({ affected, causer, change, ts }) {
-    if (affected === causer) return;
+    const self = affected === causer;
+    const isHeal = change > 0;
+    if (self && !isHeal) return;
     const amount = Math.abs(change);
     if (!amount || !Number.isFinite(amount)) return;
     const dealtByTracked = this.isTrackedPlayer(causer);
     const dealtByParty = this.isLocalOrParty(causer);
-    const takenByParty = change < 0 && causer !== affected && this.isLocalOrParty(affected);
+    const takenByParty = !isHeal && !self && this.isLocalOrParty(affected);
+    const pendingTaken = !isHeal && !self && !takenByParty && !dealtByParty &&
+      this.partyKnown() && this.isPendingPartyCandidate(affected);
+    if (pendingTaken) this.queuePendingTaken(affected, amount, ts);
     if (!dealtByTracked && !takenByParty) return;
     if (!this.meter) {
       this.meter = {
@@ -1660,27 +1685,18 @@ export class AlbionTracker {
     }
     const meter = this.meter;
     const relevant = dealtByParty || takenByParty;
-    if (relevant) {
-      if (!meter.lastAt) {
-        meter.startedAt = ts;
-        meter.lastAt = ts;
-      } else if (ts > meter.lastAt) {
-        const gap = ts - meter.lastAt;
-        if (gap <= ENCOUNTER_GAP_MS) meter.combatMs += gap;
-        meter.lastAt = ts;
-      }
-      if (ts < meter.startedAt) meter.startedAt = ts;
-    }
+    if (relevant) this.advanceMeterTime(meter, ts);
     if (!meter.takenBy) meter.takenBy = new Map();
-    if (change < 0) {
+    if (!isHeal) {
       if (dealtByTracked) {
         const row = this.meterRow(meter, causer);
         row.damage += amount;
         row.lastAt = Math.max(row.lastAt, ts);
       }
       if (takenByParty) {
+        const key = this.meterKeyForId(affected) || 'id:' + affected;
+        meter.takenBy.set(key, (meter.takenBy.get(key) || 0) + amount);
         meter.taken += amount;
-        meter.takenBy.set(affected, (meter.takenBy.get(affected) || 0) + amount);
       }
     } else if (dealtByTracked) {
       const row = this.meterRow(meter, causer);
@@ -1689,29 +1705,132 @@ export class AlbionTracker {
     }
   }
 
+  advanceMeterTime(meter, ts) {
+    if (!meter || !Number.isFinite(ts)) return;
+    if (!meter.lastAt) {
+      meter.startedAt = ts;
+      meter.lastAt = ts;
+      return;
+    }
+    if (ts > meter.lastAt) {
+      const gap = ts - meter.lastAt;
+      if (gap <= ENCOUNTER_GAP_MS) meter.combatMs += gap;
+      meter.lastAt = ts;
+    }
+    if (ts < meter.startedAt) meter.startedAt = ts;
+  }
+
+  isPendingPartyCandidate(id) {
+    if (!id || id === '0') return false;
+    const entity = this.entities.get(id);
+    if (!entity) return true;
+    if (entity.kind === 'mob' || isMobName(entity.name)) return false;
+    return !entity.guid && !entity.name;
+  }
+
+  isPendingResolvedNonParty(id) {
+    const entity = this.entities.get(id);
+    if (!entity) return false;
+    if (entity.kind === 'mob' || isMobName(entity.name)) return true;
+    return !!(entity.guid || entity.name);
+  }
+
+  queuePendingTaken(id, amount, ts) {
+    if (!this.pendingTaken) this.pendingTaken = new Map();
+    let entry = this.pendingTaken.get(id);
+    if (!entry) {
+      if (this.pendingTaken.size >= MAX_PENDING_TAKEN_IDS) {
+        const oldest = this.pendingTaken.keys().next().value;
+        this.pendingTaken.delete(oldest);
+      }
+      entry = { amount: 0, events: [] };
+      this.pendingTaken.set(id, entry);
+    }
+    entry.amount += amount;
+    if (entry.events.length < MAX_PENDING_TAKEN_EVENTS) entry.events.push({ amount, ts });
+    else {
+      const last = entry.events[entry.events.length - 1];
+      if (last) {
+        last.amount += amount;
+        last.ts = Math.max(last.ts, ts);
+      }
+    }
+  }
+
+  flushPendingTaken() {
+    if (!this.pendingTaken || !this.pendingTaken.size) return;
+    for (const [id, entry] of [...this.pendingTaken]) {
+      if (this.isLocalOrParty(id)) {
+        this.pendingTaken.delete(id);
+        if (!this.meter) {
+          this.meter = {
+            startedAt: 0,
+            lastAt: 0,
+            combatMs: 0,
+            rows: new Map(),
+            taken: 0,
+            takenBy: new Map()
+          };
+        }
+        const meter = this.meter;
+        if (!meter.takenBy) meter.takenBy = new Map();
+        const events = entry.events.slice().sort((a, b) => a.ts - b.ts);
+        for (const item of events) this.advanceMeterTime(meter, item.ts);
+        const key = this.meterKeyForId(id) || 'id:' + id;
+        meter.takenBy.set(key, (meter.takenBy.get(key) || 0) + entry.amount);
+        meter.taken += entry.amount;
+      } else if (this.isPendingResolvedNonParty(id)) {
+        this.pendingTaken.delete(id);
+      }
+    }
+  }
+
   partyMeterState() {
     if (!this.meter) return null;
     const state = new Map();
-    for (const [key, row] of this.meter.rows) {
+    for (const row of this.meter.rows.values()) {
       const info = this.meterRowInfo(row);
-      state.set(key, info.isLocal || info.isParty);
+      state.set(row, info.isLocal || info.isParty);
     }
     return state;
   }
 
+  meterStableKeyActive(key) {
+    if (!key) return false;
+    if (key === 'local') return !!(this.local.objectId || this.local.name || this.local.guid);
+    if (key.startsWith('guid:')) {
+      const guid = key.slice(5);
+      if (this.local.guid && guid === this.local.guid) return true;
+      return this.partyGuids.has(guid);
+    }
+    if (key.startsWith('name:')) {
+      const name = key.slice(5);
+      if (this.local.name && sameName(this.local.name, name)) return true;
+      return this.hasPartyName(name);
+    }
+    if (key.startsWith('id:')) {
+      const id = key.slice(3);
+      if (this.isLocalOrParty(id)) return true;
+      return this.isPendingPartyCandidate(id) && this.partyKnown();
+    }
+    return this.isLocalOrParty(key);
+  }
+
   pruneMeterParty(before = null, resetNewParty = false) {
+    this.flushPendingTaken();
     const meter = this.meter;
     if (!meter) return;
+    this.reindexMeterRows();
     for (const [key, row] of [...meter.rows]) {
       const info = this.meterRowInfo(row);
       if (!info.isLocal && !info.isParty) { meter.rows.delete(key); continue; }
       // Damage dealt before a player joined the party must not appear in the current-party meter.
-      if (resetNewParty && info.isParty && !info.isLocal && before && before.get(key) === false) meter.rows.delete(key);
+      if (resetNewParty && info.isParty && !info.isLocal && before && before.get(row) === false) meter.rows.delete(key);
     }
     if (meter.takenBy && meter.takenBy.size) {
       let taken = 0;
       for (const [key, amount] of [...meter.takenBy]) {
-        if (this.isLocalOrParty(key)) taken += amount;
+        if (this.meterStableKeyActive(key)) taken += amount;
         else meter.takenBy.delete(key);
       }
       meter.taken = taken;
@@ -1719,40 +1838,266 @@ export class AlbionTracker {
     if (!meter.rows.size && !meter.taken) this.meter = null;
   }
 
-  syncMeterRow(row) {
-    const entity = this.entities.get(row.id);
+  meterKeyForId(id) {
+    if (!id) return '';
+    if (this.local.objectId && id === this.local.objectId) return 'local';
+    const entity = this.entities.get(id);
     if (entity) {
-      if (entity.name) row.name = entity.name;
-      if (entity.guid) row.guid = entity.guid;
-      if (entity.guild) row.guild = entity.guild;
-      if (entity.weaponId) row.weaponId = entity.weaponId;
-      if (entity.kind && entity.kind !== 'unknown') row.kind = entity.kind;
+      if (entity.guid) {
+        if (this.local.guid && entity.guid === this.local.guid) return 'local';
+        return 'guid:' + entity.guid;
+      }
+      if (entity.name && !isMobName(entity.name)) {
+        if (this.local.name && sameName(entity.name, this.local.name)) return 'local';
+        return 'name:' + entity.name.toLowerCase();
+      }
     }
-    if (row.id === this.local.objectId) {
+    return 'id:' + id;
+  }
+
+  meterKeyForRow(row) {
+    if (!row) return '';
+    if (row.key === 'local') return 'local';
+    let guid = row.guid || '';
+    if (!guid && typeof row.key === 'string' && row.key.startsWith('guid:')) guid = row.key.slice(5);
+    if (guid) {
+      if (this.local.guid && guid === this.local.guid) return 'local';
+      return 'guid:' + guid;
+    }
+    let name = row.name || '';
+    if (!name && typeof row.key === 'string' && row.key.startsWith('name:')) name = row.key.slice(5);
+    if (name && !isMobName(name)) {
+      if (this.local.name && sameName(name, this.local.name)) return 'local';
+      const knownGuid = this.findGuidByName(name);
+      if (knownGuid) return 'guid:' + knownGuid;
+      return 'name:' + name.toLowerCase();
+    }
+    const id = row.id || '';
+    if (id && this.local.objectId && id === this.local.objectId) return 'local';
+    if (id) return 'id:' + id;
+    return row.key || '';
+  }
+
+  entityMatchesMeterRow(entity, row) {
+    if (!entity || !row || entity.kind === 'mob') return false;
+    const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+    const entityGuid = entity.guid || '';
+    if (rowGuid && entityGuid) return rowGuid === entityGuid;
+    if (rowGuid && !entityGuid) {
+      return row.cluster === entity.cluster && row.id === entity.id &&
+        !!row.name && !!entity.name && sameName(row.name, entity.name);
+    }
+    if (!rowGuid && entityGuid) {
+      if (row.name && entity.name) return sameName(row.name, entity.name);
+      return row.cluster === entity.cluster && row.id === entity.id;
+    }
+    if (row.name && entity.name) return sameName(row.name, entity.name);
+    return row.cluster === entity.cluster && row.id === entity.id;
+  }
+
+  meterRowEntity(row) {
+    if (!row || !row.id) return null;
+    const entity = this.entities.get(row.id);
+    if (!entity) return null;
+    return this.entityMatchesMeterRow(entity, row) ? entity : null;
+  }
+
+  applyEntityToMeterRow(row, entity) {
+    if (!row || !entity) return;
+    if (entity.guid) row.guid = entity.guid;
+    if (entity.name) row.name = entity.name;
+    if (entity.guild) row.guild = entity.guild;
+    if (entity.weaponId) row.weaponId = entity.weaponId;
+    if (entity.kind && entity.kind !== 'unknown') row.kind = entity.kind;
+    row.id = entity.id;
+    row.cluster = entity.cluster;
+  }
+
+  meterRowIsLocalIdentity(row) {
+    if (!row) return false;
+    if (row.key === 'local') return true;
+    const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+    if (rowGuid && this.local.guid && rowGuid === this.local.guid) return true;
+    const rowName = row.name || '';
+    if (rowName && this.local.name && sameName(rowName, this.local.name) &&
+      (!rowGuid || !this.local.guid || rowGuid === this.local.guid)) return true;
+    if (!rowGuid && !rowName && this.local.objectId && row.id === this.local.objectId) return true;
+    return false;
+  }
+
+  syncMeterRow(row) {
+    if (!row) return row;
+    if (this.meterRowIsLocalIdentity(row)) {
+      if (this.local.objectId) row.id = this.local.objectId;
+      else if (!row.id) row.id = 'local';
       if (this.local.name) row.name = this.local.name;
       if (this.local.guid) row.guid = this.local.guid;
       row.kind = 'player';
+      const entity = this.local.objectId ? this.entities.get(this.local.objectId) : null;
+      if (entity && entity.kind !== 'mob') {
+        if (entity.guild) row.guild = entity.guild;
+        if (entity.weaponId) row.weaponId = entity.weaponId;
+        row.cluster = entity.cluster;
+      }
+      return row;
     }
+    const entity = this.meterRowEntity(row);
+    if (entity) this.applyEntityToMeterRow(row, entity);
     return row;
   }
 
-  meterRow(meter, key) {
+  storeMeterRow(meter, key, row) {
+    row.key = key;
+    const existing = meter.rows.get(key);
+    if (existing && existing !== row) {
+      existing.damage += row.damage;
+      existing.healing += row.healing;
+      if (row.lastAt > existing.lastAt) existing.lastAt = row.lastAt;
+      for (const field of ['id', 'name', 'guid', 'guild', 'weaponId', 'kind']) {
+        if (!existing[field] && row[field]) existing[field] = row[field];
+      }
+      if (row.cluster > (existing.cluster || 0)) existing.cluster = row.cluster;
+      return existing;
+    }
+    meter.rows.set(key, row);
+    return row;
+  }
+
+  meterRowCanAdopt(row, id, entity, key) {
+    if (!row || row.key === 'local') return false;
+    if (key === 'local') {
+      const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+      const rowName = row.name || '';
+      if (rowGuid && this.local.guid && rowGuid !== this.local.guid) return false;
+      if (rowName && this.local.name && !sameName(rowName, this.local.name)) return false;
+      if (rowGuid && this.local.guid && rowGuid === this.local.guid) return true;
+      if (rowName && this.local.name && sameName(rowName, this.local.name)) return true;
+      return !rowGuid && !rowName && row.id === id;
+    }
+    if (!entity || entity.kind === 'mob') {
+      return row.id === id && !row.guid && !row.name && row.cluster === this.clusterEpoch;
+    }
+    if (entity.guid) {
+      const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+      if (rowGuid) return rowGuid === entity.guid;
+      if (row.name && entity.name) return sameName(row.name, entity.name);
+      if (row.name) return false;
+      return row.cluster === entity.cluster && row.id === entity.id;
+    }
+    if (row.guid) {
+      return row.cluster === entity.cluster && row.id === entity.id &&
+        (!row.name || !entity.name || sameName(row.name, entity.name));
+    }
+    if (row.name && entity.name) return sameName(row.name, entity.name);
+    if (row.name || entity.name) return row.cluster === entity.cluster && row.id === entity.id;
+    return row.cluster === entity.cluster && row.id === entity.id;
+  }
+
+  meterRow(meter, id) {
+    const key = this.meterKeyForId(id) || 'id:' + id;
+    const entity = this.entities.get(id);
     let row = meter.rows.get(key);
     if (!row) {
-      row = { id: key, damage: 0, healing: 0, lastAt: 0, name: '', guid: '', guild: '', weaponId: '', kind: '' };
+      const candidates = [];
+      const add = candidate => { if (candidate && candidate !== key && !candidates.includes(candidate)) candidates.push(candidate); };
+      add('id:' + id);
+      if (entity) {
+        if (entity.name && !isMobName(entity.name)) add('name:' + entity.name.toLowerCase());
+        if (entity.guid) add('guid:' + entity.guid);
+      }
+      if (key === 'local') {
+        if (this.local.guid) add('guid:' + this.local.guid);
+        if (this.local.name) add('name:' + this.local.name.toLowerCase());
+      }
+      for (const oldKey of candidates) {
+        const candidate = meter.rows.get(oldKey);
+        if (!candidate) continue;
+        if (!this.meterRowCanAdopt(candidate, id, entity, key)) continue;
+        meter.rows.delete(oldKey);
+        row = this.storeMeterRow(meter, key, candidate);
+        break;
+      }
+    }
+    if (!row) {
+      row = {
+        key, id, damage: 0, healing: 0, lastAt: 0, name: '', guid: '', guild: '',
+        weaponId: '', kind: '', cluster: this.clusterEpoch
+      };
       meter.rows.set(key, row);
     }
+    row.key = key;
+    row.id = id;
+    if (entity && entity.kind !== 'mob') row.cluster = entity.cluster;
     return this.syncMeterRow(row);
+  }
+
+  rowSlotMatchesEntity(row, entity) {
+    if (!row || !entity) return false;
+    if (row.cluster !== entity.cluster || row.id !== entity.id) return false;
+    const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+    const entityGuid = entity.guid || '';
+    if (rowGuid && entityGuid) return rowGuid === entityGuid;
+    const rowName = row.name || '';
+    const entityName = entity.name || '';
+    if (rowName && entityName && !sameName(rowName, entityName)) return false;
+    return true;
+  }
+
+  syncMeterRowsForEntity(entity) {
+    const meter = this.meter;
+    if (!meter || !meter.rows.size || !entity || entity.kind === 'mob') return;
+    const guid = entity.guid || '';
+    const name = entity.name || '';
+    for (const [oldKey, row] of [...meter.rows]) {
+      if (meter.rows.get(oldKey) !== row) continue;
+      const sameSlot = row.cluster === entity.cluster && row.id === entity.id;
+      const rowGuid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
+      let match = false;
+      if (sameSlot) {
+        match = this.rowSlotMatchesEntity(row, entity);
+      } else if (guid && rowGuid) {
+        match = guid === rowGuid;
+      } else if (guid && !rowGuid) {
+        match = !!row.name && !!name && sameName(row.name, name);
+      } else if (!guid && !rowGuid) {
+        match = !!row.name && !!name && sameName(row.name, name);
+      }
+      if (!match) continue;
+      this.applyEntityToMeterRow(row, entity);
+      const newKey = this.meterKeyForRow(row);
+      if (newKey && newKey !== oldKey) {
+        meter.rows.delete(oldKey);
+        this.storeMeterRow(meter, newKey, row);
+      } else {
+        row.key = oldKey;
+      }
+    }
+  }
+
+  reindexMeterRows() {
+    const meter = this.meter;
+    if (!meter || !meter.rows.size) return;
+    for (const [oldKey, row] of [...meter.rows]) {
+      if (meter.rows.get(oldKey) !== row) continue;
+      const entity = this.entities.get(row.id);
+      if (entity && this.entityMatchesMeterRow(entity, row)) this.applyEntityToMeterRow(row, entity);
+      else if (row.key === 'local' || this.meterRowIsLocalIdentity(row)) this.syncMeterRow(row);
+      const newKey = this.meterKeyForRow(row);
+      if (newKey && newKey !== oldKey) {
+        meter.rows.delete(oldKey);
+        this.storeMeterRow(meter, newKey, row);
+      } else {
+        row.key = oldKey;
+      }
+    }
   }
 
   meterRowInfo(row) {
     this.syncMeterRow(row);
-    const guid = row.guid || '';
+    const guid = row.guid || (typeof row.key === 'string' && row.key.startsWith('guid:') ? row.key.slice(5) : '');
     const name = row.name || (guid ? this.guidNames.get(guid) || '' : '');
     if (!row.name && name) row.name = name;
-    const isLocal = (!!this.local.objectId && row.id === this.local.objectId) ||
-      (!!guid && !!this.local.guid && guid === this.local.guid) ||
-      (!!name && !!this.local.name && sameName(name, this.local.name));
+    const isLocal = this.meterRowIsLocalIdentity(row);
     const isParty = !isLocal && (
       (!!guid && this.partyGuids.has(guid)) ||
       (!!name && this.hasPartyName(name))
@@ -1844,7 +2189,8 @@ export class AlbionTracker {
         item.isParty = info.isParty;
         if (info.name) item.name = info.name;
         if (info.guid) item.guid = info.guid;
-        const entity = this.entities.get(row.id);
+        const entity = this.meterRowEntity(row);
+        item.entity = entity || null;
         if (entity?.guild || row.guild) item.guild = entity?.guild || row.guild;
         if (entity?.weaponId || row.weaponId) item.weaponId = entity?.weaponId || row.weaponId;
         if (entity?.kind || row.kind) item.kind = entity?.kind || row.kind;
@@ -1854,7 +2200,7 @@ export class AlbionTracker {
     const totalDamage = list.reduce((sum, item) => sum + item.damage, 0);
     const totalHealing = list.reduce((sum, item) => sum + item.healing, 0);
     const output = list.map(item => {
-      const entity = this.entities.get(item.id);
+      const entity = item.entity || null;
       const guid = entity?.guid || item.guid || '';
       const name = entity?.name || item.name || (guid ? this.guidNames.get(guid) || '' : '') ||
         (item.isLocal ? this.local.name : '') || `#${item.id}`;
@@ -2268,6 +2614,8 @@ export class AlbionTracker {
       },
       entities: this.entities.size
     };
+    if (this.pendingTaken.size) this.flushPendingTaken();
+    if (this.meter) this.reindexMeterRows();
     if (this.meter) {
       const meter = this.meter;
       const live = meter.lastAt > 0 && now - meter.lastAt <= ENCOUNTER_GAP_MS;
