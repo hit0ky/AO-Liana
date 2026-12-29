@@ -87,8 +87,8 @@ For the **v2.9.0** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.9.0-Windows-x64.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
-| `AO-Liana-2.9.0-Source.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
+| `AO-Liana-2.9.0-Windows-x64.zip` | 38,679,940 bytes | `696269d392fa7b836cdd08e50ee51d60f6a70ff7ddf05ae5c580f6a553a2905e` |
+| `AO-Liana-2.9.0-Source.zip` | 4,237,729 bytes | `3f50542614e498d8f41e31e7511a15df26944ae07f73462d5e218a7e6c5c1971` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.0-Windows-x64.zip
@@ -193,8 +193,8 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.9.0-Windows-x64.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
-| `AO-Liana-2.9.0-Source.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
+| `AO-Liana-2.9.0-Windows-x64.zip` | 38,679,940 байт | `696269d392fa7b836cdd08e50ee51d60f6a70ff7ddf05ae5c580f6a553a2905e` |
+| `AO-Liana-2.9.0-Source.zip` | 4,237,729 байт | `3f50542614e498d8f41e31e7511a15df26944ae07f73462d5e218a7e6c5c1971` |
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.0-Windows-x64.zip
