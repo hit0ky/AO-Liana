@@ -547,8 +547,8 @@ function statBox(icon,value,label,valueClass=''){return '<div class="stat-box st
 const statGroupIcons={PvE:'sword',Gathering:'pickaxe',Crafting:'craft',FishingFame:'fish',FarmingFame:'sprout',CrystalLeague:'gem'};
 const statGroupIcon=key=>statGroupIcons[key]||'spark';
 function renderMap(){
-  const body=heading('Навигация / Карта зон','Карта зон','Найдите зону Авалона или Аутерленда и смотрите её схему и POI.')+
-    '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Зона Авалона или Аутерленда</span></label>'+
+  const body=heading('Навигация / Карта зон','Карта зон','Найдите зону Авалона или Опен Ворлд и смотрите её схему и POI.')+
+    '<div class="map-search"><label for="map-zone-query">'+I('search')+'<span>Зона Авалона или Опен Ворлд</span></label>'+
     '<input id="map-zone-query" type="search" placeholder="Название зоны, например Runnelvein Sink или Cases-Ugumlos" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="map-zone-results">'+
     '<div id="map-zone-results" class="map-search-results hidden" role="listbox"></div></div>'+
     '<div id="map-previews" class="map-previews"></div>';

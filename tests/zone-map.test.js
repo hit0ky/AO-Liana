@@ -645,8 +645,8 @@ test('app wires world zones into search, preview, history and POI summary', () =
   assert.ok((app.match(/if\(!name\|\|!resolveMapZone\(name\)\)return;/g) || []).length >= 2);
   assert.ok(app.includes("'Навигация / Карта зон'"));
   assert.ok(app.includes('Название зоны, например Runnelvein Sink или Cases-Ugumlos'));
-  assert.ok(app.includes('Зона Авалона или Аутерленда'));
-  assert.ok(app.includes('Найдите зону Авалона или Аутерленда и смотрите её схему и POI.'));
+  assert.ok(app.includes('Зона Авалона или Опен Ворлд'));
+  assert.ok(app.includes('Найдите зону Авалона или Опен Ворлд и смотрите её схему и POI.'));
   assert.ok(css.includes('.zone-poi-summary .poi-summary-title{'));
   assert.ok(css.includes('.zone-poi-summary .zm-chip{'));
   assert.ok(css.includes('.zone-preview-chests .zm-chip{'));
@@ -989,7 +989,7 @@ test('zone map translations exist in every locale', () => {
     'Зелёный сундук', 'Синий сундук', 'Малый золотой сундук', 'Большой золотой сундук', 'Хотспот', 'Легенда зоны',
     'Замок', 'Застава', 'Логово контрабандистов', 'Статик', 'Фракционный аванпост', 'Ресурсный хотспот', 'Клайм', 'главный вход', 'боковой вход', 'Главный вход', 'Боковой вход', 'ресурсы', 'ферма', 'Нет данных о POI', 'Нет данных',
     'Красная зона', 'Жёлтая зона', 'Синяя зона', 'Навигация / Карта зон', 'Карта зон',
-    'Найдите зону Авалона или Аутерленда и смотрите её схему и POI.', 'Зона Авалона или Аутерленда',
+    'Найдите зону Авалона или Опен Ворлд и смотрите её схему и POI.', 'Зона Авалона или Опен Ворлд',
     'Название зоны, например Runnelvein Sink или Cases-Ugumlos', 'Проверенная зона', 'POI зоны'];
   for (const key of keys) {
     assert.equal(translate(key, 'ru'), key);
