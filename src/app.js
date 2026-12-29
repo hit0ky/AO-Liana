@@ -329,7 +329,7 @@ function shell(body){
   const viewEnter=pendingViewEnter||(view===viewEnterView&&performance.now()<viewEnterUntil);
   app.innerHTML='<div class="shell'+(viewEnter?' view-enter':'')+'">'+
     '<aside class="app-sidebar" aria-label="Навигация">'+
-      '<div class="sidebar-brand"><div class="brand-card"><div class="brand">'+sigil('brand-mark')+'<div class="brand-copy"><div class="brand-name">AO Liana</div><div class="brand-sub"><span class="brand-sub-dot"></span><span>v2.8.9</span><span class="brand-sub-sep">·</span><span>Albion Online</span></div></div></div></div></div>'+
+      '<div class="sidebar-brand"><div class="brand-card"><div class="brand">'+sigil('brand-mark')+'<div class="brand-copy"><div class="brand-name">AO Liana</div><div class="brand-sub"><span class="brand-sub-dot"></span><span>v2.9.0</span><span class="brand-sub-sep">·</span><span>Albion Online</span></div></div></div></div></div>'+
       '<nav class="app-nav" aria-label="Разделы">'+navMarkup(navView)+'</nav>'+
       '<div class="sidebar-foot">'+
         '<div class="side-card discord-card">'+
@@ -342,7 +342,7 @@ function shell(body){
             '<button class="discord-copy" type="button" data-action="copy-discord" title="Скопировать ссылку на Discord" aria-label="Скопировать ссылку на Discord">'+I('copy')+'</button>'+
           '</div>'+
         '</div>'+
-        '<div class="side-foot">AO Liana · v2.8.9 <span class="side-author">by hit0ky &amp; platinum</span></div>'+
+        '<div class="side-foot">AO Liana · v2.9.0 <span class="side-author">by hit0ky &amp; platinum</span></div>'+
       '</div>'+
     '</aside>'+
     '<div class="app-main">'+

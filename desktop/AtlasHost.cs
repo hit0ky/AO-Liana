@@ -1233,12 +1233,18 @@ internal sealed class PortalDetector : IDisposable
     private string candidateKind = "";
     private int candidateClosesInMs;
     private Rectangle candidateRect;
-    private const int LoopTickMs = 50;
+    private int candidateCursorX;
+    private int candidateCursorY;
+    private const int LoopTickMs = 25;
     private const int SettleMs = 70;
     private const int MaxHoverScans = 4;
     private const int ConfirmIntervalMs = 250;
     private const int StableTolerancePx = 28;
     private const int ExtraCandidateScans = 4;
+    // Hand jitter while the cursor rests on a tooltip: a pending candidate survives cursor movement up to
+    // this Manhattan distance from the position where it was first seen (the capture crop follows the
+    // cursor and SameCandidate compensates the shift). Deliberate movement rejects it immediately.
+    private const int CursorJitterPx = 14;
 
     public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, string worldZonesPath, int port)
     {
@@ -1300,14 +1306,27 @@ internal sealed class PortalDetector : IDisposable
         int moved = cursorX == int.MinValue ? 9999 : Math.Abs(point.X - cursorX) + Math.Abs(point.Y - cursorY);
         if (moved > 3 || cursorX == int.MinValue)
         {
-            if (CandidatePending) PortalLog.Write("candidate rejected: moved " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect));
-            ClearCandidate();
+            bool keepCandidate = false;
+            if (cursorX != int.MinValue && CandidatePending)
+            {
+                int drift = Math.Abs(point.X - candidateCursorX) + Math.Abs(point.Y - candidateCursorY);
+                keepCandidate = drift <= CursorJitterPx;
+            }
+            if (!keepCandidate)
+            {
+                if (CandidatePending) PortalLog.Write("candidate rejected: moved " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect));
+                ClearCandidate();
+                cursorX = point.X;
+                cursorY = point.Y;
+                lastMoveTick = now;
+                hoverScans = 0;
+                nextScanTick = 0;
+                return;
+            }
+            // Small hand jitter while a candidate waits for confirmation: keep the candidate and the
+            // scan schedule, only refresh the last cursor position (the capture follows the cursor).
             cursorX = point.X;
             cursorY = point.Y;
-            lastMoveTick = now;
-            hoverScans = 0;
-            nextScanTick = 0;
-            return;
         }
         if (bounds.Value.Contains(point.X, point.Y)) return;
         // Probe passes are limited by MaxHoverScans; a pending candidate gets ExtraCandidateScans more so
@@ -1334,7 +1353,18 @@ internal sealed class PortalDetector : IDisposable
         }
         PortalHit found = MatchZone(words, bounds.Value, point.X, point.Y);
         int wordCount = words.Count;
-        if (found == null && NeedsFullPass(words, bounds.Value, hoverScans == 0))
+        // The rect pass already returns plain en-US + ru-RU readings, so the extra full pass (two
+        // binarized re-reads of the cached frame) is only needed when those readings do not resolve
+        // the tooltip yet, or an Avalon portal has no closing timer yet on the first scan. Skipping it
+        // on a hit keeps the hover-to-card path at a single OCR request (and avoids a second one on
+        // the confirmation scan), while hard-to-read tooltips still get the fallback readings.
+        // A pending candidate whose plain reading failed this time must still get the full pass: the
+        // first scan may have found it only there, and without it the confirmation scan would reject a
+        // real tooltip just because the plain re-read was noisy.
+        bool needFull = found == null
+            ? (CandidatePending || NeedsFullPass(words, bounds.Value, hoverScans == 0))
+            : (hoverScans == 0 && found.Kind == "avalon" && found.ClosesInMs <= 0);
+        if (needFull)
         {
             List<OcrWord> extra = current.RecognizeFull(NextLineOffset(words));
             if (extra == null)
@@ -1356,7 +1386,7 @@ internal sealed class PortalDetector : IDisposable
         hoverScans++;
         if (found != null)
         {
-            if (CandidatePending && SameCandidate(found))
+            if (CandidatePending && SameCandidate(found, point.X - candidateCursorX, point.Y - candidateCursorY))
             {
                 ConfirmCandidate(found);
             }
@@ -1369,7 +1399,7 @@ internal sealed class PortalDetector : IDisposable
                     string reason = found.Zone != candidateZone || found.Kind != candidateKind ? "different-hit" : "unstable";
                     PortalLog.Write("candidate rejected: " + reason + " prev=" + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect) + " next=" + found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect));
                 }
-                SetCandidate(found, now);
+                SetCandidate(found, now, point.X, point.Y);
             }
         }
         else
@@ -1397,12 +1427,14 @@ internal sealed class PortalDetector : IDisposable
 
     private bool CandidatePending { get { return candidateZone.Length > 0; } }
 
-    private void SetCandidate(PortalHit hit, int now)
+    private void SetCandidate(PortalHit hit, int now, int cursorXPos, int cursorYPos)
     {
         candidateZone = hit.Zone;
         candidateKind = hit.Kind;
         candidateClosesInMs = hit.ClosesInMs;
         candidateRect = hit.Rect;
+        candidateCursorX = cursorXPos;
+        candidateCursorY = cursorYPos;
         nextScanTick = unchecked(now + ConfirmIntervalMs);
         PortalLog.Write("candidate " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect) + " closes=" + candidateClosesInMs + " confirm-in=" + ConfirmIntervalMs + "ms");
     }
@@ -1413,13 +1445,17 @@ internal sealed class PortalDetector : IDisposable
         candidateKind = "";
         candidateClosesInMs = 0;
         candidateRect = Rectangle.Empty;
+        candidateCursorX = 0;
+        candidateCursorY = 0;
     }
 
-    private bool SameCandidate(PortalHit hit)
+    private bool SameCandidate(PortalHit hit, int cursorDx, int cursorDy)
     {
         if (hit.Zone != candidateZone || hit.Kind != candidateKind) return false;
-        return Math.Abs(hit.Rect.Left - candidateRect.Left) <= StableTolerancePx &&
-            Math.Abs(hit.Rect.Top - candidateRect.Top) <= StableTolerancePx;
+        // The capture crop is anchored to the cursor, so compare the zone line in cursor-relative
+        // coordinates: a small cursor jitter shifts both the crop and the absolute OCR rect equally.
+        return Math.Abs((hit.Rect.Left - cursorDx) - candidateRect.Left) <= StableTolerancePx &&
+            Math.Abs((hit.Rect.Top - cursorDy) - candidateRect.Top) <= StableTolerancePx;
     }
 
     private void ConfirmCandidate(PortalHit found)
@@ -1540,10 +1576,13 @@ internal sealed class PortalDetector : IDisposable
         // Crop follows the cursor anywhere on screen; the tooltip usually opens above-left of the
         // hovered marker but flips right/below near screen edges, so the crop reaches both ways and
         // gets clamped into the screen bounds.
-        int width = Math.Min(760, screen.Width);
-        int height = Math.Min(620, screen.Height);
-        int left = cursorX - 400;
-        int top = cursorY - 220;
+        // Right/bottom margins cover the widest tooltip (longest world zone names are ~23 chars and the
+        // box opens to the right of the cursor; 360 px clipped their tail). Scale 3 gives 2580x1920,
+        // still far below OcrEngine.MaxImageDimension (10000).
+        int width = Math.Min(860, screen.Width);
+        int height = Math.Min(640, screen.Height);
+        int left = cursorX - 420;
+        int top = cursorY - 230;
         if (left + width > screen.Right) left = screen.Right - width;
         if (top + height > screen.Bottom) top = screen.Bottom - height;
         left = Math.Max(screen.Left, left);
@@ -1917,14 +1956,21 @@ internal sealed class PortalDetector : IDisposable
     {
         OcrLine zone = lines[index];
         int height = Math.Max(zone.MaxHeight, 1);
+        string zoneNorm = OcrTextMap.Normalize(LineText(zone));
         for (int i = 0; i < lines.Count; i++)
         {
             if (i == index) continue;
             OcrLine other = lines[i];
+            int overlap = Math.Min(zone.Bottom, other.Bottom) - Math.Max(zone.Top, other.Top);
+            int minHeight = Math.Max(1, Math.Min(height, Math.Max(other.MaxHeight, 1)));
+            if (overlap * 2 >= minHeight) continue; // duplicate reading of the same visual line
             if (other.Top <= zone.Top + height / 2) continue; // support line starts below the heading
             if (other.Top - zone.Top > height * 22 / 10) continue; // within ~2.2 heading heights
             if (other.Right <= zone.Left || other.Left >= zone.Right) continue; // horizontal overlap
-            if (LineText(other).Length < 2) continue;
+            string otherText = LineText(other);
+            if (otherText.Length < 2) continue;
+            // Another OCR pass reading of the heading itself (shifted bbox) is not a support line.
+            if (zoneNorm.Length > 0 && OcrTextMap.Normalize(otherText) == zoneNorm) continue;
             return true;
         }
         return false;
@@ -2067,6 +2113,102 @@ internal sealed class PortalDetector : IDisposable
         "voyage", "viaggio", "podr", "reizen", "trip"
     };
 
+    private static readonly string[] PortalHeaderFoldedWords = BuildPortalHeaderFoldedWords();
+
+    private static string[] BuildPortalHeaderFoldedWords()
+    {
+        var list = new List<string>();
+        for (int i = 0; i < PortalHeaderWords.Length; i++)
+        {
+            string folded = FoldHeaderWord(PortalHeaderWords[i]);
+            if (folded.Length < 4) continue;
+            if (!list.Contains(folded)) list.Add(folded);
+        }
+        return list.ToArray();
+    }
+
+    // Canonical folded alphabet for portal header recognition: Cyrillic/Latin look-alikes and digits map
+    // to one Latin class, so mixed-script OCR ("Пyть", "Аvалона") and pure look-alike readings
+    // ("nytb ABOA0Ha B", "nyrb AaanoHa B") yield the same skeleton as "путь авалона" / "avalon".
+    private static char FoldHeaderChar(char c)
+    {
+        switch (char.ToLowerInvariant(c))
+        {
+            case 'а': case 'a': case '4': return 'a';
+            case 'б': case 'b': case 'в': case 'ь': case 'v': case '6': case '8': return 'b';
+            case 'е': case 'ё': case 'e': case '3': return 'e';
+            case 'к': case 'k': return 'k';
+            case 'л': case 'l': case '1': case 'i': case 'j': case '!': case '|': return 'l';
+            case 'м': case 'm': return 'm';
+            case 'н': case 'п': case 'h': case 'n': return 'n';
+            case 'о': case 'o': case '0': return 'o';
+            case 'р': case 'p': return 'p';
+            case 'с': case 'c': return 'c';
+            case 'т': case 't': return 't';
+            case 'у': case 'y': return 'y';
+            case 'х': case 'x': return 'x';
+            case 'ш': case 'w': return 'w';
+            case 'и': case 'й': case 'u': return 'u';
+            case '5': return 's';
+        }
+        char lower = char.ToLowerInvariant(c);
+        if (lower >= 'a' && lower <= 'z') return lower;
+        return '\0';
+    }
+
+    private static string FoldHeaderWord(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var builder = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char folded = FoldHeaderChar(text[i]);
+            if (folded != '\0') builder.Append(folded);
+        }
+        return builder.ToString();
+    }
+
+    private static int HeaderEditDistance(string a, string b, int max)
+    {
+        if (a == null || b == null) return max + 1;
+        if (Math.Abs(a.Length - b.Length) > max) return max + 1;
+        int[] previous = new int[b.Length + 1];
+        int[] current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) previous[j] = j;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            current[0] = i;
+            int rowMin = current[0];
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                int value = Math.Min(Math.Min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost);
+                current[j] = value;
+                if (value < rowMin) rowMin = value;
+            }
+            if (rowMin > max) return max + 1;
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        int result = previous[b.Length];
+        return result <= max ? result : max + 1;
+    }
+
+    // OCR-damaged folded "путь" (nytb) / "авалон" (abalon): small edit distance on the folded skeleton.
+    private static bool LooksLikeOcrHeaderFolded(string folded)
+    {
+        if (string.IsNullOrEmpty(folded)) return false;
+        if (folded.Length == 4 && HeaderEditDistance(folded, "nytb", 1) <= 1) return true;
+        if (folded.Length >= 5 && folded.Length <= 8 && folded[0] == 'a')
+        {
+            int d = Math.Min(HeaderEditDistance(folded, "abalon", 3), HeaderEditDistance(folded, "abalona", 3));
+            if (d <= 2) return true;
+            if (d <= 3 && folded.IndexOf('o') >= 0 && folded.IndexOf('n') >= 0) return true;
+        }
+        return false;
+    }
+
     private static bool HasPortalHeaderWord(OcrLine line)
     {
         foreach (string text in line.Texts)
@@ -2080,12 +2222,22 @@ internal sealed class PortalDetector : IDisposable
                     (lower >= '0' && lower <= '9')) letters.Append(lower);
             }
             string word = letters.ToString();
-            if (word.Length < 3) continue;
-            for (int i = 0; i < PortalHeaderWords.Length; i++)
+            if (word.Length >= 3)
             {
-                if (word.IndexOf(PortalHeaderWords[i], StringComparison.Ordinal) >= 0) return true;
+                for (int i = 0; i < PortalHeaderWords.Length; i++)
+                {
+                    if (word.IndexOf(PortalHeaderWords[i], StringComparison.Ordinal) >= 0) return true;
+                }
+                if (LooksLikeAvalonWord(word)) return true;
+                if (LooksLikeOcrCyrillicHeaderWord(word)) return true;
             }
-            if (LooksLikeAvalonWord(word)) return true;
+            string folded = FoldHeaderWord(text);
+            if (folded.Length < 4) continue;
+            for (int i = 0; i < PortalHeaderFoldedWords.Length; i++)
+            {
+                if (folded.IndexOf(PortalHeaderFoldedWords[i], StringComparison.Ordinal) >= 0) return true;
+            }
+            if (LooksLikeOcrHeaderFolded(folded)) return true;
         }
         return false;
     }
@@ -2100,6 +2252,21 @@ internal sealed class PortalDetector : IDisposable
         if (word.IndexOf("валон", StringComparison.Ordinal) >= 0) return true;
         if (word.IndexOf("авол", StringComparison.Ordinal) >= 0) return true;
         if (word.Length <= 8 && word.StartsWith("ava", StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    // The en-US OCR engine reads the Russian portal header "Путь Авалона в" as Latin lookalikes
+    // ("nytb ABOJi0Ha B", "nyrb AaanoHa B"). The ru-RU secondary pass in overlay-ocr.ps1 normally
+    // supplies the real Cyrillic words; these two tight shapes keep the tooltip working when the
+    // Russian OCR language pack is not installed.
+    private static readonly Regex OcrCyrillicPutWord = new Regex("^n[yu][trm4][b6s]$", RegexOptions.CultureInvariant);
+    private static readonly Regex OcrCyrillicAvalonWord = new Regex("^a[bva][ao0](?:n|l|u|1|ji|ii|jl|li)[o0][hn][ao]$", RegexOptions.CultureInvariant);
+
+    private static bool LooksLikeOcrCyrillicHeaderWord(string word)
+    {
+        if (string.IsNullOrEmpty(word)) return false;
+        if (OcrCyrillicPutWord.IsMatch(word)) return true;
+        if (OcrCyrillicAvalonWord.IsMatch(word)) return true;
         return false;
     }
 
@@ -2125,7 +2292,7 @@ internal sealed class PortalDetector : IDisposable
     private static readonly Regex ClockPattern = new Regex(@"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)", RegexOptions.CultureInvariant);
     private static readonly string[] ClosingHintWords = {
         "clos", "expire", "remaining", "time left", "stays open", "left:",
-        "закро", "закры", "закри", "зачин", "зачиня", "зачивает", "залиш", "остал", "остан", "оставш",
+        "закро", "закры", "закри", "запре", "зачин", "зачиня", "зачивает", "залиш", "остал", "остан", "оставш",
         "schliess", "schlie\u00df", "schlies", "endet", "verbleibend", "bleibt offen",
         "cierr", "fecha", "cerrar", "restant", "restante", "queda", "caduca",
         "chiude", "chius", "riman",
@@ -2184,7 +2351,7 @@ internal sealed class PortalDetector : IDisposable
                 int tolerance = Math.Max(Math.Max(line.MaxHeight, other.MaxHeight), 10) * 3 / 5;
                 if (Math.Abs(line.Top - other.Top) <= tolerance && Math.Abs(line.Left - other.Left) <= Math.Max(height, 10) * 4)
                 {
-                    if (candidateText.Length > LineText(other).Length) near[j] = line;
+                    if (IsBetterClosesReading(candidateText, LineText(other))) near[j] = line;
                     merged = true;
                     break;
                 }
@@ -2228,21 +2395,81 @@ internal sealed class PortalDetector : IDisposable
         }
 
         // No closing hint recognized (OCR noise): accept a nearby duration line right under the zone.
+        // Several passes can read the same line differently ("5 q 24m" vs "5ч24м"); prefer the
+        // reading with more recognized duration tokens so 5ч 24м is not reduced to 24 minutes.
         int fallbackLimit = Math.Max(height * 4, 60);
+        int bestMs = 0;
+        int bestTokens = -1;
+        int bestLength = -1;
         for (int i = 0; i < near.Count; i++)
         {
             OcrLine line = near[i];
             if (line.Top < zone.Bottom - height || line.Top > zone.Bottom + fallbackLimit) continue;
-            int ms = ParseClosesDuration(LineText(line));
-            if (ms > 0) return Math.Min(ms, MaxClosesMs);
+            string text = LineText(line);
+            int ms = ParseClosesDuration(text);
+            if (ms <= 0) continue;
+            int tokens = DurationTokenCount(text);
+            if (tokens > bestTokens || (tokens == bestTokens && text.Length > bestLength))
+            {
+                bestMs = ms;
+                bestTokens = tokens;
+                bestLength = text.Length;
+            }
         }
-        return 0;
+        return bestMs > 0 ? Math.Min(bestMs, MaxClosesMs) : 0;
+    }
+
+    private static bool IsBetterClosesReading(string candidate, string current)
+    {
+        if (candidate == current) return false;
+        int candidateTokens = DurationTokenCount(candidate);
+        int currentTokens = DurationTokenCount(current);
+        if (candidateTokens != currentTokens) return candidateTokens > currentTokens;
+        int candidateHint = HasClosingHint(candidate) ? 1 : 0;
+        int currentHint = HasClosingHint(current) ? 1 : 0;
+        if (candidateHint != currentHint) return candidateHint > currentHint;
+        return candidate.Length > current.Length;
+    }
+
+    // OCR sometimes fuses the unit letter with the digits that follow/precede it:
+    // "1 д 03 ч" -> "1 доз ч" (Cyrillic д + о/з look-alike digits), "6 ч" -> "бч" (б for 6).
+    // Split those compact forms back into <value><unit> pairs so the duration parser sees them.
+    private static string NormalizeDurationText(string lower)
+    {
+        if (string.IsNullOrEmpty(lower)) return "";
+        string text = Regex.Replace(lower, @"(?<![\u0430-\u044f\u0451a-z])([\u0434\u0447\u043c])([0-9\u043e\u0437o]{1,3})(?![\u0430-\u044f\u0451a-z])", delegate(Match m)
+        {
+            string digits = m.Groups[2].Value.Replace('\u043e', '0').Replace('o', '0').Replace('\u0437', '3');
+            return m.Groups[1].Value + " " + digits;
+        });
+        text = Regex.Replace(text, @"(?<![\u0430-\u044f\u0451a-z])[\u0431b]([\u0447\u043c\u0434\u0441])(?![\u0430-\u044f\u0451a-z])", delegate(Match m)
+        {
+            return "6" + m.Groups[1].Value;
+        });
+        return text;
+    }
+
+    private static int DurationTokenCount(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        string lower = NormalizeDurationText(text.ToLowerInvariant());
+        int count = 0;
+        MatchCollection matches = DurationTokenPattern.Matches(lower);
+        for (int i = 0; i < matches.Count; i++)
+        {
+            int value;
+            if (!int.TryParse(matches[i].Groups[1].Value, out value) || value <= 0) continue;
+            if (DurationUnitMs(matches[i].Groups[2].Value) <= 0) continue;
+            count++;
+        }
+        if (count == 0 && ClockPattern.Match(lower).Success) count = 1;
+        return count;
     }
 
     private static int ParseClosesDuration(string text)
     {
         if (string.IsNullOrEmpty(text)) return 0;
-        string lower = text.ToLowerInvariant();
+        string lower = NormalizeDurationText(text.ToLowerInvariant());
         long total = 0;
         MatchCollection matches = DurationTokenPattern.Matches(lower);
         for (int i = 0; i < matches.Count; i++)
@@ -2566,6 +2793,7 @@ internal sealed class ZoneMatcher
     {
         if (lines == null || lines.Count == 0 || zoneList.Count == 0) return null;
         string exact = null;
+        int exactLength = 0;
         string fuzzyZone = null;
         int fuzzyDistance = int.MaxValue;
         int fuzzyGap = int.MaxValue;
@@ -2585,7 +2813,13 @@ internal sealed class ZoneMatcher
                     string hit;
                     if (exactZones.TryGetValue(normalized, out hit))
                     {
-                        if (exact == null) exact = hit;
+                        // Prefer the longest exact span so "Fort Sterling Portal" is not shortened to
+                        // "Fort Sterling" (and wrapped/long names win over their prefixes).
+                        if (exact == null || normalized.Length > exactLength)
+                        {
+                            exact = hit;
+                            exactLength = normalized.Length;
+                        }
                         continue;
                     }
                     if (exact != null || !PlausibleName(text, normalized)) continue;
@@ -2888,6 +3122,7 @@ internal sealed class WorldZoneMatcher
         fuzzy = false;
         if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
         string exactHit = null;
+        int exactLength = 0;
         string fuzzyHit = null;
         int fuzzyDistance = int.MaxValue;
         for (int i = 0; i < line.Count; i++)
@@ -2904,7 +3139,13 @@ internal sealed class WorldZoneMatcher
                 string exact;
                 if (exactZones.TryGetValue(normalized, out exact))
                 {
-                    if (exactHit == null) exactHit = exact;
+                    // Keep the longest exact span: "Fort Sterling Portal" must not collapse to the
+                    // shorter exact prefix "Fort Sterling".
+                    if (exactHit == null || normalized.Length > exactLength)
+                    {
+                        exactHit = exact;
+                        exactLength = normalized.Length;
+                    }
                     continue;
                 }
                 if (exactHit != null || !LooksLikeName(text, normalized)) continue;
@@ -2942,7 +3183,11 @@ internal sealed class WorldZoneMatcher
 
     private static int FuzzyLimit(int length)
     {
-        if (length <= 9) return 0;
+        if (length <= 5) return 0;
+        // Short zone names (6..9 chars, e.g. "Aspenwood", "Lymhurst") still get one confusable-glyph
+        // substitution or one plain substitution; the unique-best gap below (runner-up >= distance+2)
+        // keeps random 6..9 char words from matching.
+        if (length <= 9) return 2;
         if (length <= 14) return 2;
         if (length <= 19) return 4;
         return 6;

@@ -15,29 +15,38 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 public static class OcrPrep {
-  public static Bitmap Binarize(Bitmap source, int mode, int threshold) {
+  // Copies a 32bpp bitmap into a tightly packed BGRA byte buffer (stride = width * 4).
+  public static byte[] ToBgra(Bitmap source) {
     int w = source.Width, h = source.Height;
-    var result = new Bitmap(w, h, PixelFormat.Format24bppRgb);
-    var rect = new Rectangle(0, 0, w, h);
-    var src = source.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-    var dst = result.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+    var data = source.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
     try {
-      byte[] srcRow = new byte[src.Stride];
-      byte[] dstRow = new byte[dst.Stride];
-      for (int y = 0; y < h; y++) {
-        Marshal.Copy(IntPtr.Add(src.Scan0, y * src.Stride), srcRow, 0, src.Stride);
-        for (int x = 0; x < w; x++) {
-          int i = x * 4;
-          int lum = (srcRow[i + 2] * 299 + srcRow[i + 1] * 587 + srcRow[i] * 114) / 1000;
-          int v = mode == 0 ? (lum > threshold ? 0 : 255) : (lum < threshold ? 0 : 255);
-          int j = x * 3;
-          dstRow[j] = (byte)v; dstRow[j + 1] = (byte)v; dstRow[j + 2] = (byte)v;
+      int stride = w * 4;
+      byte[] bytes = new byte[stride * h];
+      if (data.Stride == stride) {
+        Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+      } else {
+        byte[] row = new byte[data.Stride];
+        for (int y = 0; y < h; y++) {
+          Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, data.Stride);
+          Buffer.BlockCopy(row, 0, bytes, y * stride, stride);
         }
-        Marshal.Copy(dstRow, 0, IntPtr.Add(dst.Scan0, y * dst.Stride), dst.Stride);
       }
+      return bytes;
     } finally {
-      source.UnlockBits(src);
-      result.UnlockBits(dst);
+      source.UnlockBits(data);
+    }
+  }
+  // Thresholds a BGRA buffer into a new BGRA buffer (same layout as the old GDI Binarize).
+  public static byte[] BinarizeBgra(byte[] source, int width, int height, int mode, int threshold) {
+    byte[] result = new byte[source.Length];
+    for (int y = 0; y < height; y++) {
+      int row = y * width * 4;
+      for (int x = 0; x < width; x++) {
+        int i = row + x * 4;
+        int lum = (source[i + 2] * 299 + source[i + 1] * 587 + source[i] * 114) / 1000;
+        byte v = (byte)(mode == 0 ? (lum > threshold ? 0 : 255) : (lum < threshold ? 0 : 255));
+        result[i] = v; result[i + 1] = v; result[i + 2] = v; result[i + 3] = 255;
+      }
     }
     return result;
   }
@@ -76,7 +85,7 @@ if (-not $primary) {
 }
 $primaryTag = ''
 if ($primary) { try { $primaryTag = [string]$primary.RecognizerLanguage.LanguageTag } catch { } }
-# Secondary recognizer (ru-RU): only for Cyrillic tooltip headers/hints in the full pass.
+# Secondary recognizer (ru-RU): only for Cyrillic tooltip headers/hints on the plain capture.
 $secondary = $null
 $secondaryTag = ''
 try {
@@ -90,41 +99,38 @@ try {
 $out = [Console]::Out
 if (-not $primary) { $out.WriteLine('FATAL no_ocr_engine'); $out.Flush(); exit 1 }
 $out.WriteLine('ENGINE primary=' + $primaryTag + ' secondary=' + $secondaryTag)
-$tmpDir = [System.IO.Path]::GetTempPath()
-$tmpPlain = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '.bmp')
-$tmpBin = Join-Path $tmpDir ('ao-liana-ocr-' + $PID + '-b.bmp')
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+# OCR input is handed to WinRT as an in-memory Bgra8 SoftwareBitmap: no temp BMP files are written
+# or read back, which removes ~35-60 ms of disk I/O per pass and keeps the pipeline memory-only.
+function New-OcrBitmap {
+  param([byte[]]$bytes, [int]$width, [int]$height)
+  $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($bytes)
+  return [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buffer, [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, $width, $height)
+}
 function Invoke-OcrPass {
   param(
-    [System.Drawing.Bitmap]$bitmap,
-    [string]$path,
+    [Windows.Graphics.Imaging.SoftwareBitmap]$software,
     [string]$id,
     [int]$firstLine,
     [int]$scale,
     $ocrEngine,
     [switch]$cyrillicOnly
   )
-  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Bmp)
-  $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
-  $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-  try {
-    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-    $software = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $result = Await ($ocrEngine.RecognizeAsync($software)) ([Windows.Media.Ocr.OcrResult])
-  } finally {
-    $stream.Dispose()
-  }
+  $result = Await ($ocrEngine.RecognizeAsync($software)) ([Windows.Media.Ocr.OcrResult])
   $li = $firstLine
   foreach ($ol in $result.Lines) {
     $words = @()
+    $hasCyrillic = $false
     foreach ($word in $ol.Words) {
       $text = [string]$word.Text
-      # The secondary recognizer is only needed for Cyrillic tooltip headers/hints; drop its Latin
-      # readings so they never duplicate or corrupt the en-US zone name.
-      if ($cyrillicOnly -and -not ($text -match '[\u0400-\u04FF]')) { continue }
+      if ($text -match '[\u0400-\u04FF]') { $hasCyrillic = $true }
       $words += $word
     }
     if ($words.Count -eq 0) { continue }
+    # The secondary recognizer is only needed for Cyrillic tooltip headers/hints; keep only its lines
+    # that contain Cyrillic, but keep ALL words of such a line: dropping non-Cyrillic words cut the
+    # digits and units out of the closing timer ("Закроется через 5 ч 24 м" lost "5" and "24").
+    if ($cyrillicOnly -and -not $hasCyrillic) { continue }
     foreach ($word in $words) {
       $text = [string]$word.Text
       $r = $word.BoundingRect
@@ -140,7 +146,9 @@ function Invoke-OcrPass {
   return $li
 }
 $scale = 3
-$lastBig = $null
+$lastBytes = $null
+$lastWidth = 0
+$lastHeight = 0
 $lastRx = 0
 $lastRy = 0
 try {
@@ -151,13 +159,16 @@ try {
   $wg.DrawString('Avalon Portal Travel 12:34', $wfont, [System.Drawing.Brushes]::Black, 12, 30)
   $wfont.Dispose()
   $wg.Dispose()
-  Invoke-OcrPass $warm $tmpPlain 'warm' 0 1 $primary | Out-Null
-  $warmBin = [OcrPrep]::Binarize($warm, 0, 190)
-  try {
-    Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 $primary | Out-Null
-    if ($secondary) { Invoke-OcrPass $warmBin $tmpBin 'warm' 0 1 $secondary | Out-Null }
-  } finally { $warmBin.Dispose() }
+  $warmBytes = [OcrPrep]::ToBgra($warm)
   $warm.Dispose()
+  $wsb = New-OcrBitmap $warmBytes 360 120
+  try {
+    Invoke-OcrPass $wsb 'warm' 0 1 $primary | Out-Null
+    if ($secondary) { Invoke-OcrPass $wsb 'warm' 0 1 $secondary -cyrillicOnly | Out-Null }
+  } finally { $wsb.Dispose() }
+  $warmBin = [OcrPrep]::BinarizeBgra($warmBytes, 360, 120, 0, 190)
+  $wsb = New-OcrBitmap $warmBin 360 120
+  try { Invoke-OcrPass $wsb 'warm' 0 1 $primary | Out-Null } finally { $wsb.Dispose() }
 } catch { }
 $out.WriteLine('READY')
 $out.Flush()
@@ -170,15 +181,16 @@ while ($true) {
     $id = $parts[1]
     try { $li = [int]$parts[2] } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
     try {
-      if ($null -eq $lastBig) { $out.WriteLine("R $id ERR no_cache"); $out.Flush(); continue }
+      if ($null -eq $lastBytes) { $out.WriteLine("R $id ERR no_cache"); $out.Flush(); continue }
       $out.WriteLine("R $id OK $lastRx $lastRy")
-      $bw = [OcrPrep]::Binarize($lastBig, 0, 190)
-      try {
-        $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $primary
-        if ($secondary) { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $secondary -cyrillicOnly }
-      } finally { $bw.Dispose() }
-      $bw = [OcrPrep]::Binarize($lastBig, 0, 155)
-      try { $li = Invoke-OcrPass $bw $tmpBin $id $li $scale $primary } finally { $bw.Dispose() }
+      # The plain en-US + ru-RU readings already ran in "rect" on the same cached capture, so the
+      # full pass only adds binarized en-US readings for tooltips the plain passes could not resolve.
+      $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 190)
+      $sb = New-OcrBitmap $bw $lastWidth $lastHeight
+      try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
+      $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 155)
+      $sb = New-OcrBitmap $bw $lastWidth $lastHeight
+      try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
       $out.WriteLine("R $id END")
       $out.Flush()
     } catch {
@@ -195,7 +207,7 @@ while ($true) {
     $x = [int]$parts[2]; $y = [int]$parts[3]; $w = [int]$parts[4]; $h = [int]$parts[5]
   } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
   try {
-    if ($null -ne $lastBig) { try { $lastBig.Dispose() } catch { }; $lastBig = $null }
+    $lastBytes = $null
     $rx = [Math]::Max($bounds.Left, [Math]::Min($bounds.Right - 1, $x))
     $ry = [Math]::Max($bounds.Top, [Math]::Min($bounds.Bottom - 1, $y))
     $rw = [Math]::Min($w, $bounds.Right - $rx)
@@ -217,12 +229,23 @@ while ($true) {
     $g2.DrawImage($bmp, 0, 0, $big.Width, $big.Height)
     $g2.Dispose()
     $bmp.Dispose()
-    $lastBig = $big
+    $bytes = [OcrPrep]::ToBgra($big)
+    $lastBytes = $bytes
+    $lastWidth = $big.Width
+    $lastHeight = $big.Height
     $lastRx = $rx
     $lastRy = $ry
+    $big.Dispose()
     $out.WriteLine("R $id OK $rx $ry")
     $li = 0
-    $li = Invoke-OcrPass $big $tmpPlain $id $li $scale $primary
+    $sb = New-OcrBitmap $bytes $lastWidth $lastHeight
+    try {
+      $li = Invoke-OcrPass $sb $id $li $scale $primary
+      # Secondary Cyrillic pass runs on the plain (non-binarized) capture: the tooltip header
+      # ("Путь Авалона в", "Запрется через …") is dim grey text that binarization at 190 erases,
+      # so the en-US pass reads it as Latin lookalikes and the ru-RU pass saw nothing.
+      if ($secondary) { $li = Invoke-OcrPass $sb $id $li $scale $secondary -cyrillicOnly }
+    } finally { $sb.Dispose() }
     $out.WriteLine("R $id END")
     $out.Flush()
   } catch {
@@ -232,6 +255,4 @@ while ($true) {
     $out.Flush()
   }
 }
-if ($null -ne $lastBig) { try { $lastBig.Dispose() } catch { } }
-try { Remove-Item -LiteralPath $tmpPlain -ErrorAction SilentlyContinue } catch { }
-try { Remove-Item -LiteralPath $tmpBin -ErrorAction SilentlyContinue } catch { }
+$lastBytes = $null
