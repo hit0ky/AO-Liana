@@ -11,7 +11,7 @@ The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
 What's new in 2.8.9:
-- The Map section finds any Avalon or Outland zone and shows its map with dungeons, chests, resource nodes and POIs, the zone legend and world map POIs (castles, castle outposts, smuggler's dens, statics, faction outposts, resource hotspots, claims); maps are drawn by a deterministic SVG generator with 36 hand-drawn POI icons.
+- The Map section finds any Avalon or Outland zone and shows its map with dungeons, chests, resource nodes and POIs, the zone legend and world map POIs (castles, castle outposts, smuggler's dens, statics, faction outposts, resource hotspots, claims); maps are drawn by a deterministic SVG generator with 31 hand-drawn POI icons.
 - The Scripts section adds a mouse clicker: record clicks with a hotkey (F8) and play them back at the same places with a set delay using a play hotkey (F9), up to 500 clicks, with repeats (0 — infinite, up to 999) and up to 30 named saved recordings.
 - Hover OCR false positives in the overlay are fixed: a detected zone is confirmed by a second OCR pass, portal headers are matched strictly, and cursor proximity and the top-centre zone banner are taken into account.
 - The sidebar is grouped into collapsible sections (Overview, Economy, Combat & loot, Tools). Settings now offer a dark or light theme plus one of 12 accent colours, and POI icons are served without browser caching.
@@ -172,7 +172,7 @@ Node.js уже входит в комплект.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
 Что нового в 2.8.9:
-- Раздел «Карта» находит любую зону Авалона и Аутерленда и показывает её схему с подземельями, сундуками, ресурсными нодами и POI, легенду зоны и POI мировой карты (замки, заставы, логова контрабандистов, статики, фракционные аванпосты, ресурсные хотспоты, клаймы); карты рисует детерминированный SVG-генератор, иконки POI — собственные, 36 штук.
+- Раздел «Карта» находит любую зону Авалона и Аутерленда и показывает её схему с подземельями, сундуками, ресурсными нодами и POI, легенду зоны и POI мировой карты (замки, заставы, логова контрабандистов, статики, фракционные аванпосты, ресурсные хотспоты, клаймы); карты рисует детерминированный SVG-генератор, иконки POI — собственные, 31 штука.
 - В «Скриптах» появился кликер мыши: запись кликов по горячей клавише (F8) и воспроизведение в тех же местах с заданной задержкой по клавише запуска (F9), до 500 кликов, повторы (0 — бесконечно, до 999) и до 30 сохранённых записей с названиями.
 - Исправлены ложные срабатывания OCR оверлея при наведении: найденная зона подтверждается вторым проходом OCR, заголовок портала проверяется строго, учитываются близость курсора и баннер зоны в верхней части экрана.
 - Боковая панель сгруппирована в сворачиваемые разделы («Обзор», «Экономика», «Бой и лут», «Инструменты»). В настройках теперь тёмная или светлая тема и один из 12 основных цветов, а иконки POI отдаются без кэширования браузером.
