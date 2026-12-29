@@ -183,8 +183,8 @@ while ($true) {
     try {
       if ($null -eq $lastBytes) { $out.WriteLine("R $id ERR no_cache"); $out.Flush(); continue }
       $out.WriteLine("R $id OK $lastRx $lastRy")
-      # The plain en-US + ru-RU readings already ran in "rect" on the same cached capture, so the
-      # full pass only adds binarized en-US readings for tooltips the plain passes could not resolve.
+      # The rect pass already returned plain en-US words on this cached capture, so the full pass only
+      # adds binarized en-US readings for tooltips the plain pass could not resolve.
       $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 190)
       $sb = New-OcrBitmap $bw $lastWidth $lastHeight
       try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
@@ -193,6 +193,57 @@ while ($true) {
       try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
       $out.WriteLine("R $id END")
       $out.Flush()
+    } catch {
+      $msg = ''
+      try { $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Exception.Message)) } catch { }
+      $out.WriteLine("R $id ERR $msg")
+      $out.Flush()
+    }
+    continue
+  }
+  if ($parts.Length -eq 7 -and $parts[0] -eq 'ru') {
+    $id = $parts[1]
+    try {
+      $li = [int]$parts[2]; $x = [int]$parts[3]; $y = [int]$parts[4]; $w = [int]$parts[5]; $h = [int]$parts[6]
+    } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
+    try {
+      $done = $false
+      if ($secondary -and $null -ne $lastBytes) {
+        $capW = [int]($lastWidth / $scale)
+        $capH = [int]($lastHeight / $scale)
+        $x0 = [Math]::Max($x, $lastRx)
+        $y0 = [Math]::Max($y, $lastRy)
+        $x1 = [Math]::Min($x + $w, $lastRx + $capW)
+        $y1 = [Math]::Min($y + $h, $lastRy + $capH)
+        if (($x1 - $x0) -ge 8 -and ($y1 - $y0) -ge 8) {
+          # Crop the already scaled BGRA buffer: same fresh frame as the rect pass, no new screenshot.
+          $px = ($x0 - $lastRx) * $scale
+          $py = ($y0 - $lastRy) * $scale
+          $pw = ($x1 - $x0) * $scale
+          $ph = ($y1 - $y0) * $scale
+          $srcStride = $lastWidth * 4
+          $rowBytes = $pw * 4
+          $crop = New-Object 'byte[]' ($rowBytes * $ph)
+          for ($yy = 0; $yy -lt $ph; $yy++) {
+            [System.Buffer]::BlockCopy($lastBytes, ($py + $yy) * $srcStride + $px * 4, $crop, $yy * $rowBytes, $rowBytes)
+          }
+          $sb = New-OcrBitmap $crop $pw $ph
+          try {
+            $out.WriteLine("R $id OK $x0 $y0")
+            # Plain (non-binarized) crop: the dim grey tooltip header ("Путь Авалона в",
+            # "Запрется через …") is erased by binarization at 190 and must stay readable for ru-RU.
+            $null = Invoke-OcrPass $sb $id $li $scale $secondary -cyrillicOnly
+          } finally { $sb.Dispose() }
+          $out.WriteLine("R $id END")
+          $out.Flush()
+          $done = $true
+        }
+      }
+      if (-not $done) {
+        $out.WriteLine("R $id OK 0 0")
+        $out.WriteLine("R $id END")
+        $out.Flush()
+      }
     } catch {
       $msg = ''
       try { $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Exception.Message)) } catch { }
@@ -240,11 +291,11 @@ while ($true) {
     $li = 0
     $sb = New-OcrBitmap $bytes $lastWidth $lastHeight
     try {
+      # The primary (en-US) pass runs on every rect capture. The secondary (ru-RU) pass is requested
+      # separately with "ru <id> <firstLine> <x> <y> <w> <h>" on this same cached frame only when the
+      # host could not resolve the tooltip from the primary reading, so English tooltips pay for one
+      # OCR pass instead of two while Russian tooltips still get their Cyrillic header/timer.
       $li = Invoke-OcrPass $sb $id $li $scale $primary
-      # Secondary Cyrillic pass runs on the plain (non-binarized) capture: the tooltip header
-      # ("Путь Авалона в", "Запрется через …") is dim grey text that binarization at 190 erases,
-      # so the en-US pass reads it as Latin lookalikes and the ru-RU pass saw nothing.
-      if ($secondary) { $li = Invoke-OcrPass $sb $id $li $scale $secondary -cyrillicOnly }
     } finally { $sb.Dispose() }
     $out.WriteLine("R $id END")
     $out.Flush()

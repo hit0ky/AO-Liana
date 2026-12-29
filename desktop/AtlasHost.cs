@@ -1017,6 +1017,7 @@ internal sealed class OcrWorker : IDisposable
     private StreamWriter input;
     private volatile bool ready;
     private volatile bool dead;
+    private volatile bool secondaryAvailable;
     private int requestId;
     private readonly List<OcrWord> pending = new List<OcrWord>();
     private bool done;
@@ -1028,6 +1029,8 @@ internal sealed class OcrWorker : IDisposable
 
     public bool Ready { get { return ready && !dead; } }
     public bool Dead { get { return dead; } }
+    // True when the worker has a second recognizer (ru-RU) for Cyrillic tooltip headers / closing hints.
+    public bool HasSecondary { get { return secondaryAvailable; } }
 
     public void Start()
     {
@@ -1080,6 +1083,12 @@ internal sealed class OcrWorker : IDisposable
                 }
                 if (line.StartsWith("ENGINE ", StringComparison.Ordinal))
                 {
+                    int secondaryIndex = line.IndexOf("secondary=", StringComparison.Ordinal);
+                    if (secondaryIndex >= 0)
+                    {
+                        string tag = line.Substring(secondaryIndex + "secondary=".Length).Trim();
+                        secondaryAvailable = tag.Length > 0;
+                    }
                     PortalLog.Write(line);
                     continue;
                 }
@@ -1140,6 +1149,13 @@ internal sealed class OcrWorker : IDisposable
     public List<OcrWord> Recognize(Rectangle screenRect)
     {
         return Exchange("rect", screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height, screenRect.X, screenRect.Y, true, 5000);
+    }
+
+    // Secondary ru-RU reading of a region of the frame cached by the last Recognize call (no new
+    // screenshot). Words are returned in absolute screen coordinates like Recognize.
+    public List<OcrWord> RecognizeCyrillic(Rectangle screenRect, int lineOffset)
+    {
+        return Exchange("ru", lineOffset + " " + screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height, screenRect.X, screenRect.Y, true, 5000);
     }
 
     public List<OcrWord> RecognizeFull(int lineOffset)
@@ -1235,10 +1251,10 @@ internal sealed class PortalDetector : IDisposable
     private Rectangle candidateRect;
     private int candidateCursorX;
     private int candidateCursorY;
-    private const int LoopTickMs = 25;
-    private const int SettleMs = 70;
+    private const int LoopTickMs = 10;
+    private const int SettleMs = 40;
     private const int MaxHoverScans = 4;
-    private const int ConfirmIntervalMs = 250;
+    private const int ConfirmIntervalMs = 105;
     private const int StableTolerancePx = 28;
     private const int ExtraCandidateScans = 4;
     // Hand jitter while the cursor rests on a tooltip: a pending candidate survives cursor movement up to
@@ -1343,30 +1359,102 @@ internal sealed class PortalDetector : IDisposable
         if (current == null) return;
         if (!current.Ready) return;
         PortalLog.Write("ocr tick cursor=" + point.X + "," + point.Y + " overlay=" + bounds.Value);
-        Rectangle capture = CaptureArea(point.X, point.Y, Screen.PrimaryScreen.Bounds);
+        Rectangle screen = Screen.PrimaryScreen.Bounds;
+        bool confirmScan = CandidatePending;
+        int cursorDx = point.X - candidateCursorX;
+        int cursorDy = point.Y - candidateCursorY;
+        // A pending candidate is confirmed on a compact fresh capture around its zone line instead of
+        // the whole cursor crop; the full crop stays as a safety-net fallback below.
+        Rectangle capture = confirmScan ? TooltipArea(candidateRect, screen) : CaptureArea(point.X, point.Y, screen);
+        Stopwatch sw = PortalLog.Enabled ? Stopwatch.StartNew() : null;
         List<OcrWord> words = current.Recognize(capture);
+        long primaryMs = sw != null ? sw.ElapsedMilliseconds : 0;
         if (words == null)
         {
             PortalLog.Write("ocr null");
             DisposeWorker();
             return;
         }
-        PortalHit found = MatchZone(words, bounds.Value, point.X, point.Y);
-        int wordCount = words.Count;
-        // The rect pass already returns plain en-US + ru-RU readings, so the extra full pass (two
-        // binarized re-reads of the cached frame) is only needed when those readings do not resolve
-        // the tooltip yet, or an Avalon portal has no closing timer yet on the first scan. Skipping it
-        // on a hit keeps the hover-to-card path at a single OCR request (and avoids a second one on
-        // the confirmation scan), while hard-to-read tooltips still get the fallback readings.
+        List<OcrWord> allWords = words;
+        PortalHit found = MatchZone(allWords, bounds.Value, point.X, point.Y);
+        long ruMs = 0;
+        if (current.HasSecondary && NeedsCyrillicPass(allWords, found, confirmScan, cursorDx, cursorDy, bounds.Value))
+        {
+            long ruStart = sw != null ? sw.ElapsedMilliseconds : 0;
+            Rectangle roi = confirmScan && candidateRect.Width > 0
+                ? TooltipArea(candidateRect, screen)
+                : (found != null ? TooltipArea(found.Rect, screen) : capture);
+            List<OcrWord> cyr = current.RecognizeCyrillic(roi, NextLineOffset(allWords));
+            if (cyr == null)
+            {
+                PortalLog.Write("ocr ru null");
+                DisposeWorker();
+                return;
+            }
+            if (sw != null) ruMs = sw.ElapsedMilliseconds - ruStart;
+            if (cyr.Count > 0)
+            {
+                var combined = new List<OcrWord>(allWords.Count + cyr.Count);
+                combined.AddRange(allWords);
+                combined.AddRange(cyr);
+                allWords = combined;
+                found = MatchZone(combined, bounds.Value, point.X, point.Y);
+            }
+        }
+        long fallbackMs = 0;
+        // Compact confirmation missed the candidate: retry on the full cursor crop before rejecting it,
+        // so the confirmation gate behaves as before when the tooltip was clipped or shifted.
+        if (confirmScan && (found == null || !SameCandidate(found, cursorDx, cursorDy)))
+        {
+            long fallbackStart = sw != null ? sw.ElapsedMilliseconds : 0;
+            Rectangle fullCapture = CaptureArea(point.X, point.Y, screen);
+            List<OcrWord> fullWords = current.Recognize(fullCapture);
+            if (fullWords == null)
+            {
+                PortalLog.Write("ocr null");
+                DisposeWorker();
+                return;
+            }
+            allWords = fullWords;
+            found = MatchZone(allWords, bounds.Value, point.X, point.Y);
+            if (current.HasSecondary && (found == null || !SameCandidate(found, cursorDx, cursorDy)))
+            {
+                Rectangle roi2 = found != null ? TooltipArea(found.Rect, screen) : fullCapture;
+                List<OcrWord> cyr2 = current.RecognizeCyrillic(roi2, NextLineOffset(allWords));
+                if (cyr2 == null)
+                {
+                    PortalLog.Write("ocr ru null");
+                    DisposeWorker();
+                    return;
+                }
+                if (cyr2.Count > 0)
+                {
+                    var combined2 = new List<OcrWord>(allWords.Count + cyr2.Count);
+                    combined2.AddRange(allWords);
+                    combined2.AddRange(cyr2);
+                    allWords = combined2;
+                    found = MatchZone(combined2, bounds.Value, point.X, point.Y);
+                }
+            }
+            if (sw != null) fallbackMs = sw.ElapsedMilliseconds - fallbackStart;
+            capture = fullCapture;
+        }
+        int wordCount = allWords.Count;
+        // The plain en-US (plus conditional ru-RU) readings cover the common case, so the extra full pass
+        // (two binarized re-reads of the cached frame) is only needed when the tooltip is not resolved
+        // yet, or an Avalon portal has no closing timer yet on the first scan. Skipping it on a hit keeps
+        // the hover-to-card path at a single OCR request (and avoids a second one on confirmation).
         // A pending candidate whose plain reading failed this time must still get the full pass: the
         // first scan may have found it only there, and without it the confirmation scan would reject a
         // real tooltip just because the plain re-read was noisy.
         bool needFull = found == null
-            ? (CandidatePending || NeedsFullPass(words, bounds.Value, hoverScans == 0))
+            ? (CandidatePending || NeedsFullPass(allWords, bounds.Value, hoverScans == 0))
             : (hoverScans == 0 && found.Kind == "avalon" && found.ClosesInMs <= 0);
+        long fullMs = 0;
         if (needFull)
         {
-            List<OcrWord> extra = current.RecognizeFull(NextLineOffset(words));
+            long fullStart = sw != null ? sw.ElapsedMilliseconds : 0;
+            List<OcrWord> extra = current.RecognizeFull(NextLineOffset(allWords));
             if (extra == null)
             {
                 PortalLog.Write("ocr full null");
@@ -1375,12 +1463,18 @@ internal sealed class PortalDetector : IDisposable
             }
             if (extra.Count > 0)
             {
-                var combined = new List<OcrWord>(words.Count + extra.Count);
-                combined.AddRange(words);
+                var combined = new List<OcrWord>(allWords.Count + extra.Count);
+                combined.AddRange(allWords);
                 combined.AddRange(extra);
+                allWords = combined;
                 wordCount = combined.Count;
                 found = MatchZone(combined, bounds.Value, point.X, point.Y);
             }
+            if (sw != null) fullMs = sw.ElapsedMilliseconds - fullStart;
+        }
+        if (PortalLog.Enabled && sw != null)
+        {
+            PortalLog.Write("ocr timing primary=" + primaryMs + "ms ru=" + ruMs + "ms fallback=" + fallbackMs + "ms full=" + fullMs + "ms total=" + sw.ElapsedMilliseconds + "ms capture=" + RectLabel(capture) + " confirm=" + confirmScan);
         }
         PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect)) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
         hoverScans++;
@@ -1456,6 +1550,58 @@ internal sealed class PortalDetector : IDisposable
         // coordinates: a small cursor jitter shifts both the crop and the absolute OCR rect equally.
         return Math.Abs((hit.Rect.Left - cursorDx) - candidateRect.Left) <= StableTolerancePx &&
             Math.Abs((hit.Rect.Top - cursorDy) - candidateRect.Top) <= StableTolerancePx;
+    }
+
+    private bool NeedsCyrillicPass(List<OcrWord> words, PortalHit found, bool confirmScan, int cursorDx, int cursorDy, Rectangle overlay)
+    {
+        if (found == null) return true;
+        if (confirmScan)
+        {
+            // The closing timer comes from the pending candidate; a Cyrillic re-read is only needed when
+            // the primary pass did not reproduce the candidate.
+            return !SameCandidate(found, cursorDx, cursorDy);
+        }
+        // Discovery: on the Russian client the Avalon tooltip header and closing line are Cyrillic
+        // ("Путь Авалона в ...", "Запрется через ...") and the en-US pass reads them as Latin lookalikes
+        // without a closing hint word. When no closing hint was read next to the zone line, ask for the
+        // ru-RU pass on the cached frame to recover the accurate header/timer.
+        if (found.Kind == "avalon" && !HasClosingHintReading(words, found.Rect, overlay)) return true;
+        return false;
+    }
+
+    private bool HasClosingHintReading(List<OcrWord> words, Rectangle zoneRect, Rectangle overlay)
+    {
+        if (words == null || words.Count == 0) return false;
+        List<OcrLine> lines = BuildLines(words, overlay);
+        int height = Math.Max(zoneRect.Height, 1);
+        int marginX = Math.Max(height * 6, 80);
+        int maxGap = Math.Max(height * 9, 120);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            OcrLine line = lines[i];
+            if (line.Bottom < zoneRect.Top - maxGap || line.Top > zoneRect.Bottom + maxGap) continue;
+            if (line.Right < zoneRect.Left - marginX || line.Left > zoneRect.Right + marginX) continue;
+            if (HasClosingHint(LineText(line))) return true;
+        }
+        return false;
+    }
+
+    // Compact ROI around a detected zone line: margins cover the portal header above, the closing
+    // timer / support line below, horizontal header overhang and the stability/jitter tolerance.
+    // Used for the confirmation capture and for the secondary ru-RU pass over the cached frame.
+    private static Rectangle TooltipArea(Rectangle zoneRect, Rectangle screen)
+    {
+        int lineH = Math.Max(zoneRect.Height, 12);
+        int padX = Math.Max(lineH * 8, 120) + StableTolerancePx;
+        int padTop = Math.Max(lineH * 6, 80) + StableTolerancePx;
+        int padBottom = Math.Max(lineH * 10, 150) + StableTolerancePx;
+        int left = Math.Max(screen.Left, zoneRect.Left - padX);
+        int top = Math.Max(screen.Top, zoneRect.Top - padTop);
+        int right = Math.Min(screen.Right, zoneRect.Right + padX);
+        int bottom = Math.Min(screen.Bottom, zoneRect.Bottom + padBottom);
+        if (right - left < 8) right = Math.Min(screen.Right, left + 8);
+        if (bottom - top < 8) bottom = Math.Min(screen.Bottom, top + 8);
+        return new Rectangle(left, top, Math.Max(8, right - left), Math.Max(8, bottom - top));
     }
 
     private void ConfirmCandidate(PortalHit found)
