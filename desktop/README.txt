@@ -1,4 +1,4 @@
-AO Liana 2.9.0 for Windows x64
+AO Liana 2.9.1 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.9.0:
-- Hover OCR in the overlay is faster and more reliable: the "Avalon Road to …" portal header is recognized with mixed Cyrillic and Latin characters and OCR distortions, and the portal closing timer is read in full ("5 h 24 m" instead of just "24 m", including "1 d 03 h").
-- Zone confirmation is more tolerant of small cursor jitter; the capture area is wider for long zone names; short world zones allow a small OCR error; duplicate lines and truncation of "Fort Sterling Portal" to "Fort Sterling" are fixed.
-- OCR runs in memory without temporary BMP files, the Russian pass is part of the fast rect pass, hover polling is every 25 ms and the heavy full pass is skipped on a fast hit — the portal card appears about 1.6–1.8 times faster (~0.6–0.7 s instead of ~1.05–1.1 s).
+What's new in 2.9.1:
+- Faster hover portal search in the overlay: polling every 10 ms, candidate confirmation over the compact tooltip area with a full-crop fallback, and a lazy Russian pass over the region from the cached frame — the portal card appears in about 0.4–0.5 s instead of ~0.6–0.7 s; the second fresh confirmation pass and the full fallback are kept.
+- DPS meter is more stable: player rows and damage taken are tied to the player's identity (guid/name/local player) instead of the object id; incoming damage to party members is no longer lost on cluster change or regroup, object id reuse by different players no longer merges damage, self-healing of yourself and party members is counted again without double counting, and leaving the party removes only its row and its incoming damage.
+- In the zone map, "Outland" is renamed to "Open World" (ru "Опен Ворлд", de "Open-World", es "Mundo Abierto").
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -161,7 +161,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.9.0 для Windows x64
+AO Liana 2.9.1 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -170,10 +170,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.9.0:
-- OCR оверлея при наведении стал быстрее и надёжнее: заголовок портала «Путь Авалона в …» распознаётся при смешанной кириллице и латинице и OCR-искажениях, а таймер закрытия портала читается полностью («5 ч 24 м» вместо только «24 м», включая «1 д 03 ч»).
-- Подтверждение зоны устойчивее к небольшому дрожанию курсора; область захвата расширена для длинных названий зон; короткие мировые зоны допускают небольшую OCR-ошибку; исправлены дубли строк и обрезка «Fort Sterling Portal» до «Fort Sterling».
-- Распознавание идёт в памяти без временных BMP, русский проход входит в быстрый rect-проход, наведение опрашивается каждые 25 мс, а тяжёлый full-проход пропускается при быстром попадании, — карточка портала появляется примерно в 1.6–1.8 раза быстрее (~0.6–0.7 с вместо ~1.05–1.1 с).
+Что нового в 2.9.1:
+- Ускорен поиск порталов в оверлее при наведении: опрос чаще (каждые 10 мс), подтверждение кандидата по компактной области подсказки с запасным полным кропом, ленивый русский проход по области из кэшированного кадра — карточка портала появляется примерно через 0.4–0.5 с вместо ~0.6–0.7 с; второй свежий проход-подтверждение и полный fallback сохранены.
+- DPS-метр стабильнее: строки игроков и «получено урона» привязаны к личности игрока (guid/имя/локальный игрок), а не к object id; входящий урон по сопартийцам не теряется при смене кластера или регруппе, переиспользование object id разными игроками не склеивает урон, самохил себя и сопартийцев снова учитывается без двойного счёта, выход из пати убирает только его строку и его входящий урон.
+- В карте зон «Аутерленд» заменён на «Опен Ворлд» (en: Open World, de: Open-World, es: Mundo Abierto).
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
