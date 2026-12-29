@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   resolutionId, settingsBody, npcapPanelBody, updatePanelBody, uninstallPanelBody,
   uninstallModalBody, uninstallErrorMessage, UNINSTALL_ERRORS,
-  THEMES, WINDOW_RESOLUTIONS, DEFAULT_THEME
+  THEMES, ACCENTS, WINDOW_RESOLUTIONS, DEFAULT_THEME, DEFAULT_ACCENT,
+  normalizeTheme, normalizeAccent
 } from '../src/settings-view.js';
 
 test('resolution mapping matches presets', () => {
@@ -12,10 +13,73 @@ test('resolution mapping matches presets', () => {
   assert.equal(resolutionId('1366', '768'), '1366x768');
   assert.equal(resolutionId(999, 999), 'auto');
   assert.equal(DEFAULT_THEME, 'dark');
-  assert.deepEqual(THEMES.map(item => item.id), ['dark', 'orange', 'light']);
+  assert.equal(DEFAULT_ACCENT, 'violet');
+  assert.deepEqual(THEMES.map(item => item.id), ['dark', 'light']);
+  assert.deepEqual(THEMES.map(item => item.label), ['Тёмная', 'Светлая']);
+  assert.deepEqual(ACCENTS.map(item => item.id), ['violet', 'teal', 'orange', 'yellow', 'green', 'lime', 'blue', 'indigo', 'pink', 'red', 'cyan', 'coral']);
+  for (const accent of ACCENTS) {
+    assert.ok(accent.label);
+    assert.equal(Array.isArray(accent.colors.dark), true);
+    assert.equal(Array.isArray(accent.colors.light), true);
+    for (const theme of ['dark', 'light']) {
+      assert.equal(accent.colors[theme].length, 2);
+      for (const hex of accent.colors[theme]) assert.match(hex, /^#[0-9a-f]{6}$/i);
+      assert.notEqual(accent.colors[theme][0], accent.colors[theme][1]);
+    }
+  }
+  assert.equal(new Set(ACCENTS.map(item => item.colors.dark[0])).size, ACCENTS.length);
+  assert.equal(new Set(ACCENTS.map(item => item.colors.light[0])).size, ACCENTS.length);
+  assert.equal(normalizeTheme('dark'), 'dark');
+  assert.equal(normalizeTheme('light'), 'light');
+  assert.equal(normalizeTheme('orange'), 'dark');
+  assert.equal(normalizeTheme(''), 'dark');
+  assert.equal(normalizeTheme(undefined), 'dark');
+  assert.equal(normalizeAccent('violet'), 'violet');
+  assert.equal(normalizeAccent('teal'), 'teal');
+  assert.equal(normalizeAccent('lime'), 'lime');
+  assert.equal(normalizeAccent('blue'), 'blue');
+  assert.equal(normalizeAccent('coral'), 'coral');
+  assert.equal(normalizeAccent('magenta'), 'violet');
+  assert.equal(normalizeAccent(''), 'violet');
+  assert.equal(normalizeAccent(undefined), 'violet');
   for (const preset of WINDOW_RESOLUTIONS) {
     assert.equal(resolutionId(preset.width, preset.height), preset.id);
   }
+});
+
+test('settings view renders theme and twelve accent choices with swatch pairs', () => {
+  const settings = { version: 1, autostart: false, width: 0, height: 0 };
+  const html = settingsBody(settings, { language: 'ru', theme: 'dark', accent: 'teal' });
+  assert.match(html, /<div class="theme-grid" role="radiogroup" aria-label="Тема окна">/);
+  assert.match(html, /type="radio" name="window-theme" value="dark" data-setting-theme checked/);
+  assert.match(html, /type="radio" name="window-theme" value="light" data-setting-theme>/);
+  assert.match(html, /theme-preview-dark/);
+  assert.match(html, /theme-preview-light/);
+  assert.doesNotMatch(html, /theme-preview-orange/);
+  assert.doesNotMatch(html, /value="orange" data-setting-theme/);
+  assert.match(html, /<div class="accent-grid" role="radiogroup" aria-label="Основной цвет">/);
+  assert.equal((html.match(/class="accent-option/g) || []).length, 12);
+  assert.equal((html.match(/data-setting-accent/g) || []).length, 12);
+  assert.match(html, /class="accent-option active" style="--swatch-a:#39c5cf;--swatch-b:#5dd6df"><input type="radio" name="window-accent" value="teal" data-setting-accent checked>/);
+  assert.match(html, /name="window-accent" value="violet" data-setting-accent>/);
+  assert.match(html, /value="lime" data-setting-accent>/);
+  assert.match(html, /<span class="accent-name">Бирюзовый<\/span>/);
+  assert.match(html, /Тёмная · Бирюзовый · Авто/);
+  for (const accent of ACCENTS) {
+    assert.match(html, new RegExp('--swatch-a:' + accent.colors.dark[0] + ';--swatch-b:' + accent.colors.dark[1]));
+  }
+
+  const light = settingsBody(settings, { language: 'ru', theme: 'light', accent: 'violet' });
+  assert.match(light, /type="radio" name="window-theme" value="light" data-setting-theme checked/);
+  assert.match(light, /class="accent-option active" style="--swatch-a:#8250df;--swatch-b:#6639ba"><input type="radio" name="window-accent" value="violet" data-setting-accent checked>/);
+  assert.match(light, /Светлая · Фиолетовый · Авто/);
+  for (const accent of ACCENTS) {
+    assert.match(light, new RegExp('--swatch-a:' + accent.colors.light[0] + ';--swatch-b:' + accent.colors.light[1]));
+  }
+  const fallback = settingsBody(settings, { language: 'ru', theme: 'orange', accent: 'magenta' });
+  assert.match(fallback, /value="dark" data-setting-theme checked/);
+  assert.match(fallback, /value="violet" data-setting-accent checked/);
+  assert.match(fallback, /Тёмная · Фиолетовый/);
 });
 
 test('settings view renders loading, error and full controls in both languages', () => {
@@ -41,9 +105,10 @@ test('settings view renders loading, error and full controls in both languages',
   assert.match(html, /data-setting-autostart checked/);
   assert.match(html, /type="radio" name="window-theme" value="light" data-setting-theme checked/);
   assert.match(html, /type="radio" name="window-theme" value="dark" data-setting-theme>/);
-  assert.match(html, /type="radio" name="window-theme" value="orange" data-setting-theme>/);
-  assert.match(html, /Тёмно-оранжевая/);
-  assert.match(html, /theme-preview-orange/);
+  assert.doesNotMatch(html, /value="orange" data-setting-theme/);
+  assert.match(html, /Светлая/);
+  assert.match(html, /Основной цвет/);
+  assert.match(html, /Фиолетовый/);
   assert.match(html, /id="capture-adapter-panel"/);
   assert.match(html, /id="capture-adapter"/);
   assert.doesNotMatch(html, /value="ocean"/);
@@ -55,8 +120,10 @@ test('settings view renders loading, error and full controls in both languages',
     language: 'en', region: 'east', theme: 'light'
   });
   assert.match(english, /Window theme/);
-  assert.match(english, /Dark orange/);
-  assert.match(settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, { language: 'en', theme: 'orange' }), /value="orange" data-setting-theme checked/);
+  assert.match(english, /Accent color/);
+  for (const label of ['Violet', 'Teal', 'Orange', 'Yellow', 'Green', 'Lime', 'Blue', 'Indigo', 'Pink', 'Red', 'Sky blue', 'Terracotta']) assert.match(english, new RegExp('>' + label + '<'));
+  assert.match(settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, { language: 'en', theme: 'orange' }), /value="dark" data-setting-theme checked/);
+  assert.match(settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, { language: 'en', accent: 'green' }), /value="green" data-setting-accent checked/);
   assert.match(english, /Start with Albion Online/);
   assert.match(english, /Auto \(fit screen\)/);
   assert.match(english, /<option value="east" selected>/);
@@ -66,14 +133,16 @@ test('settings view renders loading, error and full controls in both languages',
   const german = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, { language: 'de', region: 'eu', theme: 'dark' });
   assert.match(german, /Einstellungen/);
   assert.match(german, /Fensterthema/);
-  assert.match(german, /Dunkelorange/);
+  assert.match(german, /Akzentfarbe/);
+  for (const label of ['Violett', 'Türkis', 'Orange', 'Gelb', 'Grün', 'Limette', 'Blau', 'Indigo', 'Rosa', 'Rot', 'Himmelblau', 'Terrakotta']) assert.match(german, new RegExp('>' + label + '<'));
   assert.match(german, /Mit Albion Online starten/);
   assert.match(german, /<option value="de" selected>/);
 
   const spanish = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, { language: 'es', region: 'eu', theme: 'dark' });
   assert.match(spanish, /Ajustes/);
   assert.match(spanish, /Tema de la ventana/);
-  assert.match(spanish, /Naranja oscuro/);
+  assert.match(spanish, /Color de acento/);
+  for (const label of ['Violeta', 'Turquesa', 'Naranja', 'Amarillo', 'Verde', 'Lima', 'Azul', 'Índigo', 'Rosa', 'Rojo', 'Celeste', 'Terracota']) assert.match(spanish, new RegExp('>' + label + '<'));
   assert.match(spanish, /Iniciar con Albion Online/);
   assert.match(spanish, /<option value="es" selected>/);
   assert.doesNotMatch(spanish, /Автозапуск/);
@@ -170,7 +239,7 @@ test('core settings stay open while secondary sections collapse with persisted s
 test('settings view escapes injected values through provided helpers', () => {
   const calls = [];
   const html = settingsBody({ version: 1, autostart: false, width: 0, height: 0 }, {
-    language: 'ru', region: 'eu', theme: 'unknown'
+    language: 'ru', region: 'eu', theme: 'unknown', accent: 'unknown'
   }, {
     esc: value => { calls.push(value); return String(value); },
     I: name => '<svg data-icon="' + name + '"></svg>'
@@ -181,6 +250,7 @@ test('settings view escapes injected values through provided helpers', () => {
   assert.match(html, /data-icon="download"/);
   assert.match(html, /id="update-panel"/);
   assert.match(html, /name="window-theme" value="dark" data-setting-theme checked/);
+  assert.match(html, /name="window-accent" value="violet" data-setting-accent checked/);
   assert.ok(calls.includes('Настройки'));
   assert.ok(calls.includes('Обновления'));
 });

@@ -13,12 +13,36 @@ export const WINDOW_RESOLUTIONS = [
 ];
 
 export const THEMES = [
-  { id: 'dark', label: 'Тёмная', note: 'Фиолетовые, синие и бирюзовые акценты' },
-  { id: 'orange', label: 'Тёмно-оранжевая', note: 'Тёмные поверхности с оранжевыми акцентами' },
-  { id: 'light', label: 'Светлая', note: 'Светлые поверхности с фиолетовыми, синими и бирюзовыми акцентами' }
+  { id: 'dark', label: 'Тёмная' },
+  { id: 'light', label: 'Светлая' }
 ];
 
 export const DEFAULT_THEME = 'dark';
+
+export const ACCENTS = [
+  { id: 'violet', label: 'Фиолетовый', colors: { dark: ['#a371f7', '#b98bff'], light: ['#8250df', '#6639ba'] } },
+  { id: 'teal', label: 'Бирюзовый', colors: { dark: ['#39c5cf', '#5dd6df'], light: ['#0e7c86', '#0a5f67'] } },
+  { id: 'orange', label: 'Оранжевый', colors: { dark: ['#fb8f44', '#ffa86b'], light: ['#bc4c00', '#953800'] } },
+  { id: 'yellow', label: 'Жёлтый', colors: { dark: ['#d29922', '#e3b341'], light: ['#9a6700', '#7d5200'] } },
+  { id: 'green', label: 'Зелёный', colors: { dark: ['#3fb950', '#56d364'], light: ['#1a7f37', '#116329'] } },
+  { id: 'lime', label: 'Лаймовый', colors: { dark: ['#9be24e', '#b4ee72'], light: ['#4d7c0f', '#3a5f0b'] } },
+  { id: 'blue', label: 'Синий', colors: { dark: ['#58a6ff', '#79c0ff'], light: ['#0969da', '#0550ae'] } },
+  { id: 'indigo', label: 'Индиго', colors: { dark: ['#818cf8', '#a5b4fc'], light: ['#4f46e5', '#4338ca'] } },
+  { id: 'pink', label: 'Розовый', colors: { dark: ['#f778ba', '#ff9bcf'], light: ['#bf3989', '#9e2a6e'] } },
+  { id: 'red', label: 'Красный', colors: { dark: ['#f85149', '#ff7b72'], light: ['#cf222e', '#a40e26'] } },
+  { id: 'cyan', label: 'Голубой', colors: { dark: ['#38bdf8', '#7dd3fc'], light: ['#0369a1', '#075985'] } },
+  { id: 'coral', label: 'Терракотовый', colors: { dark: ['#e07a5f', '#ee957c'], light: ['#a8431f', '#8a3517'] } }
+];
+
+export const DEFAULT_ACCENT = 'violet';
+
+export function normalizeTheme(value) {
+  return THEMES.some(item => item.id === value) ? value : DEFAULT_THEME;
+}
+
+export function normalizeAccent(value) {
+  return ACCENTS.some(item => item.id === value) ? value : DEFAULT_ACCENT;
+}
 
 export function resolutionId(width, height) {
   const match = WINDOW_RESOLUTIONS.find(item => item.width === Number(width) && item.height === Number(height));
@@ -362,7 +386,8 @@ export function settingsBody(settings, prefs = {}, h = {}) {
   const esc = typeof h.esc === 'function' ? h.esc : escape;
   const I = typeof h.I === 'function' ? h.I : () => '';
   const region = prefs.region || 'eu';
-  const theme = THEMES.some(item => item.id === prefs.theme) ? prefs.theme : DEFAULT_THEME;
+  const theme = normalizeTheme(prefs.theme);
+  const accent = normalizeAccent(prefs.accent);
   const simplified = prefs.simplified === true;
   const openSections = new Set(Array.isArray(prefs.openSections) ? prefs.openSections : []);
   const isOpen = id => openSections.has(id) ? ' open' : '';
@@ -390,7 +415,8 @@ export function settingsBody(settings, prefs = {}, h = {}) {
   const resolutionLabel = t(WINDOW_RESOLUTIONS.find(item => item.id === resolution)?.label || 'Авто (по размеру экрана)');
   const languageMeta = (languageNames[language] || 'English') + ' · ' + t(regionNames[region] || regionNames.eu);
   const themeLabel = t(THEMES.find(item => item.id === theme)?.label || 'Тёмная');
-  const interfaceMeta = themeLabel + ' · ' + resolutionLabel + (windowTransparent ? ' · ' + t('Прозрачный интерфейс') : '');
+  const accentLabel = t(ACCENTS.find(item => item.id === accent)?.label || 'Фиолетовый');
+  const interfaceMeta = themeLabel + ' · ' + accentLabel + ' · ' + resolutionLabel + (windowTransparent ? ' · ' + t('Прозрачный интерфейс') : '');
   const perf = prefs.performance && typeof prefs.performance === 'object' ? prefs.performance : {};
   const liveRate = Object.prototype.hasOwnProperty.call(PERF_RATES, perf.rate) ? perf.rate : 'normal';
   const animations = perf.animations !== false;
@@ -411,6 +437,15 @@ export function settingsBody(settings, prefs = {}, h = {}) {
       '<span class="theme-preview theme-preview-' + item.id + '" aria-hidden="true"><i></i><i></i><i></i></span>' +
       '<span class="theme-copy"><b>' + esc(t(item.label)) + '</b></span>' +
     '</label>').join('');
+
+  const accentOptions = ACCENTS.map(item => {
+    const [first, second] = item.colors[theme] || item.colors.dark;
+    return '<label class="accent-option' + (accent === item.id ? ' active' : '') + '" style="--swatch-a:' + first + ';--swatch-b:' + second + '">' +
+      '<input type="radio" name="window-accent" value="' + item.id + '" data-setting-accent' + (accent === item.id ? ' checked' : '') + '>' +
+      '<span class="accent-swatch" aria-hidden="true"><i></i><i></i></span>' +
+      '<span class="accent-name">' + esc(t(item.label)) + '</span>' +
+    '</label>';
+  }).join('');
 
   const windowTransparentToggle = prefs.windowTransparency === true
     ? '<label class="settings-toggle">' +
@@ -475,6 +510,10 @@ export function settingsBody(settings, prefs = {}, h = {}) {
             '<div class="settings-interface-block">' +
               '<div class="section-label settings-section-label">' + esc(t('Тема окна')) + '</div>' +
               '<div class="theme-grid" role="radiogroup" aria-label="' + esc(t('Тема окна')) + '">' + themeOptions + '</div>' +
+            '</div>' +
+            '<div class="settings-interface-block">' +
+              '<div class="section-label settings-section-label">' + esc(t('Основной цвет')) + '</div>' +
+              '<div class="accent-grid" role="radiogroup" aria-label="' + esc(t('Основной цвет')) + '">' + accentOptions + '</div>' +
             '</div>' +
             '<div class="settings-interface-block">' +
               '<label class="field settings-field"><span>' + esc(t('Разрешение окна')) + '</span>' +

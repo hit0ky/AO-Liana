@@ -15,6 +15,16 @@ export const MAX_MACRO_STEPS = 12;
 export const MIN_SPAM_INTERVAL = 20;
 export const MAX_SPAM_INTERVAL = 1000;
 export const MAX_STEP_DELAY = 5000;
+export const MAX_CLICKER_CLICKS = 500;
+export const MAX_CLICK_PRESETS = 30;
+export const MAX_CLICK_PRESET_NAME = 40;
+export const MIN_CLICK_PRESET_NAME = 1;
+export const MIN_CLICKER_DELAY = 20;
+export const MAX_CLICKER_DELAY = 60000;
+export const DEFAULT_CLICKER_DELAY = 300;
+export const MIN_CLICKER_REPEATS = 0;
+export const MAX_CLICKER_REPEATS = 999;
+export const DEFAULT_CLICKER_REPEATS = 1;
 
 export const MACRO_MODE_LABELS = Object.freeze({
   hold: 'Удержание',
@@ -25,7 +35,17 @@ export const MACRO_MODE_LABELS = Object.freeze({
 export const DEFAULT_MACROS = Object.freeze({
   version: MACRO_VERSION,
   spammer: Object.freeze({ enabled: false, key: 'Q', trigger: 'F1', mode: 'hold', intervalMs: 50 }),
-  rotations: Object.freeze([])
+  rotations: Object.freeze([]),
+  clicker: Object.freeze({
+    enabled: false,
+    recordKey: 'F8',
+    playKey: 'F9',
+    delayMs: DEFAULT_CLICKER_DELAY,
+    repeats: DEFAULT_CLICKER_REPEATS,
+    clicks: Object.freeze([]),
+    presets: Object.freeze([]),
+    activePresetId: ''
+  })
 });
 
 const defaultEsc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -56,6 +76,78 @@ function normalizeSpammer(raw, base = DEFAULT_MACROS.spammer) {
     trigger: normalizeMacroKey(source.trigger ?? base.trigger, base.trigger),
     mode: normalizeMode(source.mode, MACRO_SPAMMER_MODES, base.mode),
     intervalMs: clampInteger(source.intervalMs ?? base.intervalMs, MIN_SPAM_INTERVAL, MAX_SPAM_INTERVAL, base.intervalMs)
+  };
+}
+
+function normalizeClick(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (typeof raw.x !== 'number' || !Number.isFinite(raw.x)) return null;
+  if (typeof raw.y !== 'number' || !Number.isFinite(raw.y)) return null;
+  return {
+    x: Math.min(32767, Math.max(-32768, Math.round(raw.x))),
+    y: Math.min(32767, Math.max(-32768, Math.round(raw.y)))
+  };
+}
+
+export function normalizeClickPreset(raw, index = 0, usedIds = new Set()) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  let id = String(source.id ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  if (!id || usedIds.has(id)) {
+    let suffix = index + 1;
+    id = 'preset-' + suffix;
+    while (usedIds.has(id)) id = 'preset-' + (++suffix);
+  }
+  usedIds.add(id);
+  return {
+    id,
+    name: String(source.name ?? '').trim().slice(0, MAX_CLICK_PRESET_NAME),
+    clicks: Array.isArray(source.clicks) ? source.clicks.slice(0, MAX_CLICKER_CLICKS).map(normalizeClick).filter(Boolean) : []
+  };
+}
+
+function cloneClickPreset(preset) {
+  return {
+    id: preset.id,
+    name: preset.name,
+    clicks: preset.clicks.map(click => ({ x: click.x, y: click.y }))
+  };
+}
+
+export function nextClickPresetId(presets = []) {
+  const used = new Set((Array.isArray(presets) ? presets : [])
+    .map(preset => preset && typeof preset === 'object' ? String(preset.id ?? '') : ''));
+  let suffix = 1;
+  while (used.has('preset-' + suffix)) suffix++;
+  return 'preset-' + suffix;
+}
+
+function normalizeClicker(raw, base = DEFAULT_MACROS.clicker) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const clicks = Array.isArray(source.clicks)
+    ? source.clicks.slice(0, MAX_CLICKER_CLICKS).map(normalizeClick).filter(Boolean)
+    : Array.isArray(base.clicks)
+      ? base.clicks.slice(0, MAX_CLICKER_CLICKS).map(click => ({ x: click.x, y: click.y }))
+      : [];
+  const basePresets = Array.isArray(base.presets) ? base.presets.slice(0, MAX_CLICK_PRESETS).map(cloneClickPreset) : [];
+  const presets = Array.isArray(source.presets)
+    ? (() => {
+      const usedIds = new Set();
+      return source.presets.slice(0, MAX_CLICK_PRESETS).map((entry, index) => normalizeClickPreset(entry, index, usedIds));
+    })()
+    : basePresets;
+  const activeSource = Object.prototype.hasOwnProperty.call(source, 'activePresetId')
+    ? (typeof source.activePresetId === 'string' ? source.activePresetId.trim() : '')
+    : String(base.activePresetId ?? '');
+  const activePresetId = presets.some(preset => preset.id === activeSource) ? activeSource : '';
+  return {
+    enabled: typeof source.enabled === 'boolean' ? source.enabled : base.enabled,
+    recordKey: normalizeMacroKey(source.recordKey ?? base.recordKey, 'F8'),
+    playKey: normalizeMacroKey(source.playKey ?? base.playKey, 'F9'),
+    delayMs: clampInteger(source.delayMs ?? base.delayMs, MIN_CLICKER_DELAY, MAX_CLICKER_DELAY, base.delayMs ?? DEFAULT_CLICKER_DELAY),
+    repeats: clampInteger(source.repeats ?? base.repeats, MIN_CLICKER_REPEATS, MAX_CLICKER_REPEATS, base.repeats ?? DEFAULT_CLICKER_REPEATS),
+    clicks,
+    presets,
+    activePresetId
   };
 }
 
@@ -110,12 +202,14 @@ export function normalizeMacros(raw, base = null) {
     : fallback
       ? fallback.rotations.slice(0, MAX_MACRO_ROTATIONS).map(cloneRotation)
       : [];
+  const fallbackClicker = fallback ? fallback.clicker : DEFAULT_MACROS.clicker;
+  const clicker = normalizeClicker(source.clicker, fallbackClicker);
   const uniqueIds = new Set();
   for (let index = 0; index < rotations.length; index++) {
     if (uniqueIds.has(rotations[index].id)) rotations[index] = normalizeRotation({ ...rotations[index], id: '' }, index, uniqueIds);
     else uniqueIds.add(rotations[index].id);
   }
-  return { version: MACRO_VERSION, spammer, rotations };
+  return { version: MACRO_VERSION, spammer, rotations, clicker };
 }
 
 export function macroKeyLabel(key, language = 'ru') {
@@ -198,7 +292,7 @@ export function rotationEditorBody(rotation = {}, language = 'ru', helpers = {})
   return '<input type="hidden" name="id" value="' + esc(rotation?.id || '') + '">' +
     '<div class="stack macro-editor">' +
       '<div class="notice macro-warning">' + esc(t('Использование может считаться читом и привести к бану. Вы берёте ответственность на себя.')) + '</div>' +
-      '<label class="field"><span>' + esc(t('Название')) + '</span><input name="name" maxlength="40" required value="' + esc(rotation?.name || '') + '" placeholder="' + esc(t('Например, Комбо на луке')) + '"></label>' +
+      '<label class="field"><span>' + esc(t('Название')) + '</span><input name="name" maxlength="40" required autofocus value="' + esc(rotation?.name || '') + '" placeholder="' + esc(t('Например, Комбо на луке')) + '"></label>' +
       '<div class="form-grid">' +
         '<label class="field"><span>' + esc(t('Горячая клавиша')) + '</span><select name="trigger">' + macroTriggerOptions(safe.trigger, language) + '</select></label>' +
         '<label class="field"><span>' + esc(t('Режим')) + '</span><select name="mode">' + macroModeOptions(safe.mode, MACRO_ROTATION_MODES, language) + '</select></label>' +
@@ -211,9 +305,116 @@ export function rotationEditorBody(rotation = {}, language = 'ru', helpers = {})
     '<div class="modal-actions"><button class="btn" type="button" data-action="close">' + esc(t('Отмена')) + '</button><button class="btn primary" type="submit">' + esc(t('Сохранить')) + '</button></div>';
 }
 
+function macroClickerPresetsHtml(clicker, language, helpers) {
+  const t = value => translate(value, language);
+  const esc = helpers.esc || defaultEsc;
+  const I = helpers.I || (() => '');
+  const presets = clicker.presets;
+  const rows = presets.map(preset => {
+    const id = esc(preset.id);
+    const active = preset.id === clicker.activePresetId;
+    const label = preset.name || t('Без названия');
+    return '<div class="clicker-preset' + (active ? ' active' : '') + '" data-clicker-preset-row="' + id + '">' +
+      '<button type="button" class="clicker-preset-pick" data-clicker-preset="' + id + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(label) + '">' +
+        '<span class="clicker-preset-name">' + esc(label) + '</span>' +
+        '<small>' + preset.clicks.length + ' ' + esc(t('кликов')) + '</small>' +
+      '</button>' +
+      '<button type="button" class="btn small icon-btn clicker-preset-action" data-clicker-preset-rename="' + id + '" title="' + esc(t('Переименовать')) + '" aria-label="' + esc(t('Переименовать')) + '">' + I('edit') + '</button>' +
+      '<button type="button" class="btn small icon-btn clicker-preset-action danger" data-clicker-preset-delete="' + id + '" title="' + esc(t('Удалить')) + '" aria-label="' + esc(t('Удалить')) + '">' + I('trash') + '</button>' +
+    '</div>';
+  }).join('');
+  return '<div class="clicker-presets" data-clicker-presets>' +
+    '<div class="clicker-presets-head">' +
+      '<span class="section-label">' + esc(t('Сохранённые записи')) + '</span>' +
+      '<span class="muted macro-hint">' + presets.length + ' / ' + MAX_CLICK_PRESETS + '</span>' +
+    '</div>' +
+    (presets.length
+      ? '<div class="clicker-preset-list">' + rows + '</div>'
+      : '<div class="clicker-presets-empty muted">' + esc(t('Нет сохранённых записей')) + '</div>') +
+  '</div>';
+}
+
+export function clickerSaveModalBody(name = '', language = 'ru', helpers = {}, options = {}) {
+  const t = value => translate(value, language);
+  const esc = helpers.esc || defaultEsc;
+  const rename = options.rename === true;
+  const presetId = options.presetId ? String(options.presetId) : '';
+  return '<input type="hidden" name="presetId" value="' + esc(presetId) + '">' +
+    '<div class="stack clicker-save-form">' +
+      '<label class="field"><span>' + esc(t('Название записи')) + '</span>' +
+        '<input name="name" maxlength="' + MAX_CLICK_PRESET_NAME + '" required autofocus autocomplete="off" value="' + esc(name) + '" placeholder="' + esc(t('Например, Рыбалка')) + '" data-clicker-preset-name></label>' +
+      '<p class="muted macro-hint">' + esc(t('Если название совпадает с сохранённой записью, её клики обновятся.')) + '</p>' +
+      '<div class="notice macro-save-error" data-clicker-save-error hidden>' + esc(t('Достигнут лимит сохранённых записей (30)')) + '</div>' +
+    '</div>' +
+    '<div class="modal-actions"><button class="btn" type="button" data-action="close">' + esc(t('Отмена')) + '</button>' +
+      '<button class="btn primary" type="submit">' + esc(t(rename ? 'Переименовать' : 'Сохранить')) + '</button></div>';
+}
+
+function macroRotationQuickHtml(rotations, language, helpers) {
+  if (!rotations.length) return '';
+  const t = value => translate(value, language);
+  const esc = helpers.esc || defaultEsc;
+  const buttons = rotations.map(rotation => {
+    const id = esc(rotation.id);
+    const label = rotation.name || t('Без названия');
+    return '<button type="button" class="macro-quick-pick' + (rotation.enabled ? ' active' : '') + '" data-macro-rotation-select="' + id + '" aria-pressed="' + (rotation.enabled ? 'true' : 'false') + '" title="' + esc(label) + '">' +
+      '<span class="macro-quick-name">' + esc(label) + '</span>' +
+      '<kbd class="macro-quick-key">' + esc(macroKeyLabel(rotation.trigger, language)) + '</kbd>' +
+    '</button>';
+  }).join('');
+  return '<div class="macro-quick" data-macro-quick>' +
+    '<span class="section-label">' + esc(t('Быстрый выбор ротации')) + '</span>' +
+    '<div class="macro-quick-list">' + buttons + '</div>' +
+  '</div>';
+}
+
 function macroActiveMeta(macros, language) {
-  const active = (macros.spammer.enabled ? 1 : 0) + macros.rotations.filter(rotation => rotation.enabled).length;
+  const active = (macros.spammer.enabled ? 1 : 0) + macros.rotations.filter(rotation => rotation.enabled).length + (macros.clicker && macros.clicker.enabled ? 1 : 0);
   return active ? translate('Активно', language) + ': ' + active : translate('Выключено', language);
+}
+
+function macroClickerCardHtml(clicker, language, helpers) {
+  const t = value => translate(value, language);
+  const esc = helpers.esc || defaultEsc;
+  const rawRecording = helpers.recording && typeof helpers.recording === 'object' ? helpers.recording : null;
+  const recording = {
+    recording: rawRecording ? rawRecording.recording === true : false,
+    count: rawRecording ? Math.max(0, Math.trunc(Number(rawRecording.count) || 0)) : 0
+  };
+  const clickCount = clicker.clicks.length;
+  const activePreset = clicker.presets.find(preset => preset.id === clicker.activePresetId) || null;
+  const activeName = activePreset && JSON.stringify(activePreset.clicks) === JSON.stringify(clicker.clicks)
+    ? (activePreset.name || t('Без названия'))
+    : '';
+  const status = recording.recording
+    ? t('Идёт запись… Кликов:') + ' ' + recording.count
+    : clickCount
+      ? t('Запись сохранена:') + ' ' + clickCount + ' ' + t('кликов') + (activeName ? ' · ' + activeName : '')
+      : t('Кликов пока нет');
+  const recordLabel = recording.recording ? t('Остановить запись') : t('Начать запись');
+  const saveDisabled = !clickCount || recording.recording;
+  const untilStopped = clicker.repeats === 0;
+  return '<div class="macro-card">' +
+    '<label class="settings-toggle macro-enable"><input type="checkbox" data-clicker-enabled' + (clicker.enabled ? ' checked' : '') + '>' +
+      '<span><b>' + esc(t('Запись кликов')) + '</b><small>' + esc(t('Записывает клики мыши по горячей клавише и повторяет их в тех же местах с заданной задержкой.')) + '</small></span></label>' +
+    '<div class="macro-controls">' +
+      '<label class="field"><span>' + esc(t('Горячая клавиша записи')) + '</span><select data-clicker-record-key>' + macroTriggerOptions(clicker.recordKey, language) + '</select></label>' +
+      '<label class="field"><span>' + esc(t('Горячая клавиша запуска')) + '</span><select data-clicker-play-key>' + macroTriggerOptions(clicker.playKey, language) + '</select></label>' +
+      '<label class="field"><span>' + esc(t('Задержка между кликами, мс')) + '</span><input type="number" min="' + MIN_CLICKER_DELAY + '" max="' + MAX_CLICKER_DELAY + '" step="10" data-clicker-delay value="' + clicker.delayMs + '"></label>' +
+      '<label class="field"><span>' + esc(t('Повторы (0 — бесконечно)')) + '</span><input type="number" min="' + MIN_CLICKER_REPEATS + '" max="' + MAX_CLICKER_REPEATS + '" step="1" data-clicker-repeats value="' + clicker.repeats + '"' + (untilStopped ? ' disabled' : '') + '></label>' +
+      '<div class="field clicker-until-field"><button class="btn small clicker-until-toggle" type="button" data-clicker-until-stopped aria-pressed="' + (untilStopped ? 'true' : 'false') + '" title="' + esc(t('Первое нажатие клавиши запуска — старт, повторное — стоп')) + '">' + esc(t('Пока не выключишь')) + '</button></div>' +
+    '</div>' +
+    '<div class="macro-section-head">' +
+      '<span class="muted macro-hint" data-clicker-status>' + esc(status) + '</span>' +
+      '<div class="macro-rotation-actions">' +
+        '<button class="btn small" type="button" data-clicker-record-toggle' + (clicker.enabled ? '' : ' disabled') + '>' + esc(recordLabel) + '</button>' +
+        '<button class="btn small" type="button" data-clicker-save' + (saveDisabled ? ' disabled' : '') + '>' + esc(t('Сохранить запись')) + '</button>' +
+        '<button class="btn small danger" type="button" data-clicker-clear' + (clickCount ? '' : ' disabled') + '>' + esc(t('Очистить')) + '</button>' +
+      '</div>' +
+    '</div>' +
+    macroClickerPresetsHtml(clicker, language, helpers) +
+    '<p class="muted macro-hint">' + esc(t('Нажмите горячую клавишу записи, кликните по экрану в нужных местах и нажмите её снова — запись сохранится. Воспроизведение — по горячей клавише запуска, пока активно окно Albion Online; повторы: 1 — один проход, 0 — бесконечно, повторное нажатие клавиши запуска останавливает. В режиме «Пока не выключишь» клики повторяются бесконечно, пока не нажать клавишу запуска ещё раз (или кнопку записи/остановки).')) + '</p>' +
+    '</div>';
 }
 
 function macrosPanelInner(macros, language, helpers) {
@@ -221,9 +422,10 @@ function macrosPanelInner(macros, language, helpers) {
   const esc = helpers.esc || defaultEsc;
   const I = helpers.I || (() => '');
   const spammer = macros.spammer;
+  const clicker = macros.clicker;
   const rotationRows = macros.rotations.map(rotation => {
     const id = esc(rotation.id);
-    return '<div class="macro-rotation">' +
+    return '<div class="macro-rotation" data-macro-rotation="' + id + '">' +
       '<div class="macro-rotation-copy"><b>' + esc(rotation.name || t('Без названия')) + '</b><small>' + esc(macroRotationSummary(rotation, language)) + '</small></div>' +
       '<div class="macro-rotation-actions">' +
         '<label class="macro-inline-toggle"><input type="checkbox" data-macro-rotation-enabled="' + id + '"' + (rotation.enabled ? ' checked' : '') + '><span>' + esc(t('Включена')) + '</span></label>' +
@@ -243,8 +445,10 @@ function macrosPanelInner(macros, language, helpers) {
         '<label class="field"><span>' + esc(t('Интервал, мс')) + '</span><input type="number" min="' + MIN_SPAM_INTERVAL + '" max="' + MAX_SPAM_INTERVAL + '" step="5" data-macro-spammer-interval value="' + spammer.intervalMs + '"></label>' +
       '</div>' +
     '</div>' +
+    macroClickerCardHtml(clicker, language, helpers) +
     '<div class="macro-section-head"><div class="panel-title">' + I('target') + esc(t('Свои ротации')) + '</div>' +
       '<button class="btn small" type="button" data-macro-new>' + I('plus') + esc(t('Создать ротацию')) + '</button></div>' +
+    macroRotationQuickHtml(macros.rotations, language, helpers) +
     '<div class="macro-rotations">' + (rotationRows || '<div class="empty macro-empty">' + esc(t('Ротаций пока нет.')) + '</div>') + '</div>' +
     '<p class="muted macro-hint">' + esc(t('Горячие клавиши срабатывают только когда окно Albion Online активно. Клавиши отправляются через системный ввод Windows.')) + '</p>' +
   '</div>';
@@ -276,7 +480,7 @@ export function macrosViewBody(raw, language = 'ru', helpers = {}) {
 
 export function nextMacroTrigger(macros, excludeId = '') {
   const safe = normalizeMacros(macros);
-  const used = new Set([safe.spammer.trigger]);
+  const used = new Set([safe.spammer.trigger, safe.clicker.recordKey, safe.clicker.playKey]);
   for (const rotation of safe.rotations) if (rotation.id !== excludeId) used.add(rotation.trigger);
   const preferred = [
     ...Array.from({ length: 12 }, (_, index) => 'F' + (index + 1)),

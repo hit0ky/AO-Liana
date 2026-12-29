@@ -18,6 +18,7 @@ using Microsoft.Web.WebView2.WinForms;
 internal static class PortalLog
 {
     private static readonly string path = Environment.GetEnvironmentVariable("AO_LIANA_PORTAL_DEBUG");
+    public static bool Enabled { get { return !string.IsNullOrEmpty(path); } }
     public static void Write(string message)
     {
         if (string.IsNullOrEmpty(path)) return;
@@ -40,6 +41,7 @@ internal static class NativeInput
     public delegate bool EnumWindowProc(IntPtr window, IntPtr param);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr param);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [StructLayout(LayoutKind.Sequential)]
@@ -165,6 +167,24 @@ internal sealed class MacroConfigDto
 {
     public MacroSpammerDto spammer { get; set; }
     public List<MacroRotationDto> rotations { get; set; }
+    public MacroClickerDto clicker { get; set; }
+}
+
+internal sealed class MacroClickerDto
+{
+    public bool enabled { get; set; }
+    public string recordKey { get; set; }
+    public string playKey { get; set; }
+    public int delayMs { get; set; }
+    // Nullable: absent/null means default (1 pass), explicit 0 means infinite.
+    public int? repeats { get; set; }
+    public List<MacroClickDto> clicks { get; set; }
+}
+
+internal sealed class MacroClickDto
+{
+    public int x { get; set; }
+    public int y { get; set; }
 }
 
 internal sealed class MacroSpammerDto
@@ -196,9 +216,43 @@ internal sealed class MacroEngine : IDisposable
 {
     private const int MaxRotations = 20;
     private const int MaxSteps = 12;
+    private const int MaxClicks = 500;
+    private const int MinClickDelay = 20;
+    private const int MaxClickDelay = 60000;
+    private const int DefaultClickDelay = 300;
+    private const int MaxClickRepeats = 999;
+    private const int DefaultClickRepeats = 1;
+    private const int DefaultRecordKeyVk = 0x77;
+    private const int DefaultPlayKeyVk = 0x78;
+    private const int VkLeftButton = 0x01;
     private const ushort KeyEventScanCode = 0x0008;
     private const ushort KeyEventKeyUp = 0x0002;
     private const int SuppressMs = 100;
+    private const uint InputMouse = 0;
+    private const uint MouseMove = 0x0001;
+    private const uint MouseLeftDown = 0x0002;
+    private const uint MouseLeftUp = 0x0004;
+    private const uint MouseAbsolute = 0x8000;
+    private const uint MouseVirtualDesk = 0x4000;
+    private const int SmXVirtualScreen = 76;
+    private const int SmYVirtualScreen = 77;
+    private const int SmCxVirtualScreen = 78;
+    private const int SmCyVirtualScreen = 79;
+    private const string RecordingPath = "/api/desktop/macros/recording";
+    private const string RecordedPath = "/api/desktop/macros/recorded";
+    private static readonly uint OwnPid = (uint)Process.GetCurrentProcess().Id;
+
+    private struct ClickPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    private sealed class PostItem
+    {
+        public string Path;
+        public string Body;
+    }
 
     private sealed class Step
     {
@@ -232,17 +286,46 @@ internal sealed class MacroEngine : IDisposable
         public bool SpamRunning;
         public long SpamNextAt;
         public List<Rotation> Rotations = new List<Rotation>();
+        public bool ClickerEnabled;
+        public int RecordKeyVk = DefaultRecordKeyVk;
+        public int PlayKeyVk = DefaultPlayKeyVk;
+        public int ClickDelayMs = DefaultClickDelay;
+        // 0 = infinite, 1..999 = number of full passes over ClickerClicks.
+        public int ClickRepeats = DefaultClickRepeats;
+        public List<ClickPoint> ClickerClicks = new List<ClickPoint>();
+        public bool RecordPrevDown;
+        public bool PlayPrevDown;
+        public bool LeftPrevDown;
         public readonly long[] SuppressUntil = new long[256];
-        public bool HasWork { get { return SpamEnabled || Rotations.Count > 0; } }
+        public bool HasWork { get { return SpamEnabled || Rotations.Count > 0 || ClickerEnabled; } }
     }
 
+    private readonly int port;
     private readonly object sync = new object();
     private readonly Thread worker;
     private volatile Config config;
     private volatile bool disposed;
+    // Clicker recording and playback run on the worker thread; the UI thread only flips
+    // these flags under sync and queues HTTP posts for the worker to send.
+    private readonly List<ClickPoint> recorded = new List<ClickPoint>();
+    private readonly Queue<PostItem> posts = new Queue<PostItem>();
+    private bool recording;
+    private bool playing;
+    private bool playRequireFocus;
+    private int playDelayMs;
+    private int playIndex;
+    private long playNextAt;
+    private List<ClickPoint> playQueue;
+    // 0 = infinite, 1..999 = passes configured for the current playback.
+    private int playRepeats;
+    // -1 = infinite; 0 = no full passes left after the current one; >0 = passes left.
+    private int playPassesLeft;
+    private int playPassesDone;
+    private int playClicksDone;
 
-    public MacroEngine()
+    public MacroEngine(int serverPort)
     {
+        port = serverPort;
         worker = new Thread(Loop);
         worker.IsBackground = true;
         worker.Name = "AOLianaMacros";
@@ -252,7 +335,158 @@ internal sealed class MacroEngine : IDisposable
     public void Apply(MacroConfigDto dto)
     {
         Config next = Build(dto);
-        lock (sync) { config = next; }
+        lock (sync)
+        {
+            Config previous = config;
+            if (previous != null && previous.ClickerEnabled && next.ClickerEnabled)
+            {
+                // Keep hotkey edge state across config refreshes (e.g. the macros signal sent right
+                // after "recorded") so a still-held record key does not trigger a new recording.
+                next.RecordPrevDown = previous.RecordPrevDown;
+                next.PlayPrevDown = previous.PlayPrevDown;
+                next.LeftPrevDown = previous.LeftPrevDown;
+            }
+            config = next;
+            if (!next.ClickerEnabled)
+            {
+                StopPlaybackLocked("clicker playback stopped: disabled");
+                if (recording) StopRecordingLocked();
+            }
+        }
+    }
+
+    public void RequestStartRecord()
+    {
+        lock (sync)
+        {
+            Config cfg = config;
+            if (cfg == null || !cfg.ClickerEnabled)
+            {
+                posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":false,\"count\":0}" });
+                PortalLog.Write("clicker start-record ignored: disabled");
+                return;
+            }
+            if (playing)
+            {
+                posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":false}" });
+                PortalLog.Write("clicker start-record ignored: playback active");
+                return;
+            }
+            if (recording)
+            {
+                posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":true,\"count\":" + recorded.Count + "}" });
+                PortalLog.Write("clicker start-record ignored: already recording");
+                return;
+            }
+            StartRecordingLocked();
+        }
+    }
+
+    public void RequestStopRecord()
+    {
+        lock (sync)
+        {
+            if (recording)
+            {
+                StopRecordingLocked();
+                return;
+            }
+            posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":false}" });
+            PortalLog.Write("clicker stop-record ignored: not recording");
+        }
+    }
+
+    public void RequestPlay()
+    {
+        lock (sync)
+        {
+            Config cfg = config;
+            if (cfg == null || !cfg.ClickerEnabled)
+            {
+                PortalLog.Write("clicker play ignored: disabled");
+                return;
+            }
+            if (recording)
+            {
+                PortalLog.Write("clicker play ignored: recording active");
+                return;
+            }
+            if (playing)
+            {
+                PortalLog.Write("clicker play ignored: already playing");
+                return;
+            }
+            if (cfg.ClickerClicks == null || cfg.ClickerClicks.Count == 0)
+            {
+                PortalLog.Write("clicker play ignored: no clicks");
+                return;
+            }
+            StartPlaybackLocked(cfg.ClickerClicks, cfg.ClickDelayMs, false, "command", cfg.ClickRepeats);
+        }
+    }
+
+    public void RequestStopPlayback()
+    {
+        lock (sync)
+        {
+            if (!playing) return;
+            StopPlaybackLocked("clicker playback stopped by command");
+        }
+    }
+
+    private void StartRecordingLocked()
+    {
+        recording = true;
+        recorded.Clear();
+        posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":true,\"count\":0}" });
+        PortalLog.Write("clicker recording started");
+    }
+
+    private void StopRecordingLocked()
+    {
+        recording = false;
+        int count = recorded.Count;
+        posts.Enqueue(new PostItem { Path = RecordedPath, Body = BuildRecordedBody(recorded) });
+        PortalLog.Write("clicker recording stopped clicks=" + count);
+    }
+
+    private static string RepeatLabel(int repeats)
+    {
+        return repeats <= 0 ? "0 (infinite)" : repeats.ToString();
+    }
+
+    private void StopPlaybackLocked(string reason)
+    {
+        if (!playing) return;
+        string repeats = RepeatLabel(playRepeats);
+        int passes = playPassesDone;
+        int clicks = playClicksDone;
+        playing = false;
+        playQueue = null;
+        playIndex = 0;
+        playNextAt = 0;
+        playRepeats = 0;
+        playPassesLeft = 0;
+        playPassesDone = 0;
+        playClicksDone = 0;
+        PortalLog.Write(reason + " passes=" + passes + " clicks=" + clicks + " repeats=" + repeats);
+    }
+
+    private void StartPlaybackLocked(List<ClickPoint> clicks, int delayMs, bool requireFocus, string source, int repeats)
+    {
+        if (recording || playing || clicks == null || clicks.Count == 0) return;
+        int clampedRepeats = repeats <= 0 ? 0 : Math.Min(MaxClickRepeats, repeats);
+        playQueue = new List<ClickPoint>(clicks);
+        playIndex = 0;
+        playNextAt = 0;
+        playDelayMs = Math.Min(MaxClickDelay, Math.Max(MinClickDelay, delayMs));
+        playRequireFocus = requireFocus;
+        playRepeats = clampedRepeats;
+        playPassesLeft = clampedRepeats == 0 ? -1 : clampedRepeats - 1;
+        playPassesDone = 0;
+        playClicksDone = 0;
+        playing = true;
+        PortalLog.Write("clicker playback started via " + source + " clicks=" + playQueue.Count + " delay=" + playDelayMs + " repeats=" + RepeatLabel(playRepeats) + " focus=" + requireFocus);
     }
 
     public void Dispose()
@@ -267,6 +501,7 @@ internal sealed class MacroEngine : IDisposable
     {
         while (!disposed)
         {
+            DrainPosts();
             Config current = config;
             if (current == null || !current.HasWork)
             {
@@ -283,9 +518,10 @@ internal sealed class MacroEngine : IDisposable
         }
     }
 
-    private static void Tick(Config cfg)
+    private void Tick(Config cfg)
     {
         long now = NowMs();
+        TickClicker(cfg, now);
         if (OverlayForeground.Current(false) != OverlayForeground.Target.Game)
         {
             ResetRuntime(cfg);
@@ -293,6 +529,231 @@ internal sealed class MacroEngine : IDisposable
         }
         TickSpammer(cfg, now);
         for (int i = 0; i < cfg.Rotations.Count; i++) TickRotation(cfg, cfg.Rotations[i], now);
+    }
+
+    private void TickClicker(Config cfg, long now)
+    {
+        if (!cfg.ClickerEnabled)
+        {
+            lock (sync)
+            {
+                StopPlaybackLocked("clicker playback stopped: disabled");
+                if (recording) StopRecordingLocked();
+            }
+            return;
+        }
+        bool recordDown = IsKeyDown(cfg.RecordKeyVk);
+        bool recordRising = recordDown && !cfg.RecordPrevDown;
+        cfg.RecordPrevDown = recordDown;
+        bool playDown = IsKeyDown(cfg.PlayKeyVk);
+        bool playRising = playDown && !cfg.PlayPrevDown;
+        cfg.PlayPrevDown = playDown;
+        bool leftDown = (NativeInput.GetAsyncKeyState(VkLeftButton) & 0x8000) != 0;
+        bool leftRising = leftDown && !cfg.LeftPrevDown;
+        cfg.LeftPrevDown = leftDown;
+
+        if (recordRising)
+        {
+            lock (sync)
+            {
+                if (playing) PortalLog.Write("clicker record hotkey ignored: playback active");
+                else if (recording) StopRecordingLocked();
+                else StartRecordingLocked();
+            }
+        }
+        if (playRising)
+        {
+            // Play hotkey is a start/stop toggle: if playback is running (started by hotkey or by
+            // a server command) it is stopped and no new playback is started on this key press.
+            bool stopped = false;
+            lock (sync)
+            {
+                if (playing)
+                {
+                    StopPlaybackLocked("clicker playback stopped by hotkey");
+                    stopped = true;
+                }
+            }
+            if (!stopped)
+            {
+                bool busy;
+                lock (sync) { busy = recording || playing; }
+                if (!busy && cfg.ClickerClicks != null && cfg.ClickerClicks.Count > 0 &&
+                    OverlayForeground.Current(false) == OverlayForeground.Target.Game)
+                {
+                    lock (sync) { StartPlaybackLocked(cfg.ClickerClicks, cfg.ClickDelayMs, true, "hotkey", cfg.ClickRepeats); }
+                }
+            }
+        }
+        // Left clicks are recorded globally (game, other windows and desktop); clicks inside own
+        // AO Liana windows and playback-generated clicks are skipped.
+        if (leftRising) CaptureLeftClick();
+        TickPlayback(now);
+    }
+
+    private void CaptureLeftClick()
+    {
+        lock (sync)
+        {
+            if (!recording || playing) return;
+            if (recorded.Count >= MaxClicks) return;
+            if (IsOwnWindowForeground()) return;
+            NativeInput.POINT point;
+            if (!NativeInput.GetCursorPos(out point)) return;
+            recorded.Add(new ClickPoint { X = point.X, Y = point.Y });
+            int count = recorded.Count;
+            PortalLog.Write("clicker recorded click x=" + point.X + " y=" + point.Y + " count=" + count);
+            if (count >= MaxClicks) StopRecordingLocked();
+            else posts.Enqueue(new PostItem { Path = RecordingPath, Body = "{\"recording\":true,\"count\":" + count + "}" });
+        }
+    }
+
+    private void TickPlayback(long now)
+    {
+        lock (sync)
+        {
+            if (!playing) return;
+            if (playRequireFocus && OverlayForeground.Current(false) != OverlayForeground.Target.Game)
+            {
+                StopPlaybackLocked("clicker playback stopped: game lost focus");
+                return;
+            }
+            if (playNextAt != 0 && now < playNextAt) return;
+            if (playQueue == null || playIndex >= playQueue.Count)
+            {
+                StopPlaybackLocked("clicker playback stopped: no clicks");
+                return;
+            }
+            ClickPoint point = playQueue[playIndex];
+            ClickAt(point.X, point.Y);
+            playIndex++;
+            playClicksDone++;
+            if (playIndex >= playQueue.Count)
+            {
+                playPassesDone++;
+                if (playPassesLeft == -1 || playPassesLeft > 0)
+                {
+                    if (playPassesLeft > 0) playPassesLeft--;
+                    playIndex = 0;
+                    playNextAt = NowMs() + playDelayMs;
+                }
+                else
+                {
+                    string repeats = RepeatLabel(playRepeats);
+                    int passes = playPassesDone;
+                    int clicks = playClicksDone;
+                    playing = false;
+                    playQueue = null;
+                    playIndex = 0;
+                    playNextAt = 0;
+                    playRepeats = 0;
+                    playPassesLeft = 0;
+                    playPassesDone = 0;
+                    playClicksDone = 0;
+                    PortalLog.Write("clicker playback finished passes=" + passes + " clicks=" + clicks + " repeats=" + repeats);
+                }
+            }
+            else
+            {
+                playNextAt = NowMs() + playDelayMs;
+            }
+        }
+    }
+
+    private void DrainPosts()
+    {
+        while (!disposed)
+        {
+            PostItem item;
+            lock (sync)
+            {
+                if (posts.Count == 0) return;
+                item = posts.Dequeue();
+            }
+            PostJson(item.Path, item.Body);
+        }
+    }
+
+    private void PostJson(string path, string body)
+    {
+        try
+        {
+            var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:" + port + path);
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Timeout = 800;
+            request.ReadWriteTimeout = 800;
+            byte[] data = Encoding.UTF8.GetBytes(body);
+            request.ContentLength = data.Length;
+            using (Stream stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+            using (var response = request.GetResponse()) { }
+        }
+        catch (Exception error)
+        {
+            PortalLog.Write("clicker post " + path + " failed: " + error.Message);
+        }
+    }
+
+    private static string BuildRecordedBody(List<ClickPoint> clicks)
+    {
+        StringBuilder builder = new StringBuilder();
+        builder.Append("{\"clicks\":[");
+        for (int i = 0; i < clicks.Count; i++)
+        {
+            if (i > 0) builder.Append(',');
+            builder.Append("{\"x\":");
+            builder.Append(clicks[i].X);
+            builder.Append(",\"y\":");
+            builder.Append(clicks[i].Y);
+            builder.Append('}');
+        }
+        builder.Append("]}");
+        return builder.ToString();
+    }
+
+    private static void ClickAt(int x, int y)
+    {
+        int left = NativeInput.GetSystemMetrics(SmXVirtualScreen);
+        int top = NativeInput.GetSystemMetrics(SmYVirtualScreen);
+        int width = NativeInput.GetSystemMetrics(SmCxVirtualScreen);
+        int height = NativeInput.GetSystemMetrics(SmCyVirtualScreen);
+        if (width <= 0 || height <= 0) return;
+        int normalizedX = NormalizeAxis(x, left, width);
+        int normalizedY = NormalizeAxis(y, top, height);
+        NativeInput.INPUT[] inputs = new NativeInput.INPUT[3];
+        inputs[0].type = InputMouse;
+        inputs[0].u.mi.dx = normalizedX;
+        inputs[0].u.mi.dy = normalizedY;
+        inputs[0].u.mi.dwFlags = MouseMove | MouseAbsolute | MouseVirtualDesk;
+        inputs[1].type = InputMouse;
+        inputs[1].u.mi.dwFlags = MouseLeftDown;
+        inputs[2].type = InputMouse;
+        inputs[2].u.mi.dwFlags = MouseLeftUp;
+        NativeInput.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(NativeInput.INPUT)));
+    }
+
+    private static int NormalizeAxis(int value, int origin, int size)
+    {
+        if (size <= 1) return 0;
+        double scaled = (double)(value - origin) * 65535.0 / (double)(size - 1);
+        if (scaled < 0) scaled = 0;
+        if (scaled > 65535) scaled = 65535;
+        return (int)Math.Round(scaled);
+    }
+
+    private static bool IsKeyDown(int vk)
+    {
+        if (vk <= 0 || vk >= 256) return false;
+        return (NativeInput.GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    private static bool IsOwnWindowForeground()
+    {
+        IntPtr foreground = NativeInput.GetForegroundWindow();
+        if (foreground == IntPtr.Zero) return false;
+        uint pid;
+        NativeInput.GetWindowThreadProcessId(foreground, out pid);
+        return pid != 0 && pid == OwnPid;
     }
 
     private static void ResetRuntime(Config cfg)
@@ -479,6 +940,35 @@ internal sealed class MacroEngine : IDisposable
                 if (steps.Count == 0) continue;
                 cfg.Rotations.Add(new Rotation { TriggerVk = triggerVk, Mode = mode, Steps = steps });
             }
+        }
+        MacroClickerDto clicker = dto.clicker;
+        if (clicker != null)
+        {
+            List<ClickPoint> clicks = new List<ClickPoint>();
+            if (clicker.clicks != null)
+            {
+                int clickCount = Math.Min(MaxClicks, clicker.clicks.Count);
+                for (int i = 0; i < clickCount; i++)
+                {
+                    MacroClickDto rawClick = clicker.clicks[i];
+                    if (rawClick == null) continue;
+                    clicks.Add(new ClickPoint { X = rawClick.x, Y = rawClick.y });
+                }
+            }
+            cfg.ClickerClicks = clicks;
+            cfg.ClickerEnabled = clicker.enabled;
+            int recordVk = VirtualKey(clicker.recordKey);
+            if (recordVk == 0) recordVk = DefaultRecordKeyVk;
+            int playVk = VirtualKey(clicker.playKey);
+            if (playVk == 0) playVk = DefaultPlayKeyVk;
+            cfg.RecordKeyVk = recordVk;
+            cfg.PlayKeyVk = playVk;
+            int delay = clicker.delayMs <= 0 ? DefaultClickDelay : clicker.delayMs;
+            cfg.ClickDelayMs = Math.Min(MaxClickDelay, Math.Max(MinClickDelay, delay));
+            // repeats is nullable: absent/null -> default 1 pass, explicit 0 -> infinite.
+            int repeats = DefaultClickRepeats;
+            if (clicker.repeats.HasValue) repeats = Math.Min(MaxClickRepeats, Math.Max(0, clicker.repeats.Value));
+            cfg.ClickRepeats = repeats;
         }
         return cfg;
     }
@@ -737,9 +1227,18 @@ internal sealed class PortalDetector : IDisposable
     private int lastMoveTick;
     private uint cachedPid;
     private string loggedState = "";
+    // Confirmation gate: a hit from MatchZone is only a candidate until a second, fresh OCR pass
+    // (cursor still, same zone + kind, zone line bounding box within StableTolerancePx) reproduces it.
+    private string candidateZone = "";
+    private string candidateKind = "";
+    private int candidateClosesInMs;
+    private Rectangle candidateRect;
     private const int LoopTickMs = 50;
     private const int SettleMs = 70;
     private const int MaxHoverScans = 4;
+    private const int ConfirmIntervalMs = 250;
+    private const int StableTolerancePx = 28;
+    private const int ExtraCandidateScans = 4;
 
     public PortalDetector(Func<Rectangle?> overlayBounds, string scriptPath, string zonesPath, string worldZonesPath, int port)
     {
@@ -801,6 +1300,8 @@ internal sealed class PortalDetector : IDisposable
         int moved = cursorX == int.MinValue ? 9999 : Math.Abs(point.X - cursorX) + Math.Abs(point.Y - cursorY);
         if (moved > 3 || cursorX == int.MinValue)
         {
+            if (CandidatePending) PortalLog.Write("candidate rejected: moved " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect));
+            ClearCandidate();
             cursorX = point.X;
             cursorY = point.Y;
             lastMoveTick = now;
@@ -809,7 +1310,15 @@ internal sealed class PortalDetector : IDisposable
             return;
         }
         if (bounds.Value.Contains(point.X, point.Y)) return;
-        if (hoverScans >= MaxHoverScans) return;
+        // Probe passes are limited by MaxHoverScans; a pending candidate gets ExtraCandidateScans more so
+        // the confirmation pass can never be cut off by the probe limit (miss gaps 40/110/220 stay intact).
+        if (hoverScans >= MaxHoverScans && !CandidatePending) return;
+        if (hoverScans >= MaxHoverScans + ExtraCandidateScans)
+        {
+            if (CandidatePending) PortalLog.Write("candidate rejected: scan-budget " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect));
+            ClearCandidate();
+            return;
+        }
         if (unchecked(now - lastMoveTick) < SettleMs) return;
         if (nextScanTick != 0 && unchecked(now - nextScanTick) < 0) return;
         if (current == null) return;
@@ -843,21 +1352,33 @@ internal sealed class PortalDetector : IDisposable
                 found = MatchZone(combined, bounds.Value, point.X, point.Y);
             }
         }
-        PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
+        PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect)) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
         hoverScans++;
         if (found != null)
         {
-            hoverScans = MaxHoverScans;
-            missTicks = 0;
-            bool samePortal = found.Zone == currentZone && found.Kind == currentKind;
-            if (!samePortal) currentClosesInMs = 0;
-            if (found.ClosesInMs > 0) currentClosesInMs = found.ClosesInMs;
-            currentZone = found.Zone;
-            currentKind = found.Kind;
-            PublishIfChanged();
+            if (CandidatePending && SameCandidate(found))
+            {
+                ConfirmCandidate(found);
+            }
+            else
+            {
+                if (CandidatePending)
+                {
+                    // The next pass saw a different zone/kind or the zone line moved on screen: the first
+                    // hit was a transient flash (world scrolling under the cursor), so it is not published.
+                    string reason = found.Zone != candidateZone || found.Kind != candidateKind ? "different-hit" : "unstable";
+                    PortalLog.Write("candidate rejected: " + reason + " prev=" + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect) + " next=" + found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect));
+                }
+                SetCandidate(found, now);
+            }
         }
         else
         {
+            if (CandidatePending)
+            {
+                PortalLog.Write("candidate rejected: not-confirmed " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect));
+                ClearCandidate();
+            }
             // Tooltip gone: after a few misses allow the same portal to be reported again.
             missTicks++;
             if (missTicks >= 3)
@@ -872,6 +1393,54 @@ internal sealed class PortalDetector : IDisposable
             int gap = hoverScans == 1 ? 40 : (hoverScans == 2 ? 110 : 220);
             nextScanTick = unchecked(Environment.TickCount + gap);
         }
+    }
+
+    private bool CandidatePending { get { return candidateZone.Length > 0; } }
+
+    private void SetCandidate(PortalHit hit, int now)
+    {
+        candidateZone = hit.Zone;
+        candidateKind = hit.Kind;
+        candidateClosesInMs = hit.ClosesInMs;
+        candidateRect = hit.Rect;
+        nextScanTick = unchecked(now + ConfirmIntervalMs);
+        PortalLog.Write("candidate " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect) + " closes=" + candidateClosesInMs + " confirm-in=" + ConfirmIntervalMs + "ms");
+    }
+
+    private void ClearCandidate()
+    {
+        candidateZone = "";
+        candidateKind = "";
+        candidateClosesInMs = 0;
+        candidateRect = Rectangle.Empty;
+    }
+
+    private bool SameCandidate(PortalHit hit)
+    {
+        if (hit.Zone != candidateZone || hit.Kind != candidateKind) return false;
+        return Math.Abs(hit.Rect.Left - candidateRect.Left) <= StableTolerancePx &&
+            Math.Abs(hit.Rect.Top - candidateRect.Top) <= StableTolerancePx;
+    }
+
+    private void ConfirmCandidate(PortalHit found)
+    {
+        int closes = found.ClosesInMs > 0 ? found.ClosesInMs : candidateClosesInMs;
+        PortalLog.Write("confirmed " + found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect) + " closes=" + closes + " (candidate " + candidateKind + ":" + candidateZone + "@" + RectLabel(candidateRect) + ")");
+        ClearCandidate();
+        hoverScans = MaxHoverScans;
+        nextScanTick = 0;
+        missTicks = 0;
+        bool samePortal = found.Zone == currentZone && found.Kind == currentKind;
+        if (!samePortal) currentClosesInMs = 0;
+        if (closes > 0) currentClosesInMs = closes;
+        currentZone = found.Zone;
+        currentKind = found.Kind;
+        PublishIfChanged();
+    }
+
+    private static string RectLabel(Rectangle rect)
+    {
+        return rect.X + "," + rect.Y + " " + rect.Width + "x" + rect.Height;
     }
 
     private bool NeedsFullPass(List<OcrWord> words, Rectangle overlay, bool firstScan)
@@ -918,6 +1487,7 @@ internal sealed class PortalDetector : IDisposable
     private void ResetSession()
     {
         DisposeWorker();
+        ClearCandidate();
         cursorX = int.MinValue;
         cursorY = int.MinValue;
         currentZone = "";
@@ -1010,7 +1580,21 @@ internal sealed class PortalDetector : IDisposable
         public readonly string Zone;
         public readonly string Kind;
         public readonly int ClosesInMs;
-        public PortalHit(string zone, string kind, int closesInMs) { Zone = zone; Kind = kind; ClosesInMs = closesInMs; }
+        // Screen bounding box of the OCR line the zone name was read from (used for the stability check
+        // between the candidate pass and the confirmation pass; never sent to the server).
+        public readonly Rectangle Rect;
+        public PortalHit(string zone, string kind, int closesInMs, Rectangle rect)
+        {
+            Zone = zone;
+            Kind = kind;
+            ClosesInMs = closesInMs;
+            Rect = rect;
+        }
+    }
+
+    private static Rectangle LineRect(OcrLine line)
+    {
+        return new Rectangle(line.Left, line.Top, Math.Max(1, line.Right - line.Left), Math.Max(1, line.Bottom - line.Top));
     }
 
     private sealed class OcrLine
@@ -1074,14 +1658,21 @@ internal sealed class PortalDetector : IDisposable
         string portalOrdinary = null;
         int portalOrdinaryIndex = -1;
         string mapTooltip = null;
+        Rectangle mapTooltipRect = Rectangle.Empty;
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
-            bool hasTooltipHeader = HasTooltipHeader(lines, i);
-            bool hasPortalHeader = hasTooltipHeader && HasPortalNamedHeader(lines, i);
+            // Portal destinations (Avalon roads and ordinary zones) now require a real localized portal
+            // header word above the zone name. The old loose "any line above looks like a header" rule
+            // turned chat lines / nameplates into fake portal tooltips while running.
+            bool hasPortalHeader = HasPortalNamedHeader(lines, i);
             string hit = matcher.MatchLine(line.Texts);
-            if (hit != null && hasTooltipHeader) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight));
-            if (portalOrdinary == null && (hasTooltipHeader || hasPortalHeader))
+            if (hit != null)
+            {
+                if (hasPortalHeader) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight), LineRect(line));
+                if (PortalLog.Enabled) PortalLog.Write("loose-header rejected avalon=[" + hit + "] text=[" + LineText(line) + "]");
+            }
+            if (portalOrdinary == null && hasPortalHeader)
             {
                 bool worldFuzzy = false;
                 string worldZone = worldMatcher.Count > 0 ? worldMatcher.FindInLine(line.Texts, out worldFuzzy) : null;
@@ -1112,7 +1703,7 @@ internal sealed class PortalDetector : IDisposable
                     PortalLog.Write("portal dest raw=[" + matchedRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(matchedRaw) + "] zone=[" + worldZone + "] fuzzy=" + worldFuzzy);
                     PortalLog.Write("portal destination zone=[" + worldZone + "] fuzzy=" + worldFuzzy + " line=" + matchedRaw);
                 }
-                else if (hasPortalHeader)
+                else
                 {
                     // Under an explicit portal header the destination must be a known zone name. Try a wider
                     // fuzzy search (strict uniqueness gap) and never post raw OCR text to the overlay.
@@ -1143,7 +1734,7 @@ internal sealed class PortalDetector : IDisposable
                     if (wideZone != null && wideKind == "avalon")
                     {
                         PortalLog.Write("portal dest raw=[" + wideRaw + "] normalized=[" + WorldZoneMatcher.NormalizeText(wideRaw) + "] zone=[" + wideZone + "] fuzzy=wide-avalon dist=" + wideDistance);
-                        return new PortalHit(wideZone, "avalon", ReadClosesInMs(lines, wideIndex, lines[wideIndex].MaxHeight));
+                        return new PortalHit(wideZone, "avalon", ReadClosesInMs(lines, wideIndex, lines[wideIndex].MaxHeight), LineRect(lines[wideIndex]));
                     }
                     if (wideZone != null && wideKind == "ordinary")
                     {
@@ -1158,6 +1749,15 @@ internal sealed class PortalDetector : IDisposable
                     }
                 }
             }
+            else if (!hasPortalHeader && PortalLog.Enabled && worldMatcher.Count > 0)
+            {
+                // Diagnostic only: a world zone name without a real portal header word (what the old
+                // loose header rule would have accepted as a portal destination).
+                bool looseFuzzy = false;
+                string looseZone = worldMatcher.FindInLine(line.Texts, out looseFuzzy);
+                if (looseZone != null && HasTooltipHeader(lines, i))
+                    PortalLog.Write("loose-header rejected ordinary=[" + looseZone + "] text=[" + LineText(line) + "]");
+            }
             if (mapTooltip == null && worldMatcher.Count > 0)
             {
                 bool wholeFuzzy = false;
@@ -1169,6 +1769,7 @@ internal sealed class PortalDetector : IDisposable
                     if (reason == null)
                     {
                         mapTooltip = wholeZone;
+                        mapTooltipRect = LineRect(line);
                         PortalLog.Write("world tooltip zone=[" + wholeZone + "] fuzzy=" + wholeFuzzy + where + " cursor=" + cursorX + "," + cursorY);
                     }
                     else
@@ -1178,10 +1779,16 @@ internal sealed class PortalDetector : IDisposable
                 }
             }
         }
-        if (portalOrdinary != null) return new PortalHit(portalOrdinary, "ordinary", ReadClosesInMs(lines, portalOrdinaryIndex, lines[portalOrdinaryIndex].MaxHeight));
-        if (mapTooltip != null) return new PortalHit(mapTooltip, "ordinary", 0);
+        if (portalOrdinary != null) return new PortalHit(portalOrdinary, "ordinary", ReadClosesInMs(lines, portalOrdinaryIndex, lines[portalOrdinaryIndex].MaxHeight), LineRect(lines[portalOrdinaryIndex]));
+        if (mapTooltip != null) return new PortalHit(mapTooltip, "ordinary", 0, mapTooltipRect);
         return null;
     }
+
+    // The world-map tooltip opens right next to the hovered marker / cursor, so the heading must sit
+    // tightly around the cursor. Distance is measured from the cursor to the heading's bounding box (not
+    // its center): long zone names are wide, but the heading still starts next to the cursor.
+    private const int TooltipCursorMaxDx = 140;
+    private const int TooltipCursorMaxDy = 90;
 
     // Conservative heuristics for the world-map tooltip: its heading is the hovered zone name next to the
     // cursor, followed by at least one support line (tier/type/biome). Top-center zone banners, the minimap
@@ -1189,15 +1796,14 @@ internal sealed class PortalDetector : IDisposable
     private static string CheckWorldTooltip(List<OcrLine> lines, int index, int cursorX, int cursorY)
     {
         OcrLine zone = lines[index];
-        int height = Math.Max(zone.MaxHeight, 1);
-        int centerX = (zone.Left + zone.Right) / 2;
-        int centerY = (zone.Top + zone.Bottom) / 2;
-        if (Math.Abs(centerX - cursorX) > 350 || Math.Abs(centerY - cursorY) > 300) return "far-from-cursor";
+        int gapX = cursorX < zone.Left ? zone.Left - cursorX : (cursorX > zone.Right ? cursorX - zone.Right : 0);
+        int gapY = cursorY < zone.Top ? zone.Top - cursorY : (cursorY > zone.Bottom ? cursorY - zone.Bottom : 0);
+        if (gapX > TooltipCursorMaxDx || gapY > TooltipCursorMaxDy) return "far-from-cursor";
         string ownText = LineText(zone);
         if (LooksLikeBannerMeta(ownText)) return "banner-meta-inline";
         if (HasDigits(ownText)) return "digits-inline";
         if (HasBannerMetaBeside(lines, index)) return "banner-meta-beside";
-        if (IsTopCenterBanner(zone)) return "top-center-banner";
+        if (IsTopCenterBanner(zone, cursorX, cursorY)) return "top-center-banner";
         if (HasLineAbove(lines, index)) return "not-top-line";
         if (!HasSupportBelow(lines, index)) return "no-support-line";
         return null;
@@ -1271,13 +1877,21 @@ internal sealed class PortalDetector : IDisposable
         return roman;
     }
 
-    private static bool IsTopCenterBanner(OcrLine zone)
+    // Zone-entry banner: a screen-relative top band (scales with resolution / UI scale, unlike the old
+    // fixed 110 px threshold) plus horizontal centering (25% of screen width). A heading the cursor is
+    // actually anchored at is kept, so a real tooltip opened in the top-center area is not discarded.
+    private static bool IsTopCenterBanner(OcrLine zone, int cursorX, int cursorY)
     {
         Rectangle screen = Screen.PrimaryScreen.Bounds;
-        if (zone.Top > screen.Top + 110) return false;
+        int band = Math.Max(140, screen.Height / 5);
+        if (zone.Top >= screen.Top + band) return false;
         int centerX = (zone.Left + zone.Right) / 2;
         int screenCenterX = screen.Left + screen.Width / 2;
-        return Math.Abs(centerX - screenCenterX) <= Math.Max(240, screen.Width / 5);
+        if (Math.Abs(centerX - screenCenterX) > Math.Max(240, screen.Width / 4)) return false;
+        int anchorDx = Math.Abs(cursorX - centerX);
+        int anchorDy = Math.Abs(cursorY - (zone.Top + zone.Bottom) / 2);
+        if (anchorDx <= TooltipCursorMaxDx && anchorDy <= TooltipCursorMaxDy) return false;
+        return true;
     }
 
     private static bool HasLineAbove(List<OcrLine> lines, int index)
@@ -1316,6 +1930,8 @@ internal sealed class PortalDetector : IDisposable
         return false;
     }
 
+    // Loose "any line above" header check. Kept for diagnostics only (PortalLog "loose-header rejected");
+    // it must not be used to accept a portal destination (that requires HasPortalNamedHeader).
     private static bool HasTooltipHeader(List<OcrLine> lines, int index)
     {
         OcrLine zone = lines[index];
@@ -1333,9 +1949,10 @@ internal sealed class PortalDetector : IDisposable
         return false;
     }
 
+    // Strict portal header: a localized portal/road/travel word (or an OCR-damaged "Avalon") directly above
+    // the zone line. Only this counts for portal destinations; LooksLikePortalHeader is diagnostic-only.
     private static bool HasPortalNamedHeader(List<OcrLine> lines, int index)
     {
-        if (!HasTooltipHeader(lines, index)) return false;
         OcrLine zone = lines[index];
         int zoneHeight = Math.Max(zone.MaxHeight, 1);
         for (int i = 0; i < lines.Count; i++)
@@ -1443,11 +2060,11 @@ internal sealed class PortalDetector : IDisposable
     }
 
     private static readonly string[] PortalHeaderWords = {
-        "avalon", "awalon", "авалон", "нестабильн", "нестабільн", "unstable", "instabil", "inestable",
-        "instável", "instavel", "instabile", "niestabiln", "karars", "портал", "portail", "portal", "portale",
+        "avalon", "awalon", "авалон", "нестабильн", "нестабільн", "unstable", "instabil", "instable", "inestable",
+        "instável", "instavel", "instvel", "instabile", "niestabiln", "karars", "портал", "portail", "portal", "portale",
         "путь", "пути", "путей", "шлях", "pfad", "chemin", "camino", "caminho", "sentiero",
-        "travel", "reise", "путешеств", "переход", "перемещ", "перехід", "viaje", "viajar", "viagem",
-        "voyage", "viaggio", "podróż", "reizen", "trip"
+        "travel", "reise", "reisen", "путешеств", "переход", "перемещ", "перехід", "viaje", "viajar", "viagem",
+        "voyage", "viaggio", "podr", "reizen", "trip"
     };
 
     private static bool HasPortalHeaderWord(OcrLine line)
@@ -1456,14 +2073,11 @@ internal sealed class PortalDetector : IDisposable
         {
             if (string.IsNullOrEmpty(text)) continue;
             var letters = new StringBuilder();
-            bool separated = false;
             for (int i = 0; i < text.Length; i++)
             {
-                char c = text[i];
-                char lower = char.ToLowerInvariant(c);
+                char lower = char.ToLowerInvariant(text[i]);
                 if ((lower >= 'a' && lower <= 'z') || (lower >= 'а' && lower <= 'я') || lower == 'ё' ||
                     (lower >= '0' && lower <= '9')) letters.Append(lower);
-                else if (c == '-' || c == '_' || c == '\u2010' || c == '\u2011' || c == '\u2012' || c == '\u2013' || c == '\u2014' || c == '\u2015') separated = true;
             }
             string word = letters.ToString();
             if (word.Length < 3) continue;
@@ -1471,8 +2085,21 @@ internal sealed class PortalDetector : IDisposable
             {
                 if (word.IndexOf(PortalHeaderWords[i], StringComparison.Ordinal) >= 0) return true;
             }
-            if (!separated && word.Length >= 5 && word.Length <= 10 && word[0] == 'a') return true;
+            if (LooksLikeAvalonWord(word)) return true;
         }
+        return false;
+    }
+
+    // OCR-damaged spellings of "Avalon"/"Авалон" only ("Avaton", "Avalon", "Аволон", ...). Unrelated words
+    // on 'a' (anyone, attack, available, ...) must never count as a portal header. The Cyrillic variants are
+    // already covered by the "авалон"/"авол" needles, so only Latin "ava..." (length <= 8) is a fallback.
+    private static bool LooksLikeAvalonWord(string word)
+    {
+        if (word.Length < 4 || word.Length > 12) return false;
+        if (word.IndexOf("valon", StringComparison.Ordinal) >= 0) return true;
+        if (word.IndexOf("валон", StringComparison.Ordinal) >= 0) return true;
+        if (word.IndexOf("авол", StringComparison.Ordinal) >= 0) return true;
+        if (word.Length <= 8 && word.StartsWith("ava", StringComparison.Ordinal)) return true;
         return false;
     }
 
@@ -2898,7 +3525,7 @@ internal sealed class AtlasWindow : Form
     private volatile OverlayWindow overlay;
     private BuffAlertWindow buffAlert;
     private DiscordGateWindow discordGate;
-    private readonly MacroEngine macroEngine = new MacroEngine();
+    private readonly MacroEngine macroEngine = new MacroEngine(AtlasWindow.Port);
     private bool pendingDiscordGate;
     private PortalDetector detector;
     private string pendingCorner;
@@ -3298,11 +3925,29 @@ internal sealed class AtlasWindow : Form
             serializer.MaxJsonLength = 1048576;
             MacroConfigDto parsed = serializer.Deserialize<MacroConfigDto>(json);
             macroEngine.Apply(parsed);
+            MacroClickerDto clicker = parsed != null ? parsed.clicker : null;
+            bool clickerEnabled = clicker != null && clicker.enabled;
+            int clickerClicks = clicker != null && clicker.clicks != null ? clicker.clicks.Count : 0;
+            string clickerRepeats = clicker != null && clicker.repeats.HasValue ? clicker.repeats.Value.ToString() : "null";
+            string recordKey = clicker != null && clicker.recordKey != null ? clicker.recordKey : "";
+            string playKey = clicker != null && clicker.playKey != null ? clicker.playKey : "";
+            PortalLog.Write("macros applied clickerEnabled=" + clickerEnabled + " clicks=" + clickerClicks + " repeats=" + clickerRepeats + " recordKey=" + recordKey + " playKey=" + playKey);
         }
         catch (Exception error)
         {
             PortalLog.Write("macro signal failed: " + error.Message);
         }
+    }
+
+    private void HandleMacroCommand(string command)
+    {
+        if (closing || string.IsNullOrEmpty(command)) return;
+        command = command.Trim();
+        if (command == "start-record") macroEngine.RequestStartRecord();
+        else if (command == "stop-record") macroEngine.RequestStopRecord();
+        else if (command == "play") macroEngine.RequestPlay();
+        else if (command == "stop") macroEngine.RequestStopPlayback();
+        else PortalLog.Write("macro command ignored: " + command);
     }
 
     private async Task InitializeAsync()
@@ -3533,6 +4178,13 @@ internal sealed class AtlasWindow : Form
             {
                 string alertSignal = e.Data.Substring(alertIndex + alertMarker.Length).Trim();
                 try { BeginInvoke(new Action<string>(HandleBuffAlert), alertSignal); } catch { }
+            }
+            const string macroMarker = "AO-MACRO:";
+            int macroIndex = e.Data.IndexOf(macroMarker, StringComparison.Ordinal);
+            if (macroIndex >= 0)
+            {
+                string macroCommand = e.Data.Substring(macroIndex + macroMarker.Length).Trim();
+                try { BeginInvoke(new Action<string>(HandleMacroCommand), macroCommand); } catch { }
             }
         };
         server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)

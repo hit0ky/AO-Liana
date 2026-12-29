@@ -6,7 +6,9 @@ import { buildCatalog } from './catalog-build.js';
 export const SYNC_INTERVAL=10*60*1000;
 // Legacy hidden cache folder from earlier builds; kept so downloaded data cache is reused.
 export const LEGACY_CACHE_DIR='.avalon-atlas';
-const ZONE_SCHEMA=2;
+const ZONE_SCHEMA=3;
+const RESOURCE_TYPES=new Set(['ore','wood','fiber','hide','rock']);
+const FACTION_CODES=new Set(['HER','MOR','UND','KPR','AVA']);
 const raw='https://raw.githubusercontent.com/';
 const sources={
   zones:raw+'xxWiFixx/avalon-mapper/main/app/data-static/zone-data.json',
@@ -41,6 +43,28 @@ function zoneType(z){
   if(t==='TUNNEL_LOW'||t==='TUNNEL_MEDIUM'||t==='TUNNEL_HIGH'||t==='TUNNEL_DEEP')return z.brecilien?'tunnel, breci':'tunnel';
   throw Error('Unknown zone type');
 }
+function zoneResTier(z){
+  if(z.resTier===undefined)return null;
+  if(z.resTier===null||Number.isInteger(z.resTier))return z.resTier;
+  throw Error('Invalid zone data');
+}
+function zoneResNodes(z){
+  if(z.resNodes===undefined)return [];
+  if(!Array.isArray(z.resNodes))throw Error('Invalid zone data');
+  return z.resNodes.map(n=>{
+    if(!n||typeof n!=='object'||!RESOURCE_TYPES.has(n.main)||(n.sub!==null&&!RESOURCE_TYPES.has(n.sub))||typeof n.big!=='boolean'||!Number.isInteger(n.tier))throw Error('Invalid zone data');
+    return {main:n.main,sub:n.sub,big:n.big,tier:n.tier};
+  });
+}
+function zoneDungeons(z){
+  if(z.dungeons===undefined)return {solo:0,group:0,elite:0,factions:[]};
+  const d=z.dungeons;
+  if(!d||typeof d!=='object'||Array.isArray(d))throw Error('Invalid zone data');
+  const solo=d.solo===undefined?0:d.solo,group=d.group===undefined?0:d.group,elite=d.elite===undefined?0:d.elite,factions=d.factions===undefined?[]:d.factions;
+  if(![solo,group,elite].every(v=>Number.isInteger(v)&&v>=0))throw Error('Invalid zone data');
+  if(!Array.isArray(factions)||!factions.every(f=>FACTION_CODES.has(f)))throw Error('Invalid zone data');
+  return {solo,group,elite,factions:[...factions]};
+}
 export function parseZoneData(text){
   const list=JSON.parse(text);
   if(!Array.isArray(list)||list.length<100)throw Error('Invalid zone data');
@@ -53,7 +77,7 @@ export function parseZoneData(text){
       'Small Gold Chest':Number(c.goldSmall)||0,
       'Blue Chest':Number(c.blueBig)||0,
       'Green Chest':Number(c.green)||0
-    }};
+    },resTier:zoneResTier(z),resNodes:zoneResNodes(z),dungeons:zoneDungeons(z)};
   }
   const sorted={};
   for(const name of Object.keys(data).sort())sorted[name]=data[name];

@@ -68,6 +68,8 @@ const macroSettings=createMacroSettings({
   configPath: process.env.AO_LIANA_MACRO_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('macros.json')),
   onSignal: line => console.log('AO-DESKTOP:' + line)
 });
+let macroRecording={recording:false,count:0};
+const MACRO_COMMANDS=['start-record','stop-record','play','stop'];
 const updates=createUpdateService({
   appDir: projectRoot,
   installRoot: process.env.AO_LIANA_INSTALL_ROOT || undefined,
@@ -162,6 +164,7 @@ const files = new Map([
   ['/route-view.js', ['route-view.js', 'text/javascript; charset=utf-8']],
   ['/market-view.js', ['market-view.js', 'text/javascript; charset=utf-8']],
   ['/macro-view.js', ['macro-view.js', 'text/javascript; charset=utf-8']],
+  ['/zone-map.js', ['zone-map.js', 'text/javascript; charset=utf-8']],
   ['/overlay', ['overlay.html', 'text/html; charset=utf-8']],
   ['/overlay.js', ['overlay.js', 'text/javascript; charset=utf-8']],
   ['/overlay-view.js', ['overlay-view.js', 'text/javascript; charset=utf-8']],
@@ -327,6 +330,26 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.update(body));
         if (req.method === 'GET' && url.pathname === '/api/desktop/macros') return send(res, 200, macroSettings.get());
         if (req.method === 'POST' && url.pathname === '/api/desktop/macros') return send(res, 200, macroSettings.update(body));
+        if (req.method === 'GET' && url.pathname === '/api/desktop/macros/recording') return send(res, 200, { ...macroRecording });
+        if (req.method === 'POST' && url.pathname === '/api/desktop/macros/recording') {
+          const count = Number(body.count);
+          macroRecording = { recording: body.recording === true, count: Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : macroRecording.count };
+          return send(res, 200, { ...macroRecording });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/desktop/macros/recorded') {
+          if (!Array.isArray(body.clicks)) return send(res, 400, { error: 'Некорректные клики' });
+          const updated = macroSettings.update({ clicker: { clicks: body.clicks } });
+          macroRecording = { recording: false, count: updated.clicker.clicks.length };
+          return send(res, 200, updated);
+        }
+        if (req.method === 'POST' && url.pathname === '/api/desktop/macros/command') {
+          const cmd = typeof body.cmd === 'string' ? body.cmd : '';
+          if (!MACRO_COMMANDS.includes(cmd)) return send(res, 400, { error: 'Неизвестная команда' });
+          console.log('AO-MACRO:' + cmd);
+          if (cmd === 'start-record') macroRecording = { recording: true, count: 0 };
+          else if (cmd === 'stop-record') macroRecording = { recording: false, count: macroRecording.count };
+          return send(res, 200, { ok: true, recording: { ...macroRecording } });
+        }
         if (req.method === 'POST' && url.pathname === '/api/desktop/uninstall') {
           if (process.env.AO_LIANA_DESKTOP !== '1') return send(res, 403, { error: 'uninstall-desktop-only' });
           if (body.confirm !== true) return send(res, 400, { error: 'uninstall-confirm-required' });
@@ -539,7 +562,9 @@ const server = http.createServer(async (req, res) => {
     if (asset) {
       try {
         const body = await cachedFile('assets/' + asset[1] + '.png');
-        return sendImage(res, body);
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+        res.end(body);
+        return;
       } catch { return send(res, 404, { error: 'Иконка не найдена' }); }
     }
     const file = files.get(url.pathname);

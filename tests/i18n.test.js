@@ -306,3 +306,21 @@ test('Npcap functional diagnostics are translated in every language', () => {
     }
   }
 });
+
+test('sidebar group labels are translated in every language', () => {
+  const expected = {
+    'Обзор': { en: 'Overview', de: 'Übersicht', es: 'Resumen' },
+    'Экономика': { en: 'Economy', de: 'Wirtschaft', es: 'Economía' },
+    'Бой и лут': { en: 'Combat & loot', de: 'Kampf & Beute', es: 'Combate y botín' },
+    'Инструменты': { en: 'Tools', de: 'Werkzeuge', es: 'Herramientas' },
+    'Свернуть или развернуть раздел': {
+      en: 'Collapse or expand section',
+      de: 'Bereich ein- oder ausklappen',
+      es: 'Contraer o expandir sección'
+    }
+  };
+  for (const [key, values] of Object.entries(expected)) {
+    assert.equal(translate(key, 'ru'), key);
+    for (const language of ['en', 'de', 'es']) assert.equal(translate(key, language), values[language]);
+  }
+});

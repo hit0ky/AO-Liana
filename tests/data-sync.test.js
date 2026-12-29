@@ -20,6 +20,17 @@ test('zone data is parsed as data and rejects incomplete input',()=>{
   assert.equal(validSnapshot('recipes-source.json',[]),false);
   assert.equal(SYNC_INTERVAL,600000);
 });
+test('zone data keeps resource nodes and dungeon details',()=>{
+  const enriched=zoneList.map((z,i)=>({...z,resTier:i?7:null,resNodes:[{main:'ore',sub:'rock',big:true,tier:7}],dungeons:{solo:1,group:2,elite:0,factions:['MOR','MOR']}}));
+  const parsed=parseZoneData(JSON.stringify(enriched));
+  assert.deepEqual(Object.keys(parsed['Zone-0']),['type','tier','chests','resTier','resNodes','dungeons']);
+  assert.equal(parsed['Zone-0'].resTier,null);
+  assert.equal(parsed['Zone-1'].resTier,7);
+  assert.deepEqual(parsed['Zone-1'].resNodes,[{main:'ore',sub:'rock',big:true,tier:7}]);
+  assert.deepEqual(parsed['Zone-1'].dungeons,{solo:1,group:2,elite:0,factions:['MOR','MOR']});
+  assert.throws(()=>parseZoneData(JSON.stringify(enriched.map((z,i)=>i?z:{...z,resNodes:[{main:'gold',sub:'rock',big:false,tier:7}]}))));
+  assert.throws(()=>parseZoneData(JSON.stringify(enriched.map((z,i)=>i?z:{...z,dungeons:{solo:1,group:0,elite:0,factions:['NOPE']}}))));
+});
 test('sync keeps validated data, checks versions and falls back on invalid updates',async()=>{
   const directory=await mkdtemp(path.join(os.tmpdir(),'avalon-sync-test-'));
   let invalid=false;

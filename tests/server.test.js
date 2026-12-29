@@ -37,7 +37,14 @@ test('local application serves data and validates requests', async () => {
     const spells = await (await fetch(address + '/data/spells.json')).json();
     assert.equal(spells.version, 1);
     assert.equal(spells.buffs['4081'], 'SPRINT');
-    assert.equal((await fetch(address + '/assets/T4_BAG.png')).status, 200);
+    const bagAsset = await fetch(address + '/assets/T4_BAG.png');
+    assert.equal(bagAsset.status, 200);
+    assert.match(bagAsset.headers.get('content-type'), /image\/png/);
+    assert.equal(bagAsset.headers.get('cache-control'), 'no-store');
+    const poiCastle = await fetch(address + '/assets/poi-castle.png');
+    assert.equal(poiCastle.status, 200);
+    assert.match(poiCastle.headers.get('content-type'), /image\/png/);
+    assert.equal(poiCastle.headers.get('cache-control'), 'no-store');
     const mascotScript = await fetch(address + '/mascot.js');
     assert.equal(mascotScript.status, 200);
     assert.match(mascotScript.headers.get('content-type'), /text\/javascript/);
@@ -68,6 +75,10 @@ test('local application serves data and validates requests', async () => {
     assert.equal(marketView.status, 200);
     assert.match(marketView.headers.get('content-type'), /text\/javascript/);
     assert.match(await marketView.text(), /export function marketBody/);
+    const zoneMap = await fetch(address + '/zone-map.js');
+    assert.equal(zoneMap.status, 200);
+    assert.match(zoneMap.headers.get('content-type'), /text\/javascript/);
+    assert.match(await zoneMap.text(), /export function zoneMapSvg/);
     const worldZones = await fetch(address + '/data/world-zones.json');
     assert.equal(worldZones.status, 200);
     assert.match(worldZones.headers.get('content-type'), /application\/json/);

@@ -265,10 +265,10 @@ export function metaResultsHtml(state, lang, helpers = {}) {
       '<button class="btn" type="button" data-action="meta-retry">' + I('refresh') + esc(t('Повторить')) + '</button></div></section>';
   }
   if (!state.weapon) {
-    return '<section class="panel meta-intro"><div class="panel-body">' +
+    return '<section class="panel meta-intro-panel"><div class="meta-intro">' +
       '<div class="meta-intro-icon">' + I('swords') + '</div>' +
-      '<h2>' + esc(t('Быстрый поиск по билдам')) + '</h2>' +
-      '</div></section>';
+      '<div><b>' + esc(t('Быстрый поиск по билдам')) + '</b>' +
+      '<p class="muted">' + esc(t('Введите название оружия — покажем популярные сборки из последних боёв и примерную стоимость сета по ценам AODP.')) + '</p></div></div></section>';
   }
   const data = state.data;
   if (!data) return '';
