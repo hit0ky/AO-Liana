@@ -1,4 +1,4 @@
-AO Liana 2.9.1 for Windows x64
+AO Liana 2.9.2 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,10 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.9.1:
-- Faster hover portal search in the overlay: polling every 10 ms, candidate confirmation over the compact tooltip area with a full-crop fallback, and a lazy Russian pass over the region from the cached frame — the portal card appears in about 0.4–0.5 s instead of ~0.6–0.7 s; the second fresh confirmation pass and the full fallback are kept.
-- DPS meter is more stable: player rows and damage taken are tied to the player's identity (guid/name/local player) instead of the object id; incoming damage to party members is no longer lost on cluster change or regroup, object id reuse by different players no longer merges damage, self-healing of yourself and party members is counted again without double counting, and leaving the party removes only its row and its incoming damage.
-- In the zone map, "Outland" is renamed to "Open World" (ru "Опен Ворлд", de "Open-World", es "Mundo Abierto").
+What's new in 2.9.2:
+- More reliable hover portal OCR: the bold Avalon zone line (for example, Fynitos-Aiugsum) is no longer missed — a targeted binarized pass (threshold 210) over a small region of the cached frame recovers it, the best-weighted zone reading is picked across all passes, and the portal card no longer stays on the old location.
+- Faster OCR for all locations and languages: the primary frame is upscaled 2.5x with HighQualityBilinear instead of 3x bicubic, ROI cropping and binarization run inside C#, the Russian pass runs only when portal features are present and reads a compact region (a narrow timer strip for Avalon), and confirmation and timer reading use compact ROIs.
+- The Ukrainian portal header "подорож" and the OCR fix "н" → "м" for the minute timer are added.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -161,7 +161,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.9.1 для Windows x64
+AO Liana 2.9.2 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -170,10 +170,10 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.9.1:
-- Ускорен поиск порталов в оверлее при наведении: опрос чаще (каждые 10 мс), подтверждение кандидата по компактной области подсказки с запасным полным кропом, ленивый русский проход по области из кэшированного кадра — карточка портала появляется примерно через 0.4–0.5 с вместо ~0.6–0.7 с; второй свежий проход-подтверждение и полный fallback сохранены.
-- DPS-метр стабильнее: строки игроков и «получено урона» привязаны к личности игрока (guid/имя/локальный игрок), а не к object id; входящий урон по сопартийцам не теряется при смене кластера или регруппе, переиспользование object id разными игроками не склеивает урон, самохил себя и сопартийцев снова учитывается без двойного счёта, выход из пати убирает только его строку и его входящий урон.
-- В карте зон «Аутерленд» заменён на «Опен Ворлд» (en: Open World, de: Open-World, es: Mundo Abierto).
+Что нового в 2.9.2:
+- Надёжнее OCR порталов в оверлее при наведении: жирная строка Avalon-зоны (например, Fynitos-Aiugsum) больше не пропускается — её восстанавливает точечный бинаризованный проход (порог 210) по небольшой области из кэшированного кадра, среди всех проходов выбирается лучшее по расстоянию совпадение зоны, и карточка больше не остаётся со старой локацией.
+- OCR ускорен для всех локаций и языков: основной кадр масштабируется 2.5x HighQualityBilinear вместо 3x bicubic, вырезание и бинаризация ROI выполняются в C#, русский проход запускается только при наличии признаков портала и читает компактную область (для Avalon — узкую полосу таймера), а подтверждение и чтение таймера идут по компактным ROI.
+- Добавлены украинский заголовок «подорож» и OCR-исправление «н» → «м» в минутах таймера.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft

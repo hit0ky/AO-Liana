@@ -6,9 +6,9 @@
 
 A Windows desktop companion for **Albion Online**.
 
-**[⬇ Download AO Liana 2.9.1 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.1/AO-Liana-2.9.1-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Download AO Liana 2.9.2 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.2/AO-Liana-2.9.2-Windows-x64.zip)** · [All releases](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**What's new in 2.9.1:** Hover portal search in the overlay is faster: hover polling is every 10 ms, a portal candidate is confirmed over the compact tooltip area with a fallback to the full crop, and the Russian OCR pass runs lazily over just the region from the cached frame, so the portal card appears in about 0.4–0.5 s instead of ~0.6–0.7 s; the second fresh confirmation pass and the full fallback are kept. The DPS meter is more stable: player rows and "damage taken" are tied to the player's identity (guid/name/local player) instead of the object id, incoming damage to party members is no longer lost on cluster change or regroup, object id reuse by different players no longer merges damage, self-healing of yourself and party members is counted again without double counting, and leaving the party removes only its row and its incoming damage. In the zone map, "Outland" is renamed to "Open World".
+**What's new in 2.9.2:** Hover portal OCR in the overlay is more reliable: the bold Avalon zone line (for example, Fynitos-Aiugsum) is no longer missed — a targeted binarized pass (threshold 210) over a small region of the cached frame recovers it, the best-weighted zone reading is picked across all passes, and the portal card no longer stays on the old location. OCR is faster for all locations and languages: the primary frame is upscaled 2.5x with HighQualityBilinear instead of 3x bicubic, ROI cropping and binarization run inside C#, the Russian pass runs only when portal features are present and reads a compact region (a narrow timer strip for Avalon), and confirmation and timer reading use compact ROIs. The Ukrainian portal header "подорож" and the OCR fix "н" → "м" for the minute timer are also added.
 
 ## Features
 
@@ -37,7 +37,7 @@ No game memory reading, client injection or modification, or game file changes. 
 
 ## Installation
 
-1. Download [`AO-Liana-2.9.1-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.1/AO-Liana-2.9.1-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Download [`AO-Liana-2.9.2-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.2/AO-Liana-2.9.2-Windows-x64.zip) from [**Releases**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Extract the archive and run **`AO Liana.exe`**.
 3. Capture features need **Npcap**; installing it is optional. Press **Settings → Npcap → Install Npcap**: AO Liana downloads the official Npcap 1.88 installer from `npcap.com/dist`, verifies the Nmap Software LLC signature and runs it with UAC. In the installer confirm UAC and click **I Agree → Install → Finish** — the capture options are already set, and capture starts automatically after the check. **Uninstall Npcap** in the same panel removes it at any time; afterwards **Install Npcap** and **Install from file** are available again. If the download is blocked by a VPN, proxy or network filter, use **Install from file** or install manually from [npcap.com](https://npcap.com/). Auto-install starts only after your action; without Npcap the rest of the app works.
 4. Unsigned build: if Windows SmartScreen warns, choose **More info → Run anyway**.
@@ -83,15 +83,15 @@ Requirements: Windows x64 with .NET Framework 4.x (`csc.exe`) and Node.js 24 (th
 
 ### Checksums (SHA-256)
 
-For the **v2.9.1** release archives:
+For the **v2.9.2** release archives:
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.9.1-Windows-x64.zip` | 38,683,719 bytes | `44fc0c124fe584b6b71776207f8c20c2a168a9ee68d1b3f0710aed43c3a24716` |
-| `AO-Liana-2.9.1-Source.zip` | 4,243,266 bytes | `2899238a12c871d6bee58edb6f306c582c5757c235ef897bed62dbe87b628a0a` |
+| `AO-Liana-2.9.2-Windows-x64.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
+| `AO-Liana-2.9.2-Source.zip` | PENDING_SIZE bytes | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.2-Windows-x64.zip
 ```
 
 Data sources: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, Albion Online OpenRadar, ao-bin-dumps. Game assets belong to Sandbox Interactive. AO Liana is an independent fan-made project, not affiliated with Sandbox Interactive.
@@ -112,9 +112,9 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 Настольный помощник для **Albion Online** на Windows.
 
-**[⬇ Скачать AO Liana 2.9.1 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.1/AO-Liana-2.9.1-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
+**[⬇ Скачать AO Liana 2.9.2 (Windows x64)](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.2/AO-Liana-2.9.2-Windows-x64.zip)** · [Все релизы](https://github.com/hit0ky/AO-Liana/releases/latest)
 
-**Что нового в 2.9.1:** Поиск порталов в оверлее при наведении стал быстрее: наведение опрашивается каждые 10 мс, кандидат-портал подтверждается по компактной области подсказки с запасным вариантом по полному кропу, а русский проход OCR выполняется лениво только по области из кэшированного кадра, поэтому карточка портала появляется примерно через 0.4–0.5 с вместо ~0.6–0.7 с; второй свежий проход-подтверждение и полный fallback сохранены. DPS-метр стал стабильнее: строки игроков и «получено урона» привязаны к личности игрока (guid/имя/локальный игрок), а не к object id, входящий урон по сопартийцам не теряется при смене кластера или регруппе, переиспользование object id разными игроками не склеивает урон, самохил себя и сопартийцев снова учитывается без двойного счёта, а выход из пати убирает только его строку и его входящий урон. В карте зон «Аутерленд» заменён на «Опен Ворлд».
+**Что нового в 2.9.2:** Надёжнее OCR порталов в оверлее при наведении: жирная строка Avalon-зоны (например, Fynitos-Aiugsum) больше не пропускается — её восстанавливает точечный бинаризованный проход (порог 210) по небольшой области из кэшированного кадра, среди всех проходов выбирается лучшее по расстоянию совпадение зоны, и карточка больше не остаётся со старой локацией. OCR ускорен для всех локаций и языков: основной кадр масштабируется 2.5x HighQualityBilinear вместо 3x bicubic, вырезание и бинаризация ROI выполняются в C#, русский проход запускается только при наличии признаков портала и читает компактную область (для Avalon — узкую полосу таймера), а подтверждение и чтение таймера идут по компактным ROI. Также добавлены украинский заголовок «подорож» и OCR-исправление «н» → «м» в минутах таймера.
 
 ## Возможности
 
@@ -143,7 +143,7 @@ AO Liana source code is released under the [MIT License](LICENSE). Third-party c
 
 ## Установка
 
-1. Скачайте [`AO-Liana-2.9.1-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.1/AO-Liana-2.9.1-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
+1. Скачайте [`AO-Liana-2.9.2-Windows-x64.zip`](https://github.com/hit0ky/AO-Liana/releases/download/v2.9.2/AO-Liana-2.9.2-Windows-x64.zip) со страницы [**Релизы**](https://github.com/hit0ky/AO-Liana/releases/latest).
 2. Распакуйте архив и запустите **`AO Liana.exe`**.
 3. Для функций с захватом нужен **Npcap**; его установка опциональна. Нажмите **«Настройки → Npcap → Установить Npcap»**: AO Liana скачает официальный установщик Npcap 1.88 с `npcap.com/dist`, проверит подпись Nmap Software LLC и запустит его с UAC. В установщике подтвердите UAC и нажмите **«I Agree» → «Install» → «Finish»** — параметры захвата уже настроены, а после проверки захват запустится автоматически. **«Удалить Npcap»** в той же панели удаляет его в любой момент; после этого снова доступны **«Установить Npcap»** и **«Установить из файла»**. Если загрузку блокирует VPN, прокси или сетевой фильтр, используйте **«Установить из файла»** или установите вручную с [npcap.com](https://npcap.com/). Автоустановка запускается только после вашего действия; без Npcap остальные функции работают.
 4. Сборка не подписана: если Windows SmartScreen предупреждает, нажмите **«Подробнее» → «Выполнить в любом случае»**.
@@ -189,15 +189,15 @@ powershell -ExecutionPolicy Bypass -File .\desktop\Build-Desktop.ps1
 
 ### Контрольные суммы (SHA-256)
 
-Для архивов релиза **v2.9.1**:
+Для архивов релиза **v2.9.2**:
 
 | Файл | Размер | SHA-256 |
 | --- | ---: | --- |
-| `AO-Liana-2.9.1-Windows-x64.zip` | 38,683,719 байт | `44fc0c124fe584b6b71776207f8c20c2a168a9ee68d1b3f0710aed43c3a24716` |
-| `AO-Liana-2.9.1-Source.zip` | 4,243,266 байт | `2899238a12c871d6bee58edb6f306c582c5757c235ef897bed62dbe87b628a0a` |
+| `AO-Liana-2.9.2-Windows-x64.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
+| `AO-Liana-2.9.2-Source.zip` | PENDING_SIZE байт | `PENDING_SHA256` |
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AO-Liana-2.9.2-Windows-x64.zip
 ```
 
 Источники данных: KillBoard#1, Albion Online Public API, Albion Online Data Project, Albion Online Render, Avalon Mapper, Albion Online OpenRadar, ao-bin-dumps. Игровые материалы принадлежат Sandbox Interactive. AO Liana — независимый фанатский проект, не связанный с Sandbox Interactive.
