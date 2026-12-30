@@ -50,6 +50,34 @@ public static class OcrPrep {
     }
     return result;
   }
+  // Crops a rectangle out of a tightly packed BGRA buffer (no extra GDI bitmap round-trip).
+  public static byte[] CropBgra(byte[] source, int sourceWidth, int x, int y, int width, int height) {
+    int sourceStride = sourceWidth * 4;
+    int rowBytes = width * 4;
+    byte[] crop = new byte[rowBytes * height];
+    for (int yy = 0; yy < height; yy++) {
+      Buffer.BlockCopy(source, (y + yy) * sourceStride + x * 4, crop, yy * rowBytes, rowBytes);
+    }
+    return crop;
+  }
+  // Crops and thresholds in one pass: the crop never leaves C#, which keeps the ROI passes cheap.
+  public static byte[] CropBinarizedBgra(byte[] source, int sourceWidth, int x, int y, int width, int height, int mode, int threshold) {
+    int sourceStride = sourceWidth * 4;
+    int rowBytes = width * 4;
+    byte[] result = new byte[rowBytes * height];
+    for (int yy = 0; yy < height; yy++) {
+      int row = (y + yy) * sourceStride + x * 4;
+      int outRow = yy * rowBytes;
+      for (int xx = 0; xx < width; xx++) {
+        int i = row + xx * 4;
+        int o = outRow + xx * 4;
+        int lum = (source[i + 2] * 299 + source[i + 1] * 587 + source[i] * 114) / 1000;
+        byte v = (byte)(mode == 0 ? (lum > threshold ? 0 : 255) : (lum < threshold ? 0 : 255));
+        result[o] = v; result[o + 1] = v; result[o + 2] = v; result[o + 3] = 255;
+      }
+    }
+    return result;
+  }
 }
 '@
 [OcrNative]::SetProcessDPIAware() | Out-Null
@@ -112,7 +140,7 @@ function Invoke-OcrPass {
     [Windows.Graphics.Imaging.SoftwareBitmap]$software,
     [string]$id,
     [int]$firstLine,
-    [int]$scale,
+    [double]$scale,
     $ocrEngine,
     [switch]$cyrillicOnly
   )
@@ -145,7 +173,11 @@ function Invoke-OcrPass {
   }
   return $li
 }
-$scale = 3
+# 2.5x with bilinear scaling keeps bold zone lines / tooltip headers readable while cutting the
+# WinRT OCR cost roughly in half compared with the old 3x bicubic frame (WinRT OCR time grows
+# steeply with the bitmap area). The host's targeted bin/ru ROI passes compensate for the softer
+# plain reading, so accuracy does not depend on the primary pass alone.
+$scale = 2.5
 $lastBytes = $null
 $lastWidth = 0
 $lastHeight = 0
@@ -185,14 +217,74 @@ while ($true) {
       $out.WriteLine("R $id OK $lastRx $lastRy")
       # The rect pass already returned plain en-US words on this cached capture, so the full pass only
       # adds binarized en-US readings for tooltips the plain pass could not resolve.
-      $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 190)
+      # Threshold 210 keeps only the bright bold white zone line (the dark tooltip box, its grey header
+      # and the closing timer drop out), so the en-US engine reads bold zone names like
+      # "Fynitos-Aiugsum" that the plain 2.5x bilinear pass smears on some crop offsets. The older
+      # 190/155 thresholds remain as a fallback when 210 reads nothing at all.
+      $before = $li
+      $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 210)
       $sb = New-OcrBitmap $bw $lastWidth $lastHeight
       try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
-      $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 155)
-      $sb = New-OcrBitmap $bw $lastWidth $lastHeight
-      try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
+      if ($li -eq $before) {
+        $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 190)
+        $sb = New-OcrBitmap $bw $lastWidth $lastHeight
+        try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
+        $bw = [OcrPrep]::BinarizeBgra($lastBytes, $lastWidth, $lastHeight, 0, 155)
+        $sb = New-OcrBitmap $bw $lastWidth $lastHeight
+        try { $li = Invoke-OcrPass $sb $id $li $scale $primary } finally { $sb.Dispose() }
+      }
       $out.WriteLine("R $id END")
       $out.Flush()
+    } catch {
+      $msg = ''
+      try { $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Exception.Message)) } catch { }
+      $out.WriteLine("R $id ERR $msg")
+      $out.Flush()
+    }
+    continue
+  }
+  if ($parts.Length -eq 7 -and $parts[0] -eq 'bin') {
+    $id = $parts[1]
+    try {
+      $li = [int]$parts[2]; $x = [int]$parts[3]; $y = [int]$parts[4]; $w = [int]$parts[5]; $h = [int]$parts[6]
+    } catch { $out.WriteLine("R $id ERR bad_args"); $out.Flush(); continue }
+    try {
+      $done = $false
+      if ($null -ne $lastBytes) {
+        $capW = [int][Math]::Round($lastWidth / $scale, [MidpointRounding]::AwayFromZero)
+        $capH = [int][Math]::Round($lastHeight / $scale, [MidpointRounding]::AwayFromZero)
+        $x0 = [Math]::Max($x, $lastRx)
+        $y0 = [Math]::Max($y, $lastRy)
+        $x1 = [Math]::Min($x + $w, $lastRx + $capW)
+        $y1 = [Math]::Min($y + $h, $lastRy + $capH)
+        if (($x1 - $x0) -ge 8 -and ($y1 - $y0) -ge 8) {
+          # Targeted bright-zone recovery: crop the cached scaled frame and keep only the bold white
+          # zone line (threshold 210 mode 0), then read it with the primary en-US engine. The header
+          # and timer stay in the other passes' words; this pass only adds a clean zone reading.
+          $px = [int][Math]::Round(($x0 - $lastRx) * $scale, [MidpointRounding]::AwayFromZero)
+          $py = [int][Math]::Round(($y0 - $lastRy) * $scale, [MidpointRounding]::AwayFromZero)
+          $px1 = [Math]::Min($lastWidth, [int][Math]::Round(($x1 - $lastRx) * $scale, [MidpointRounding]::AwayFromZero))
+          $py1 = [Math]::Min($lastHeight, [int][Math]::Round(($y1 - $lastRy) * $scale, [MidpointRounding]::AwayFromZero))
+          $pw = $px1 - $px
+          $ph = $py1 - $py
+          if ($pw -ge 8 -and $ph -ge 8) {
+            $bw = [OcrPrep]::CropBinarizedBgra($lastBytes, $lastWidth, $px, $py, $pw, $ph, 0, 210)
+            $sb = New-OcrBitmap $bw $pw $ph
+            try {
+              $out.WriteLine("R $id OK $x0 $y0")
+              $null = Invoke-OcrPass $sb $id $li $scale $primary
+            } finally { $sb.Dispose() }
+            $out.WriteLine("R $id END")
+            $out.Flush()
+            $done = $true
+          }
+        }
+      }
+      if (-not $done) {
+        $out.WriteLine("R $id OK 0 0")
+        $out.WriteLine("R $id END")
+        $out.Flush()
+      }
     } catch {
       $msg = ''
       try { $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Exception.Message)) } catch { }
@@ -209,34 +301,33 @@ while ($true) {
     try {
       $done = $false
       if ($secondary -and $null -ne $lastBytes) {
-        $capW = [int]($lastWidth / $scale)
-        $capH = [int]($lastHeight / $scale)
+        $capW = [int][Math]::Round($lastWidth / $scale, [MidpointRounding]::AwayFromZero)
+        $capH = [int][Math]::Round($lastHeight / $scale, [MidpointRounding]::AwayFromZero)
         $x0 = [Math]::Max($x, $lastRx)
         $y0 = [Math]::Max($y, $lastRy)
         $x1 = [Math]::Min($x + $w, $lastRx + $capW)
         $y1 = [Math]::Min($y + $h, $lastRy + $capH)
         if (($x1 - $x0) -ge 8 -and ($y1 - $y0) -ge 8) {
           # Crop the already scaled BGRA buffer: same fresh frame as the rect pass, no new screenshot.
-          $px = ($x0 - $lastRx) * $scale
-          $py = ($y0 - $lastRy) * $scale
-          $pw = ($x1 - $x0) * $scale
-          $ph = ($y1 - $y0) * $scale
-          $srcStride = $lastWidth * 4
-          $rowBytes = $pw * 4
-          $crop = New-Object 'byte[]' ($rowBytes * $ph)
-          for ($yy = 0; $yy -lt $ph; $yy++) {
-            [System.Buffer]::BlockCopy($lastBytes, ($py + $yy) * $srcStride + $px * 4, $crop, $yy * $rowBytes, $rowBytes)
+          $px = [int][Math]::Round(($x0 - $lastRx) * $scale, [MidpointRounding]::AwayFromZero)
+          $py = [int][Math]::Round(($y0 - $lastRy) * $scale, [MidpointRounding]::AwayFromZero)
+          $px1 = [Math]::Min($lastWidth, [int][Math]::Round(($x1 - $lastRx) * $scale, [MidpointRounding]::AwayFromZero))
+          $py1 = [Math]::Min($lastHeight, [int][Math]::Round(($y1 - $lastRy) * $scale, [MidpointRounding]::AwayFromZero))
+          $pw = $px1 - $px
+          $ph = $py1 - $py
+          if ($pw -ge 8 -and $ph -ge 8) {
+            $crop = [OcrPrep]::CropBgra($lastBytes, $lastWidth, $px, $py, $pw, $ph)
+            $sb = New-OcrBitmap $crop $pw $ph
+            try {
+              $out.WriteLine("R $id OK $x0 $y0")
+              # Plain (non-binarized) crop: the dim grey tooltip header ("Путь Авалона в",
+              # "Запрется через …") is erased by binarization at 190 and must stay readable for ru-RU.
+              $null = Invoke-OcrPass $sb $id $li $scale $secondary -cyrillicOnly
+            } finally { $sb.Dispose() }
+            $out.WriteLine("R $id END")
+            $out.Flush()
+            $done = $true
           }
-          $sb = New-OcrBitmap $crop $pw $ph
-          try {
-            $out.WriteLine("R $id OK $x0 $y0")
-            # Plain (non-binarized) crop: the dim grey tooltip header ("Путь Авалона в",
-            # "Запрется через …") is erased by binarization at 190 and must stay readable for ru-RU.
-            $null = Invoke-OcrPass $sb $id $li $scale $secondary -cyrillicOnly
-          } finally { $sb.Dispose() }
-          $out.WriteLine("R $id END")
-          $out.Flush()
-          $done = $true
         }
       }
       if (-not $done) {
@@ -273,9 +364,13 @@ while ($true) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($rx, $ry, 0, 0, (New-Object System.Drawing.Size($rw, $rh)))
     $g.Dispose()
-    $big = New-Object System.Drawing.Bitmap(($rw * $scale), ($rh * $scale), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $ow = [int][Math]::Round($rw * $scale, [MidpointRounding]::AwayFromZero)
+    $oh = [int][Math]::Round($rh * $scale, [MidpointRounding]::AwayFromZero)
+    $big = New-Object System.Drawing.Bitmap($ow, $oh, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g2 = [System.Drawing.Graphics]::FromImage($big)
-    $g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    # Bilinear instead of bicubic: noticeably cheaper for the 2.5x upscale and it keeps the bold
+    # white zone strokes crisp enough for WinRT OCR (bicubic softens them more at this size).
+    $g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
     $g2.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g2.DrawImage($bmp, 0, 0, $big.Width, $big.Height)
     $g2.Dispose()

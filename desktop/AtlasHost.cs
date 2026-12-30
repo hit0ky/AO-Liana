@@ -1158,6 +1158,13 @@ internal sealed class OcrWorker : IDisposable
         return Exchange("ru", lineOffset + " " + screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height, screenRect.X, screenRect.Y, true, 5000);
     }
 
+    // Primary en-US reading of a region of the cached frame after isolating the bright bold white zone
+    // line (binarize threshold 210). Recovers zone names the plain 2.5x bilinear pass smears on some crops.
+    public List<OcrWord> RecognizeBinarized(Rectangle screenRect, int lineOffset)
+    {
+        return Exchange("bin", lineOffset + " " + screenRect.X + " " + screenRect.Y + " " + screenRect.Width + " " + screenRect.Height, screenRect.X, screenRect.Y, true, 5000);
+    }
+
     public List<OcrWord> RecognizeFull(int lineOffset)
     {
         return Exchange("full", lineOffset.ToString(), 0, 0, false, 5000);
@@ -1377,13 +1384,68 @@ internal sealed class PortalDetector : IDisposable
         }
         List<OcrWord> allWords = words;
         PortalHit found = MatchZone(allWords, bounds.Value, point.X, point.Y);
+        long binMs = 0;
+        // Compact confirmation mismatched (or missed): re-read the cached compact crop with the bright
+        // bold-white filter first (threshold 210), before spending the ru-RU pass or full-crop fallback.
+        if (confirmScan && (found == null || !SameCandidate(found, cursorDx, cursorDy)))
+        {
+            long confirmBinStart = sw != null ? sw.ElapsedMilliseconds : 0;
+            allWords = AppendBinarized(current, allWords, capture, bounds.Value, point.X, point.Y, confirmBinStart, sw, ref found, ref binMs);
+            if (allWords == null)
+            {
+                PortalLog.Write("ocr bin null");
+                DisposeWorker();
+                return;
+            }
+        }
+        // Discovery: when the primary reading already shows a portal header but no zone line, recover
+        // the bold white zone line from the cached frame BEFORE the ru-RU pass. Once bin has found the
+        // zone, the ru-RU pass below reads the compact TooltipArea(found.Rect) instead of the whole
+        // cursor crop (~35 ms bin + small ru ROI, instead of a 190-380 ms full-crop ru pass that found
+        // nothing followed by bin), while the timer ("Закроется через …") is still read by that ru pass.
+        bool headerBinDone = false;
+        Rectangle headerBinArea = Rectangle.Empty;
+        if (!confirmScan && found == null)
+        {
+            Rectangle headerArea = HeaderZoneArea(allWords, bounds.Value, capture);
+            if (!headerArea.IsEmpty)
+            {
+                long binStart = sw != null ? sw.ElapsedMilliseconds : 0;
+                allWords = AppendBinarized(current, allWords, headerArea, bounds.Value, point.X, point.Y, binStart, sw, ref found, ref binMs);
+                if (allWords == null)
+                {
+                    PortalLog.Write("ocr bin null");
+                    DisposeWorker();
+                    return;
+                }
+                headerBinDone = true;
+                headerBinArea = headerArea;
+            }
+        }
         long ruMs = 0;
         if (current.HasSecondary && NeedsCyrillicPass(allWords, found, confirmScan, cursorDx, cursorDy, bounds.Value))
         {
             long ruStart = sw != null ? sw.ElapsedMilliseconds : 0;
-            Rectangle roi = confirmScan && candidateRect.Width > 0
-                ? TooltipArea(candidateRect, screen)
-                : (found != null ? TooltipArea(found.Rect, screen) : capture);
+            Rectangle roi;
+            if (confirmScan && candidateRect.Width > 0)
+            {
+                // Confirmation: reproduce the candidate in the fresh compact crop; an Avalon timer is
+                // read from the strip under the zone line, everything else from the tooltip area.
+                roi = found != null && found.Kind == "avalon"
+                    ? TimerArea(candidateRect, screen)
+                    : TooltipArea(candidateRect, screen);
+            }
+            else if (found != null)
+            {
+                // A resolved Avalon zone only lacks the accurate Cyrillic closing timer; an unresolved
+                // reading re-checks the area around the zone-like line that the primary pass saw.
+                roi = found.Kind == "avalon" ? TimerArea(found.Rect, screen) : TooltipArea(found.Rect, screen);
+            }
+            else
+            {
+                Rectangle zoneArea = CyrillicZoneArea(allWords, bounds.Value);
+                roi = zoneArea.IsEmpty ? capture : zoneArea;
+            }
             List<OcrWord> cyr = current.RecognizeCyrillic(roi, NextLineOffset(allWords));
             if (cyr == null)
             {
@@ -1399,6 +1461,38 @@ internal sealed class PortalDetector : IDisposable
                 combined.AddRange(cyr);
                 allWords = combined;
                 found = MatchZone(combined, bounds.Value, point.X, point.Y);
+            }
+        }
+        // Targeted bright-line recovery on the cached frame (no new screenshot): threshold 210 isolates
+        // the bold white zone line. On discovery it verifies/repairs the first reading under a portal
+        // header over a small ROI below that header instead of re-reading the whole cursor crop. Runs
+        // after the ru-RU pass only when the pre-ru bin was not possible or did not settle it: the
+        // header became visible only after ru, or the first discovery scan verifies a primary hit
+        // (hoverScans == 0). A pre-ru bin that already resolved the zone is not repeated; one that found
+        // nothing is retried once only if ru moved the header box to a different ROI.
+        if (!confirmScan)
+        {
+            Rectangle headerArea = Rectangle.Empty;
+            bool needHeaderBin = !headerBinDone && (found == null || hoverScans == 0);
+            if (!needHeaderBin && headerBinDone && found == null)
+            {
+                headerArea = HeaderZoneArea(allWords, bounds.Value, capture);
+                needHeaderBin = !headerArea.IsEmpty && headerArea != headerBinArea;
+            }
+            if (needHeaderBin)
+            {
+                if (headerArea.IsEmpty) headerArea = HeaderZoneArea(allWords, bounds.Value, capture);
+                if (!headerArea.IsEmpty)
+                {
+                    long binStart = sw != null ? sw.ElapsedMilliseconds : 0;
+                    allWords = AppendBinarized(current, allWords, headerArea, bounds.Value, point.X, point.Y, binStart, sw, ref found, ref binMs);
+                    if (allWords == null)
+                    {
+                        PortalLog.Write("ocr bin null");
+                        DisposeWorker();
+                        return;
+                    }
+                }
             }
         }
         long fallbackMs = 0;
@@ -1474,7 +1568,7 @@ internal sealed class PortalDetector : IDisposable
         }
         if (PortalLog.Enabled && sw != null)
         {
-            PortalLog.Write("ocr timing primary=" + primaryMs + "ms ru=" + ruMs + "ms fallback=" + fallbackMs + "ms full=" + fullMs + "ms total=" + sw.ElapsedMilliseconds + "ms capture=" + RectLabel(capture) + " confirm=" + confirmScan);
+            PortalLog.Write("ocr timing primary=" + primaryMs + "ms ru=" + ruMs + "ms bin=" + binMs + "ms fallback=" + fallbackMs + "ms full=" + fullMs + "ms total=" + sw.ElapsedMilliseconds + "ms capture=" + RectLabel(capture) + " confirm=" + confirmScan);
         }
         PortalLog.Write("ocr words=" + wordCount + " found=" + (found == null ? "" : found.Kind + ":" + found.Zone + "@" + RectLabel(found.Rect)) + (found != null && found.ClosesInMs > 0 ? " closes=" + found.ClosesInMs : ""));
         hoverScans++;
@@ -1554,12 +1648,21 @@ internal sealed class PortalDetector : IDisposable
 
     private bool NeedsCyrillicPass(List<OcrWord> words, PortalHit found, bool confirmScan, int cursorDx, int cursorDy, Rectangle overlay)
     {
-        if (found == null) return true;
         if (confirmScan)
         {
             // The closing timer comes from the pending candidate; a Cyrillic re-read is only needed when
-            // the primary pass did not reproduce the candidate.
-            return !SameCandidate(found, cursorDx, cursorDy);
+            // the primary pass did not reproduce the candidate or when an Avalon timer was read without
+            // a recognized closing hint (on a Russian/Ukrainian tooltip the en-US pass can turn
+            // "5 ч 24 м" into a partial "24 m").
+            if (found == null || !SameCandidate(found, cursorDx, cursorDy)) return true;
+            return found.Kind == "avalon" && !HasClosingHintReading(words, found.Rect, overlay);
+        }
+        if (found == null)
+        {
+            // Discovery without a hit: the en-US pass may have read the zone line but mangled a
+            // Cyrillic/Ukrainian portal header above it ("nyrewecrue B"). Request the ru-RU pass only
+            // when the primary words already contain a known zone name; empty map/HUD frames skip it.
+            return !CyrillicZoneArea(words, overlay).IsEmpty;
         }
         // Discovery: on the Russian client the Avalon tooltip header and closing line are Cyrillic
         // ("Путь Авалона в ...", "Запрется через ...") and the en-US pass reads them as Latin lookalikes
@@ -1567,6 +1670,27 @@ internal sealed class PortalDetector : IDisposable
         // ru-RU pass on the cached frame to recover the accurate header/timer.
         if (found.Kind == "avalon" && !HasClosingHintReading(words, found.Rect, overlay)) return true;
         return false;
+    }
+
+    // Compact ROI around a zone-like line read by the primary pass when no portal hit was resolved yet:
+    // the ru-RU pass re-reads the header above / timer below that line on the cached frame.
+    private Rectangle CyrillicZoneArea(List<OcrWord> words, Rectangle overlay)
+    {
+        if (words == null || words.Count == 0) return Rectangle.Empty;
+        List<OcrLine> lines = BuildLines(words, overlay);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            OcrLine line = lines[i];
+            int distance;
+            if (matcher.MatchLine(line.Texts, out distance) != null) return TooltipArea(LineRect(line), Screen.PrimaryScreen.Bounds);
+            if (worldMatcher.Count > 0)
+            {
+                bool fuzzy;
+                if (worldMatcher.MatchWholeLine(line.Texts, out fuzzy) != null) return TooltipArea(LineRect(line), Screen.PrimaryScreen.Bounds);
+                if (worldMatcher.FindInLine(line.Texts, out fuzzy) != null) return TooltipArea(LineRect(line), Screen.PrimaryScreen.Bounds);
+            }
+        }
+        return Rectangle.Empty;
     }
 
     private bool HasClosingHintReading(List<OcrWord> words, Rectangle zoneRect, Rectangle overlay)
@@ -1604,6 +1728,60 @@ internal sealed class PortalDetector : IDisposable
         return new Rectangle(left, top, Math.Max(8, right - left), Math.Max(8, bottom - top));
     }
 
+    // Compact ROI below an Avalon zone line: the Cyrillic closing timer ("Закроется через 5 ч 24 м",
+    // "Зачиниться через …") sits under the bold zone line, so the ru-RU pass does not need the whole
+    // tooltip box (header/icon/bar) to read it.
+    private static Rectangle TimerArea(Rectangle zoneRect, Rectangle screen)
+    {
+        int lineH = Math.Max(zoneRect.Height, 12);
+        int padX = Math.Max(lineH * 10, 150);
+        int left = Math.Max(screen.Left, zoneRect.Left - padX);
+        int top = Math.Max(screen.Top, zoneRect.Top);
+        int right = Math.Min(screen.Right, zoneRect.Right + padX);
+        int bottom = Math.Min(screen.Bottom, zoneRect.Bottom + Math.Max(lineH * 8, 110));
+        if (right - left < 8) right = Math.Min(screen.Right, left + 8);
+        if (bottom - top < 8) bottom = Math.Min(screen.Bottom, top + 8);
+        return new Rectangle(left, top, Math.Max(8, right - left), Math.Max(8, bottom - top));
+    }
+
+    // Small region under a recognized portal header that contains the bold zone line. Used for the
+    // targeted binarized recovery pass instead of re-reading the whole cursor crop.
+    private Rectangle HeaderZoneArea(List<OcrWord> words, Rectangle overlay, Rectangle capture)
+    {
+        if (words == null || words.Count == 0) return Rectangle.Empty;
+        List<OcrLine> lines = BuildLines(words, overlay);
+        OcrLine header = null;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (HasPortalHeaderWord(lines[i])) { header = lines[i]; break; }
+        }
+        if (header == null) return Rectangle.Empty;
+        int h = Math.Max(header.MaxHeight, 12);
+        int left = Math.Max(capture.Left, header.Left - Math.Max(h * 3, 36));
+        int top = Math.Max(capture.Top, header.Top - Math.Max(h, 16));
+        int right = Math.Min(capture.Right, Math.Max(header.Right + Math.Max(h * 8, 110), header.Left + Math.Max(h * 24, 320)));
+        int bottom = Math.Min(capture.Bottom, header.Top + Math.Max(h * 9, 120));
+        if (right - left < 8 || bottom - top < 8) return Rectangle.Empty;
+        return new Rectangle(left, top, right - left, bottom - top);
+    }
+
+    // Targeted bright-line recovery on the cached frame: reads the bright bold white zone line in the
+    // given ROI after binarize threshold 210 and merges the words into the current scan. Returns the
+    // combined word list (the input list when bin read nothing), or null when the OCR worker died so
+    // the caller disposes it and aborts the tick. Adds the bin time to binMs when the stopwatch runs.
+    private List<OcrWord> AppendBinarized(OcrWorker current, List<OcrWord> words, Rectangle area, Rectangle overlay, int cursorX, int cursorY, long binStart, Stopwatch sw, ref PortalHit found, ref long binMs)
+    {
+        List<OcrWord> binWords = current.RecognizeBinarized(area, NextLineOffset(words));
+        if (sw != null) binMs += sw.ElapsedMilliseconds - binStart;
+        if (binWords == null) return null;
+        if (binWords.Count == 0) return words;
+        var combined = new List<OcrWord>(words.Count + binWords.Count);
+        combined.AddRange(words);
+        combined.AddRange(binWords);
+        found = MatchZone(combined, overlay, cursorX, cursorY);
+        return combined;
+    }
+
     private void ConfirmCandidate(PortalHit found)
     {
         int closes = found.ClosesInMs > 0 ? found.ClosesInMs : candidateClosesInMs;
@@ -1627,21 +1805,17 @@ internal sealed class PortalDetector : IDisposable
 
     private bool NeedsFullPass(List<OcrWord> words, Rectangle overlay, bool firstScan)
     {
-        if (firstScan) return true;
-        if (words == null || words.Count == 0) return true;
+        // The full-frame binarized pass is only a recovery for tooltip-like text the targeted passes
+        // could not resolve: a portal header word or a closing hint was read, yet no zone matched.
+        // Plain zone names on HUD labels / top-center banners used to trigger it on every scan even
+        // though they are rejected anyway (no header, far from cursor), so they are ignored here.
+        if (words == null || words.Count == 0) return false;
         List<OcrLine> lines = BuildLines(words, overlay);
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
             if (HasPortalHeaderWord(line)) return true;
             if (HasClosingHint(LineText(line))) return true;
-            if (matcher.MatchLine(line.Texts) != null) return true;
-            if (worldMatcher.Count > 0)
-            {
-                bool worldFuzzy;
-                if (worldMatcher.MatchWholeLine(line.Texts, out worldFuzzy) != null) return true;
-                if (worldMatcher.ContainsExact(line.Texts)) return true;
-            }
         }
         return false;
     }
@@ -1844,6 +2018,12 @@ internal sealed class PortalDetector : IDisposable
         int portalOrdinaryIndex = -1;
         string mapTooltip = null;
         Rectangle mapTooltipRect = Rectangle.Empty;
+        // Several OCR passes can read the same tooltip in one scan (plain, ru, binarized). Pick the
+        // best-weighted Avalon zone reading across all lines instead of the first one, so a noisy plain
+        // reading ("FynItos-AhJ?um" -> wrong fuzzy name) cannot shadow the clean bright-line reading.
+        string bestAvalon = null;
+        int bestAvalonDistance = int.MaxValue;
+        int bestAvalonIndex = -1;
         for (int i = 0; i < lines.Count; i++)
         {
             OcrLine line = lines[i];
@@ -1851,10 +2031,20 @@ internal sealed class PortalDetector : IDisposable
             // header word above the zone name. The old loose "any line above looks like a header" rule
             // turned chat lines / nameplates into fake portal tooltips while running.
             bool hasPortalHeader = HasPortalNamedHeader(lines, i);
-            string hit = matcher.MatchLine(line.Texts);
+            int hitDistance;
+            string hit = matcher.MatchLine(line.Texts, out hitDistance);
             if (hit != null)
             {
-                if (hasPortalHeader) return new PortalHit(hit, "avalon", ReadClosesInMs(lines, i, line.MaxHeight), LineRect(line));
+                if (hasPortalHeader)
+                {
+                    if (bestAvalon == null || hitDistance < bestAvalonDistance)
+                    {
+                        bestAvalon = hit;
+                        bestAvalonDistance = hitDistance;
+                        bestAvalonIndex = i;
+                    }
+                    continue;
+                }
                 if (PortalLog.Enabled) PortalLog.Write("loose-header rejected avalon=[" + hit + "] text=[" + LineText(line) + "]");
             }
             if (portalOrdinary == null && hasPortalHeader)
@@ -1964,6 +2154,7 @@ internal sealed class PortalDetector : IDisposable
                 }
             }
         }
+        if (bestAvalon != null) return new PortalHit(bestAvalon, "avalon", ReadClosesInMs(lines, bestAvalonIndex, lines[bestAvalonIndex].MaxHeight), LineRect(lines[bestAvalonIndex]));
         if (portalOrdinary != null) return new PortalHit(portalOrdinary, "ordinary", ReadClosesInMs(lines, portalOrdinaryIndex, lines[portalOrdinaryIndex].MaxHeight), LineRect(lines[portalOrdinaryIndex]));
         if (mapTooltip != null) return new PortalHit(mapTooltip, "ordinary", 0, mapTooltipRect);
         return null;
@@ -2151,7 +2342,11 @@ internal sealed class PortalDetector : IDisposable
         {
             if (i == index) continue;
             OcrLine header = lines[i];
-            if (header.Bottom > zone.Top + zoneHeight / 4) continue;
+            // OCR word boxes jitter by about one line height between crops/engines (e.g. the ru-RU
+            // header box can dip into the bold zone line), so the header only has to start above the
+            // zone line's middle and not spill far below it; exact bottom <= zone.Top was too strict.
+            if (header.Top >= zone.Top + zoneHeight / 2) continue;
+            if (header.Bottom > zone.Bottom + zoneHeight) continue;
             if (zone.Top - header.Bottom > zoneHeight * 2) continue;
             if (header.Right < zone.Left || header.Left > zone.Right) continue;
             if (HasPortalHeaderWord(header)) return true;
@@ -2255,7 +2450,7 @@ internal sealed class PortalDetector : IDisposable
         "avalon", "awalon", "авалон", "нестабильн", "нестабільн", "unstable", "instabil", "instable", "inestable",
         "instável", "instavel", "instvel", "instabile", "niestabiln", "karars", "портал", "portail", "portal", "portale",
         "путь", "пути", "путей", "шлях", "pfad", "chemin", "camino", "caminho", "sentiero",
-        "travel", "reise", "reisen", "путешеств", "переход", "перемещ", "перехід", "viaje", "viajar", "viagem",
+        "travel", "reise", "reisen", "путешеств", "переход", "перемещ", "перехід", "подорож", "viaje", "viajar", "viagem",
         "voyage", "viaggio", "podr", "reizen", "trip"
     };
 
@@ -2670,7 +2865,8 @@ internal sealed class PortalDetector : IDisposable
                 return 3600000;
             case "m": case "min": case "mins": case "minute": case "minutes": case "minuten":
             case "minuto": case "minutos": case "minuti": case "minuut": case "minut": case "minuty":
-            case "м": case "мин": case "минута": case "минуты": case "минут":
+            // "н" is a common OCR misread of the Cyrillic minute unit "м" on small timer text ("01 н").
+            case "м": case "н": case "мин": case "минута": case "минуты": case "минут":
             case "хв": case "хвилина": case "хвилини": case "хвилин":
                 return 60000;
             case "s": case "sec": case "secs": case "second": case "seconds":
@@ -2931,12 +3127,28 @@ internal sealed class ZoneMatcher
 
     public string MatchLine(List<string> line)
     {
+        int distance;
+        return MatchLine(line, out distance);
+    }
+
+    // Same as MatchLine, but also reports the weighted edit distance of the winning reading (0 for an
+    // exact zone name) so the detector can prefer a cleaner pass reading of the same tooltip line.
+    public string MatchLine(List<string> line, out int distance)
+    {
+        distance = int.MaxValue;
         if (line == null || line.Count == 0 || zoneList.Count == 0) return null;
-        return Match(new List<List<string>> { line });
+        return Match(new List<List<string>> { line }, out distance);
     }
 
     public string Match(List<List<string>> lines)
     {
+        int distance;
+        return Match(lines, out distance);
+    }
+
+    public string Match(List<List<string>> lines, out int bestDistance)
+    {
+        bestDistance = int.MaxValue;
         if (lines == null || lines.Count == 0 || zoneList.Count == 0) return null;
         string exact = null;
         int exactLength = 0;
@@ -2981,7 +3193,13 @@ internal sealed class ZoneMatcher
                 }
             }
         }
-        return exact != null ? exact : fuzzyZone;
+        if (exact != null)
+        {
+            bestDistance = 0;
+            return exact;
+        }
+        if (fuzzyZone != null) bestDistance = fuzzyDistance;
+        return fuzzyZone;
     }
 
     private bool FindClosest(string candidate, out string zone, out int distance, out int gap)
