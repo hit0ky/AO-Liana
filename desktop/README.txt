@@ -1,4 +1,4 @@
-AO Liana 2.9.2 for Windows x64
+AO Liana 2.9.3 for Windows x64
 ================================
 
 ENGLISH
@@ -10,10 +10,12 @@ Node.js is bundled, nothing else needs to be installed.
 The app opens in windowed mode; you can maximize the window manually.
 Contact: Discord server — https://discord.gg/J4mpNpfyCP (or open it from the sidebar card).
 
-What's new in 2.9.2:
-- More reliable hover portal OCR: the bold Avalon zone line (for example, Fynitos-Aiugsum) is no longer missed — a targeted binarized pass (threshold 210) over a small region of the cached frame recovers it, the best-weighted zone reading is picked across all passes, and the portal card no longer stays on the old location.
-- Faster OCR for all locations and languages: the primary frame is upscaled 2.5x with HighQualityBilinear instead of 3x bicubic, ROI cropping and binarization run inside C#, the Russian pass runs only when portal features are present and reads a compact region (a narrow timer strip for Avalon), and confirmation and timer reading use compact ROIs.
-- The Ukrainian portal header "подорож" and the OCR fix "н" → "м" for the minute timer are added.
+What's new in 2.9.3:
+- Built-in replays without OBS and with low load: save a clip with a hotkey (including Ctrl, Alt and Shift combinations), FPS 120/60/30/15, resolution 1080/720/480 and length 5/3/1 min or 30 s, a save folder of your choice, game audio output and microphone device selection, Albion window-only or entire screen capture; a fast player with seeking, volume and playback speed; clip trimming, audio cuts and merging several clips into one.
+- Replays can work without Albion running (when the Albion window is not found, the entire screen is recorded) and start automatically when AO Liana launches.
+- When a replay is saved, a short sound plays and a short notification with the file name appears in the top-right corner of the screen.
+- Multi-window overlay: up to 4 windows, each with its own blocks, position, opacity and scale; the order of blocks inside a window can be changed.
+- The icon layout in the replay buffer restart notice is fixed.
 
 Microsoft Edge WebView2 Runtime is required. It is usually preinstalled on
 Windows 10/11. If it is missing, download the Evergreen Runtime from Microsoft:
@@ -150,6 +152,27 @@ expired effects disappear; infinite mount states are ignored. Spell icons
 are loaded from Albion Online Render, with a letter fallback if an icon is
 unavailable.
 
+In the Overlay section you can add up to four overlay windows with
+"Add window": each window has its own blocks, position, opacity and scale, and
+the order of blocks inside a window can be changed with the "Move up" and
+"Move down" buttons. Each window is shown over the game separately.
+
+Replays is a built-in replay buffer that does not need OBS: while replays are
+on, the last seconds of play stay in memory, and the hotkey (F10 by default or
+a combination with Ctrl, Alt or Shift) or the "Save replay" button saves a
+clip. In the section you choose FPS (120, 60, 30, 15), resolution
+(1080, 720, 480), replay length (5, 3, 1 minutes or 30 seconds), the save
+folder, the game audio output device and microphone with their volume, what to
+record ("Albion window only" or "Entire screen") and the hotkey. "Work without
+Albion running" records the entire screen when the Albion window is not found,
+and "Start replays when AO Liana launches" starts the buffer automatically at
+app startup. Clips open in a built-in player with seeking, volume and playback
+speed; in the clip editor you can trim a clip, mute all audio or cut audio on
+chosen ranges, and merge several selected clips into one. When a clip is
+saved, a short sound plays and a short notification with the file name appears
+in the top-right corner of the screen. Clips are stored on your PC in
+%USERPROFILE%\Videos\AO Liana Replays unless you choose another folder.
+
 The live session stat counters (PvE fame, fame credits, Might, Favor) are
 always shown in the app's top bar.
 
@@ -161,7 +184,7 @@ the current invite link to the clipboard.
 
 РУССКИЙ
 
-AO Liana 2.9.2 для Windows x64
+AO Liana 2.9.3 для Windows x64
 
 Распакуйте архив целиком и дважды нажмите AO Liana.exe.
 Храните всю папку AO Liana целиком.
@@ -170,10 +193,12 @@ Node.js уже входит в комплект.
 Программа открывается в оконном режиме; окно можно развернуть вручную.
 Связь: Discord-сервер — https://discord.gg/J4mpNpfyCP (или откройте его из карточки в боковой панели).
 
-Что нового в 2.9.2:
-- Надёжнее OCR порталов в оверлее при наведении: жирная строка Avalon-зоны (например, Fynitos-Aiugsum) больше не пропускается — её восстанавливает точечный бинаризованный проход (порог 210) по небольшой области из кэшированного кадра, среди всех проходов выбирается лучшее по расстоянию совпадение зоны, и карточка больше не остаётся со старой локацией.
-- OCR ускорен для всех локаций и языков: основной кадр масштабируется 2.5x HighQualityBilinear вместо 3x bicubic, вырезание и бинаризация ROI выполняются в C#, русский проход запускается только при наличии признаков портала и читает компактную область (для Avalon — узкую полосу таймера), а подтверждение и чтение таймера идут по компактным ROI.
-- Добавлены украинский заголовок «подорож» и OCR-исправление «н» → «м» в минутах таймера.
+Что нового в 2.9.3:
+- Встроенные откаты (replay) без OBS и с низкой нагрузкой: сохранение клипа по горячей клавише (в том числе комбинациям с Ctrl, Alt и Shift), настройки FPS 120/60/30/15, разрешения 1080/720/480 и длительности 5/3/1 мин или 30 сек, выбор папки сохранения, устройств вывода звука игры и микрофона, захват только окна Albion или всего экрана; быстрый предпросмотр с перемоткой, громкостью и скоростью; обрезка клипа, вырезание звука и склейка нескольких клипов в один.
+- Откаты могут работать без открытого Albion (если окно Albion не найдено, записывается весь экран) и автоматически запускаться при запуске AO Liana.
+- При сохранении отката звучит короткий звук, а в правом верхнем углу экрана появляется короткое уведомление с именем файла.
+- Многооконный оверлей: до 4 окон, у каждого свои блоки, позиция, прозрачность и масштаб; порядок блоков внутри окна можно менять.
+- Исправлена вёрстка иконки в уведомлении о перезапуске откатов.
 
 Требуется Microsoft Edge WebView2 Runtime. Обычно он установлен в Windows 10/11.
 Если он отсутствует, загрузите Evergreen Runtime с сайта Microsoft
@@ -309,6 +334,28 @@ API-compatible. Подтвердите запрос UAC и следуйте ша
 янтарным, а истёкшие эффекты исчезают; бесконечные состояния маунта не
 учитываются. Иконки способностей загружаются с Albion Online Render, а если
 иконка недоступна, показывается первая буква названия.
+
+В разделе «Оверлей» можно добавить до четырёх окон оверлея кнопкой
+«Добавить окно»: у каждого окна свои блоки, позиция, прозрачность и масштаб,
+а порядок блоков внутри окна меняется кнопками «Выше» и «Ниже». Каждое окно
+показывается поверх игры отдельно.
+
+Откаты — это встроенный буфер повтора, которому не нужен OBS: пока откаты
+включены, последние секунды игры хранятся в памяти, а по горячей клавише
+(по умолчанию F10 или комбинация с Ctrl, Alt или Shift) или кнопке
+«Сохранить откат» клип сохраняется. В разделе выбираются FPS (120, 60, 30, 15),
+разрешение (1080, 720, 480), длительность отката (5, 3, 1 минута или
+30 секунд), папка сохранения, устройство вывода звука игры и микрофон с их
+громкостью, что записывать («Только окно Albion» или «Весь экран») и горячая
+клавиша. «Работать без открытого Albion» записывает весь экран, если окно
+Albion не найдено, а «Запускать откаты при запуске AO Liana» включает буфер
+автоматически при старте программы. Клипы открываются во встроенном плеере
+с перемоткой, громкостью и скоростью; в монтаже клип можно обрезать, убрать
+звук полностью или вырезать звук на выбранных отрезках, а несколько
+отмеченных клипов — склеить в один. При сохранении клипа звучит короткий
+звук, а в правом верхнем углу экрана появляется короткое уведомление с именем
+файла. Клипы хранятся на вашем ПК в %USERPROFILE%\Videos\AO Liana Replays,
+если не выбрана другая папка.
 
 Живые счётчики статистики за сессию (слава PvE, свободка, могущество,
 благосклонность) всегда видны в верхней панели приложения.
