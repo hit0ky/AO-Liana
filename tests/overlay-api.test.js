@@ -112,64 +112,64 @@ test('overlay API validates requests, persists config and signals the host', asy
     const current = await (await fetch(address + '/api/overlay/config')).json();
     assert.deepEqual(current, updated);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.match(first.output(), /AO-OVERLAY:show:bl:120:240/);
+    assert.match(first.output(), /AO-OVERLAY:show:main:bl:120:240/);
 
     const moved = await (await post({ x: 640, y: 360 })).json();
     assert.equal(moved.x, 640);
     assert.equal(moved.y, 360);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.match(first.output(), /AO-OVERLAY:show:bl:640:360/);
+    assert.match(first.output(), /AO-OVERLAY:show:main:bl:640:360/);
     const folded = await (await post({ collapsed: true })).json();
     assert.equal(folded.collapsed, true);
     assert.equal(folded.x, 640);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360');
 
     const stealthed = await (await post({ hidden: true })).json();
     assert.equal(stealthed.hidden, true);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:hidden');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360:hidden');
     const unstealthed = await (await post({ hidden: false })).json();
     assert.equal(unstealthed.hidden, false);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360');
 
     const lastSignal = () => first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim();
     const dimmed = await (await post({ opacity: 0.655 })).json();
     assert.equal(dimmed.opacity, 0.66);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360:opacity=0.66');
+    assert.equal(lastSignal(), 'AO-OVERLAY:show:main:bl:640:360:opacity=0.66');
     const dimClamped = await (await post({ opacity: 0.01 })).json();
     assert.equal(dimClamped.opacity, 0.2);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360:opacity=0.2');
+    assert.equal(lastSignal(), 'AO-OVERLAY:show:main:bl:640:360:opacity=0.2');
     assert.equal((await (await post({ opacity: 'dark' })).json()).opacity, 0.2);
     const defaultOpacity = await (await post({ opacity: 0.85 })).json();
     assert.equal(defaultOpacity.opacity, 0.85);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(lastSignal(), 'AO-OVERLAY:show:bl:640:360');
+    assert.equal(lastSignal(), 'AO-OVERLAY:show:main:bl:640:360');
 
     const scaled = await (await post({ scaleX: 1.25, scaleY: 0.8 })).json();
     assert.equal(scaled.scaleX, 1.25);
     assert.equal(scaled.scaleY, 0.8);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:sx=1.25:sy=0.8');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360:sx=1.25:sy=0.8');
     const clampedScale = await (await post({ scaleX: 9, scaleY: 0.01 })).json();
     assert.equal(clampedScale.scaleX, 2);
     assert.equal(clampedScale.scaleY, 0.5);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:sx=2:sy=0.5');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360:sx=2:sy=0.5');
     const legacyScale = await (await post({ scale: 1.1 })).json();
     assert.equal(legacyScale.scaleX, 1.1);
     assert.equal(legacyScale.scaleY, 1.1);
     assert.equal('scale' in legacyScale, false);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360:sx=1.1:sy=1.1');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360:sx=1.1:sy=1.1');
     const resetScale = await (await post({ scaleX: 1, scaleY: 1 })).json();
     assert.equal(resetScale.scaleX, 1);
     assert.equal(resetScale.scaleY, 1);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:bl:640:360');
+    assert.equal(first.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim(), 'AO-OVERLAY:show:main:bl:640:360');
 
     const getMove = async () => (await (await fetch(address + '/api/overlay/move')).json()).active;
     const postMove = (body, headers = {}) => fetch(address + '/api/overlay/move', {
@@ -184,7 +184,7 @@ test('overlay API validates requests, persists config and signals the host', asy
     assert.deepEqual(await (await postMove({ active: true })).json(), { active: true });
     assert.equal(await getMove(), true);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.match(first.output(), /AO-OVERLAY:show:bl:640:360:move/);
+    assert.match(first.output(), /AO-OVERLAY:show:main:bl:640:360:move/);
     assert.deepEqual(await (await postMove({ active: 'yes' })).json(), { active: false });
     assert.equal(await getMove(), false);
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -288,6 +288,106 @@ test('overlay API validates requests, persists config and signals the host', asy
   }
 });
 
+test('overlay API addresses secondary windows through snapshot, config and move', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-api-windows-'));
+  const configPath = path.join(dir, 'overlay.json');
+  const server = startServer(configPath);
+  try {
+    const address = await server.address;
+    const post = body => fetch(address + '/api/overlay/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const postMove = body => fetch(address + '/api/overlay/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const lastSignal = () => server.output().split(/\r?\n/).filter(line => line.includes('AO-OVERLAY:')).pop().trim();
+    const waitSignal = async expected => {
+      for (let i = 0; i < 40; i += 1) {
+        if (lastSignal() === expected) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(lastSignal(), expected);
+    };
+
+    const initialSnapshot = await (await fetch(address + '/api/overlay/snapshot?light=1')).json();
+    assert.equal(initialSnapshot.windowId, 'main');
+    assert.equal(initialSnapshot.config.windowId, 'main');
+    assert.equal(initialSnapshot.config.windows.length, 1);
+    assert.deepEqual(initialSnapshot.move, { active: false });
+    assert.equal('live' in initialSnapshot, false);
+    assert.equal('capture' in initialSnapshot, false);
+
+    const added = await (await post({ enabled: true, addWindow: true })).json();
+    assert.deepEqual(added.windows.map(window => window.id), ['main', 'w2']);
+    assert.equal(added.windows[1].corner, 'tr');
+    assert.deepEqual(added.windows[1].widgets, []);
+    assert.equal(added.corner, 'tr');
+    await waitSignal('AO-OVERLAY:show:w2:tr::');
+
+    const patched = await (await post({ windowId: 'w2', corner: 'bl', x: 100, y: 200, widgets: ['portal', 'might'], opacity: 0.5 })).json();
+    assert.equal(patched.corner, 'tr');
+    assert.equal(patched.x, null);
+    assert.equal(patched.windows[0].corner, 'tr');
+    assert.equal(patched.windows[1].corner, 'bl');
+    assert.equal(patched.windows[1].x, 100);
+    assert.equal(patched.windows[1].y, 200);
+    assert.deepEqual(patched.windows[1].widgets, ['portal', 'might']);
+    await waitSignal('AO-OVERLAY:show:w2:bl:100:200:opacity=0.5');
+
+    const light = await (await fetch(address + '/api/overlay/snapshot?window=w2&light=1')).json();
+    assert.equal(light.windowId, 'w2');
+    assert.equal(light.config.windowId, 'w2');
+    assert.equal(light.config.corner, 'bl');
+    assert.equal(light.config.x, 100);
+    assert.equal(light.config.y, 200);
+    assert.deepEqual(light.config.widgets, ['portal', 'might']);
+    assert.equal(light.config.opacity, 0.5);
+    assert.equal(light.config.windows.length, 2);
+    assert.equal(light.config.windows[0].corner, 'tr');
+    assert.deepEqual(light.move, { active: false });
+    assert.equal('live' in light, false);
+    assert.equal('capture' in light, false);
+
+    const full = await (await fetch(address + '/api/overlay/snapshot?window=w2')).json();
+    assert.equal(full.windowId, 'w2');
+    assert.equal(full.config.corner, 'bl');
+    assert.equal(typeof full.live, 'object');
+    assert.equal(typeof full.capture, 'object');
+
+    const fallback = await (await fetch(address + '/api/overlay/snapshot?window=missing&light=1')).json();
+    assert.equal(fallback.windowId, 'main');
+    assert.equal(fallback.config.corner, 'tr');
+
+    assert.deepEqual(await (await postMove({ active: true, windowId: 'w2' })).json(), { active: true });
+    assert.deepEqual(await (await fetch(address + '/api/overlay/move?window=w2')).json(), { active: true });
+    assert.deepEqual(await (await fetch(address + '/api/overlay/move')).json(), { active: false });
+    await waitSignal('AO-OVERLAY:show:w2:bl:100:200:move:opacity=0.5');
+    assert.deepEqual(await (await postMove({ active: false, windowId: 'w2' })).json(), { active: false });
+    const afterMove = await (await fetch(address + '/api/overlay/snapshot?window=w2&light=1')).json();
+    assert.deepEqual(afterMove.move, { active: false });
+
+    const removed = await (await post({ removeWindow: 'w2' })).json();
+    assert.deepEqual(removed.windows.map(window => window.id), ['main']);
+    await waitSignal('AO-OVERLAY:show:main:tr::');
+    assert.ok(server.output().split(/\r?\n/).some(line => line.trim() === 'AO-OVERLAY:close:w2'));
+
+    const keptMain = await (await post({ removeWindow: 'main' })).json();
+    assert.deepEqual(keptMain.windows.map(window => window.id), ['main']);
+    assert.equal(server.output().includes('AO-OVERLAY:close:main'), false);
+
+    const stored = JSON.parse(readFileSync(configPath, 'utf8'));
+    assert.deepEqual(stored.windows.map(window => window.id), ['main']);
+    assert.equal(stored.corner, 'tr');
+  } finally {
+    server.child.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('server start always disables overlays while keeping saved settings', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ao-overlay-start-'));
   const configPath = path.join(dir, 'overlay.json');
@@ -311,8 +411,22 @@ test('server start always disables overlays while keeping saved settings', async
   try {
     const address = await server.address;
     const started = await (await fetch(address + '/api/overlay/config')).json();
-    const expectedStarted = { ...saved, enabled: false };
-    delete expectedStarted.loot;
+    const expectedMain = { id: 'main', widgets: ['pveFame', 'portal'], corner: 'bl', x: 640, y: 360, opacity: 0.66, scaleX: 1.25, scaleY: 0.8, collapsed: true, hidden: true };
+    const expectedStarted = {
+      enabled: false,
+      configured: true,
+      buffAlerts: false,
+      windows: [expectedMain],
+      corner: 'bl',
+      widgets: ['pveFame', 'portal'],
+      x: 640,
+      y: 360,
+      opacity: 0.66,
+      scaleX: 1.25,
+      scaleY: 0.8,
+      collapsed: true,
+      hidden: true
+    };
     assert.deepEqual(started, expectedStarted);
     assert.equal('loot' in started, false);
     assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), started);

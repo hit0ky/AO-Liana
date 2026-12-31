@@ -169,38 +169,55 @@ export function overlayBody(state, config, zone, lang = 'ru') {
   }
   const html = ['<div class="ov-top"><span class="ov-brand">AO Liana</span><span class="ov-right"><span class="ov-state' + (running ? ' on' : '') + '"><i></i>' + esc(t(statusText)) + '</span>' + move + toggle(false, 'Свернуть оверлей', 'collapse') + '</span></div>'];
 
-  const stats = [
-    ['pveFame', 'sword', 'Слава PvE', num(state?.stats?.pveFame)],
-    ['fameCredits', 'spark', 'Свободка', num(state?.stats?.fameCredits)],
-    ['might', 'might', 'Могущество', (state?.stats?.might || 0) < 1000 ? num(state?.stats?.might, 1) : num(state?.stats?.might)],
-    ['favor', 'favor', 'Благосклонность', (state?.stats?.favor || 0) < 1000 ? num(state?.stats?.favor, 1) : num(state?.stats?.favor)]
-  ].filter(item => widgets.includes(item[0]));
-  if (stats.length) {
-    html.push('<div class="ov-stats">' + stats.map(item => '<div class="ov-stat">' + I(item[1]) + '<div><b>' + item[3] + '</b><span>' + esc(t(item[2])) + '</span></div></div>').join('') + '</div>');
-  }
+  const statItems = {
+    pveFame: ['sword', 'Слава PvE', num(state?.stats?.pveFame)],
+    fameCredits: ['spark', 'Свободка', num(state?.stats?.fameCredits)],
+    might: ['might', 'Могущество', (state?.stats?.might || 0) < 1000 ? num(state?.stats?.might, 1) : num(state?.stats?.might)],
+    favor: ['favor', 'Благосклонность', (state?.stats?.favor || 0) < 1000 ? num(state?.stats?.favor, 1) : num(state?.stats?.favor)]
+  };
+  const seen = new Set();
+  let stats = [];
+  const flushStats = () => {
+    if (!stats.length) return;
+    html.push('<div class="ov-stats">' + stats.map(item => '<div class="ov-stat">' + I(item[0]) + '<div><b>' + item[2] + '</b><span>' + esc(t(item[1])) + '</span></div></div>').join('') + '</div>');
+    stats = [];
+  };
 
-  if (widgets.includes('buffs')) {
-    const buffs = Array.isArray(state?.buffs) ? state.buffs.filter(buff => buff && typeof buff.name === 'string' && buff.name) : [];
-    const content = buffs.length
-      ? '<div class="ov-buffs">' + buffs.map(buffTile).join('') + '</div>'
-      : '<div class="ov-muted">' + esc(t('Нет активных эффектов')) + '</div>';
-    html.push(block('buffs', t('Эффекты'), content));
-  }
-
-  if (widgets.includes('portal')) {
-    if (!zone) html.push(block('portal', t('Портал'), '<div class="ov-muted">' + esc(t('Наведите курсор на локацию или портал в игре')) + '</div>'));
-    else if (zone.kind === 'ordinary') {
-      if (zone.missing) html.push(block('portal', t('Зона'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
-      else html.push(block('portal', t('Зона'), ordinaryZoneHtml(zone, t)));
-    } else if (zone.missing) html.push(block('portal', t('Портал'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
-    else {
-      const chestRows = [['Большой золотой', 'Big Gold Chest', 'gold'], ['Малый золотой', 'Small Gold Chest', 'gold'], ['Синий', 'Blue Chest', 'blue'], ['Зелёный', 'Green Chest', 'green']]
-        .map(([label, key, color]) => '<div class="ov-chest ' + color + '">' + I('chest') + '<span>' + esc(t(label)) + '</span><b>' + num(zone.chests?.[key] || 0) + '</b></div>').join('');
-      html.push(block('portal', t('Портал'),
-        '<div class="ov-zone"><b>' + esc(zone.name) + '</b><span class="ov-pill">T' + esc(zone.tier || '—') + ' · ' + esc(typeLabel(zone.type, t)) + '</span></div>' +
-        '<div class="ov-chests">' + chestRows + '</div>'));
+  for (const id of widgets) {
+    if (typeof id !== 'string' || seen.has(id)) continue;
+    if (statItems[id]) {
+      seen.add(id);
+      stats.push(statItems[id]);
+      continue;
+    }
+    if (id === 'buffs') {
+      seen.add(id);
+      flushStats();
+      const buffs = Array.isArray(state?.buffs) ? state.buffs.filter(buff => buff && typeof buff.name === 'string' && buff.name) : [];
+      const content = buffs.length
+        ? '<div class="ov-buffs">' + buffs.map(buffTile).join('') + '</div>'
+        : '<div class="ov-muted">' + esc(t('Нет активных эффектов')) + '</div>';
+      html.push(block('buffs', t('Эффекты'), content));
+      continue;
+    }
+    if (id === 'portal') {
+      seen.add(id);
+      flushStats();
+      if (!zone) html.push(block('portal', t('Портал'), '<div class="ov-muted">' + esc(t('Наведите курсор на локацию или портал в игре')) + '</div>'));
+      else if (zone.kind === 'ordinary') {
+        if (zone.missing) html.push(block('portal', t('Зона'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
+        else html.push(block('portal', t('Зона'), ordinaryZoneHtml(zone, t)));
+      } else if (zone.missing) html.push(block('portal', t('Портал'), '<div class="ov-zone"><b>' + esc(zone.name) + '</b></div><div class="ov-muted">' + esc(t('Зона не найдена')) + '</div>'));
+      else {
+        const chestRows = [['Большой золотой', 'Big Gold Chest', 'gold'], ['Малый золотой', 'Small Gold Chest', 'gold'], ['Синий', 'Blue Chest', 'blue'], ['Зелёный', 'Green Chest', 'green']]
+          .map(([label, key, color]) => '<div class="ov-chest ' + color + '">' + I('chest') + '<span>' + esc(t(label)) + '</span><b>' + num(zone.chests?.[key] || 0) + '</b></div>').join('');
+        html.push(block('portal', t('Портал'),
+          '<div class="ov-zone"><b>' + esc(zone.name) + '</b><span class="ov-pill">T' + esc(zone.tier || '—') + ' · ' + esc(typeLabel(zone.type, t)) + '</span></div>' +
+          '<div class="ov-chests">' + chestRows + '</div>'));
+      }
     }
   }
+  flushStats();
 
   if (html.length === 1) return html[0] + '<div class="ov-empty">' + esc(t('Выберите, что показывать в настройках оверлея.')) + '</div>';
   return html.join('');

@@ -18,6 +18,9 @@ let simpleRaw = null, perfRaw = null, themeRaw = null, noAnim = false;
 let dragging = false, resizing = false, dragId = null, pointerMode = '', lastX = 0, lastY = 0, accX = 0, accY = 0;
 let uiScale = 1, lastScaleMsg = -1e9;
 try { language = normalizeLanguage(localStorage.getItem('avalon-language')); } catch { }
+const windowId = (() => {
+  try { return new URLSearchParams(location.search).get('window') || 'main'; } catch { return 'main'; }
+})();
 
 const busy = () => dragging || resizing;
 
@@ -157,7 +160,7 @@ async function toggleCollapsed() {
     const next = await fetch('/api/overlay/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collapsed: !config.collapsed })
+      body: JSON.stringify({ collapsed: !config.collapsed, windowId })
     }).then(res => res.json());
     if (next && typeof next === 'object') { config = next; render(); }
   } catch { }
@@ -168,7 +171,7 @@ async function setMove(active) {
     const next = await fetch('/api/overlay/move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ active: active === true })
+      body: JSON.stringify({ active: active === true, windowId })
     }).then(res => res.json());
     applyMove(next && next.active === true);
   } catch { }
@@ -189,7 +192,7 @@ async function pollSnapshot() {
   if (stateBusy || document.hidden) return;
   stateBusy = true;
   try {
-    const snapshot = await fetch('/api/overlay/snapshot').then(res => res.json());
+    const snapshot = await fetch('/api/overlay/snapshot?window=' + encodeURIComponent(windowId)).then(res => res.json());
     const nextConfig = snapshot?.config;
     if (nextConfig) {
       let nextLanguage = language;

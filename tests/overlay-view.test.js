@@ -361,3 +361,53 @@ test('overlay shows buff empty state, translates and escapes names', () => {
   const noWidget = overlayBody({ buffs: [{ id: 1, name: 'SPRINT', durationMs: 1000, remainingMs: 1000 }] }, { widgets: ['pveFame'] }, null, 'ru');
   assert.equal(noWidget.includes('ov-buffs'), false);
 });
+
+test('overlay renders blocks in widget order and groups consecutive stats', () => {
+  const state = { status: 'running', stats: { pveFame: 10, fameCredits: 20, might: 30, favor: 40 }, buffs: [] };
+  const zoneData = { name: 'Test Zone', tier: 6, type: 'tunnel', chests: {} };
+
+  const def = overlayBody(state, { ...DEFAULT_OVERLAY }, zoneData, 'ru');
+  const defOrder = order(def, 'class="ov-stats"', 'Портал');
+  assert.ok(defOrder[0] >= 0 && defOrder[0] < defOrder[1]);
+  assert.equal((def.match(/class="ov-stats"/g) || []).length, 1);
+  const defStats = order(def, 'Слава PvE', 'Свободка', 'Могущество', 'Благосклонность');
+  assert.ok(defStats.every(i => i >= 0) && defStats[0] < defStats[1] && defStats[1] < defStats[2] && defStats[2] < defStats[3]);
+
+  const portalFirst = overlayBody(state, { widgets: ['portal', 'pveFame', 'fameCredits', 'might', 'favor'] }, zoneData, 'ru');
+  const pfOrder = order(portalFirst, 'Портал', 'class="ov-stats"', 'Слава PvE');
+  assert.ok(pfOrder[0] >= 0 && pfOrder[0] < pfOrder[1] && pfOrder[1] < pfOrder[2]);
+  assert.equal((portalFirst.match(/class="ov-stats"/g) || []).length, 1);
+
+  const split = overlayBody(state, { widgets: ['pveFame', 'portal', 'favor'] }, zoneData, 'ru');
+  assert.equal((split.match(/class="ov-stats"/g) || []).length, 2);
+  const splitOrder = order(split, 'Слава PvE', 'Портал', 'Благосклонность');
+  assert.ok(splitOrder[0] >= 0 && splitOrder[0] < splitOrder[1] && splitOrder[1] < splitOrder[2]);
+  const firstGroup = split.slice(split.indexOf('<div class="ov-stats">'), split.indexOf('</div></section>', split.indexOf('<div class="ov-stats">')));
+  assert.match(firstGroup, /Слава PvE/);
+  assert.equal(firstGroup.includes('Благосклонность'), false);
+
+  const buffsBetween = overlayBody(state, { widgets: ['might', 'buffs', 'pveFame', 'fameCredits'] }, zoneData, 'ru');
+  assert.equal((buffsBetween.match(/class="ov-stats"/g) || []).length, 2);
+  const bbOrder = order(buffsBetween, 'Могущество', 'Эффекты', 'Слава PvE', 'Свободка');
+  assert.ok(bbOrder.every(i => i >= 0) && bbOrder[0] < bbOrder[1] && bbOrder[1] < bbOrder[2] && bbOrder[2] < bbOrder[3]);
+  const betweenGroups = buffsBetween.slice(buffsBetween.indexOf('<div class="ov-stats">'));
+  const groups = betweenGroups.split('<div class="ov-stats">').slice(1);
+  assert.match(groups[0], /Могущество/);
+  assert.equal(groups[0].includes('Слава PvE'), false);
+  assert.match(groups[1], /Слава PvE/);
+  assert.match(groups[1], /Свободка/);
+  assert.equal(groups[1].includes('Могущество'), false);
+
+  const dup = overlayBody(state, { widgets: ['pveFame', 'pveFame', 'portal'] }, zoneData, 'ru');
+  assert.equal((dup.match(/class="ov-stats"/g) || []).length, 1);
+  assert.equal((dup.match(/Слава PvE/g) || []).length, 1);
+  assert.equal((dup.match(/Портал/g) || []).length, 1);
+
+  const portalOnly = overlayBody(state, { widgets: ['unknown', 'portal'] }, zoneData, 'ru');
+  assert.equal(portalOnly.includes('class="ov-stats"'), false);
+  assert.match(portalOnly, /Портал/);
+
+  const empty = overlayBody(state, { widgets: [] }, zoneData, 'ru');
+  assert.match(empty, /Выберите, что показывать/);
+  assert.equal(empty.includes('class="ov-stats"'), false);
+});

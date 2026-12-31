@@ -18,6 +18,7 @@ import { marketBody, marketAutocompleteHtml, marketResultsHtml, marketSearchInde
 import { normalizeMacros, normalizeMacroKey, rotationEditorBody, clickerSaveModalBody, macroWarningBody, macroEntryNoticeBody, macrosViewBody, nextMacroTrigger, macroStepRowHtml, MACRO_ROTATION_MODES, MAX_MACRO_ROTATIONS, MAX_MACRO_STEPS, MAX_CLICK_PRESETS, nextClickPresetId, DEFAULT_CLICKER_REPEATS, MAX_CLICKER_REPEATS } from './macro-view.js';
 import { readPerfPrefs, writePerfPrefs, PERF_PREFS_KEY, PERF_RATES, perfDelay } from './perf.js';
 import { zoneColor, zoneMapSvg, zoneMapItems, zoneMapIconSvg } from './zone-map.js';
+import { replayViewBody, replayStatusBody, replaySettingsBody, replayClipsBody, replayPlayerModalBody, replayTrimModalBody, replayDeleteModalBody, replayTrimCutsHtml, replayTrimCutStatusText, replayBufferText, replayActive, replayClipDuration, normalizeReplaySettings, normalizeReplayHotkey, replayHotkeyFromEvent, replayHotkeyErrorText, formatReplayClock, formatReplaySeconds } from './replay-view.js';
 const $ = (s, root = document) => root.querySelector(s);
 const app = $('#app');
 const hosted = !!(window.chrome && window.chrome.webview);
@@ -75,6 +76,13 @@ const icons = {
   refresh:'<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.6 4.5L20 16 M20 20v-4h-4"/>',
   collapse:'<path d="m6 15 6-6 6 6"/>',
   expand:'<path d="m6 9 6 6 6-6"/>',
+  film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14 M17 5v14 M3 9.5h4 M17 9.5h4 M3 14.5h4 M17 14.5h4"/>',
+  pause:'<path d="M8 5v14 M16 5v14"/>',
+  volume:'<path d="M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"/>',
+  mute:'<path d="M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"/>',
+  scissors:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2 20 20 M8.2 15.8 20 4"/>',
+  save:'<path d="M5 3h11l3 3v15H5z M8 3v6h7V3 M8 21v-7h8v7"/>',
+  folder:'<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   discord:'<path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0c-.164-.393-.406-.875-.618-1.25a.077.077 0 0 0-.078-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.028C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>'
 };
 const I = (name, cls='icon') => '<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>';
@@ -106,7 +114,7 @@ applyAccent(accent,true);
 let simplifiedUi=false;
 try{simplifiedUi=localStorage.getItem('avalon-simplified-ui')==='1';}catch{}
 let perfPrefs=readPerfPrefs();
-const routePoll={},overlayViewPoll={},clickerPoll={};
+const routePoll={},overlayViewPoll={},clickerPoll={},replayPoll={};
 function syncPerfMeta(){
   const el=$('#settings-performance-panel .settings-static-meta');if(!el)return;
   const meta=[simplifiedUi?translate('Упрощённый интерфейс',language):'',translate((PERF_RATES[perfPrefs.rate]||PERF_RATES.normal).label,language)].filter(Boolean).join(' · ');
@@ -197,9 +205,11 @@ let comparisonRequest=0;
 let splitState=readSplit(localStorage);
 let splitSaves=readSplitSaves(localStorage),splitLimit=200,pendingSplitDelete='';
 let capture={data:null,fullData:false,waitFull:false,adapters:null,adaptersError:'',adaptersMessage:'',adaptersProbe:null,adaptersLoading:false,adapterChoice:'',backendMode:'',windivert:null,gearup:false,preferenceReady:false,identityDraft:'',identityDirty:false,busy:false,installBusy:false,npcap:null,npcapInstallAvailable:null,timer:null,polling:false,needsFullRender:false,dpsTab:'meter',dpsSort:'damage',lootPlayer:''};
-let overlayState={config:null,loading:false,error:'',move:false,capture:null,captureShape:''};
+let overlayState={config:null,loading:false,error:'',move:false,capture:null,captureShape:'',selectedWindowId:'main'};
 let tradesState={data:null,error:'',busy:false,polling:false,timer:null,raw:'',seq:0,pendingRender:false};
 let desktopSettings={data:null,error:'',loading:false};
+let replayState={data:null,loaded:false,loading:false,error:'',draft:null,clips:[],selected:new Set(),settingsDirty:false,busy:'',polling:false,player:null,trim:null,pendingDelete:'',hotkeyCapture:{active:false,error:''}};
+let replayStatusSig='',replayGallerySig='',replaySettingsSig='';
 let macroState={data:normalizeMacros(null),loaded:false,loading:false,error:''};
 let clickerRecording={recording:false,count:0},clickerSyncedCount=0,clickerLastRepeats=DEFAULT_CLICKER_REPEATS;
 let pendingMacroEnable=null,pendingMacroDelete='',pendingClickerPresetDelete='';
@@ -292,7 +302,7 @@ function navGroups(){
     {id:'overview',label:'Обзор',items:[['map','map','Карта дорог','Карта'],['routes','route','Маршруты','Маршруты']]},
     {id:'economy',label:'Экономика',items:[['craft','craft','Калькулятор','Крафт'],['market','coins','Цены на рынке','Рынок'],['split','chest','Лут-сплитер','Сплит'],['trades','trade','История трейдов','Трейды']]},
     {id:'combat',label:'Бой и лут',items:[['loot','diamond','Лут-логер','Лут-логер'],['dps','target','DPS-метр','DPS'],['builds','swords','Билды и мета','Билды'],['stats','chart','Статистика игроков','Игроки']]},
-    {id:'tools',label:'Инструменты',items:[['macros','script','Скрипты','Скрипты'],['overlay','overlay','Оверлей','Оверлей']]}
+    {id:'tools',label:'Инструменты',items:[['macros','script','Скрипты','Скрипты'],['overlay','overlay','Оверлей','Оверлей'],['replay','film','Откаты','Откаты']]}
   ];
   if(!macrosAvailable())groups[3].items.shift();
   return groups;
@@ -623,6 +633,7 @@ function mapZoneSummary(z,showTitle=true){
 }
 let modalCloseTimer=null;
 function clearModalRoot(){
+  replayPlayerDestroy();
   if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
   $('#modal-root').innerHTML='';
 }
@@ -637,6 +648,8 @@ function dismissModal(back){
   },170);
 }
 function modal(title, body, form='', className='', showClose=true, animate=true){
+  replayPlayerDestroy();
+  stopReplayHotkeyCapture();
   const closeBtn=showClose?iconButton('close','close','Закрыть'):'';
   const backClass='modal-back'+(className==='welcome-modal'?' welcome-back':'')+(animate?'':' modal-static');
   if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}
@@ -672,6 +685,7 @@ function setLanguage(next){
 }
 function closeModal(){
   if(uninstallState.busy||welcomeOpen)return;
+  replayPlayerDestroy();
   if($('#modal-root [data-macro-notice-hide]')?.checked){try{localStorage.setItem(MACROS_NOTICE_HIDDEN_KEY,'1');}catch{}}
   const restoreMacro=Boolean(pendingMacroEnable);
   pendingMacroEnable=null;pendingMacroDelete='';pendingClickerPresetDelete='';
@@ -1448,7 +1462,13 @@ function updateCaptureLive(force=false){
 async function apiPost(url,body){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error(d.error||'Ошибка запроса');
+  if(!r.ok)throw Error(d.message||d.error||'Ошибка запроса');
+  return d;
+}
+async function apiDelete(url){
+  const r=await fetch(url,{method:'DELETE'});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(d.message||d.error||'Ошибка запроса');
   return d;
 }
 async function refreshCaptureAdapters(force=false,rerender=true){
@@ -1731,21 +1751,69 @@ function exportCaptureLoot(){
   a.click();URL.revokeObjectURL(url);toast('Лог экспортирован');
 }
 function overlayCaptureShape(cs){return cs?'#'+(cs.status||'')+'|'+(cs.error||'')+'|'+(cs.npcap?.status||''):'';}
+const OVERLAY_MAX_WINDOWS=4;
+function overlayWindows(c){
+  const list=Array.isArray(c?.windows)?c.windows:[];
+  if(list.length)return list;
+  if(!c)return [];
+  return [{id:'main',widgets:Array.isArray(c.widgets)?c.widgets:[],corner:c.corner||'tr',x:c.x??null,y:c.y??null,opacity:typeof c.opacity==='number'?c.opacity:0.85,scaleX:typeof c.scaleX==='number'?c.scaleX:1,scaleY:typeof c.scaleY==='number'?c.scaleY:1,collapsed:c.collapsed===true,hidden:c.hidden===true}];
+}
+function selectedOverlayWindow(c){
+  const list=overlayWindows(c);
+  if(!list.length)return null;
+  let w=list.find(item=>item.id===overlayState.selectedWindowId);
+  if(!w){w=list.find(item=>item.id==='main')||list[0];overlayState.selectedWindowId=w.id;}
+  return w;
+}
+function resolveOverlayWindowSelection(c){
+  const list=overlayWindows(c);
+  if(!list.length){overlayState.selectedWindowId='main';return;}
+  if(!list.some(item=>item.id===overlayState.selectedWindowId))overlayState.selectedWindowId=(list.find(item=>item.id==='main')||list[0]).id;
+}
+function applyOverlayConfig(next){
+  overlayState.config=next||null;
+  overlayState.error='';
+  const c=overlayState.config;
+  if(!c)return c;
+  resolveOverlayWindowSelection(c);
+  const w=selectedOverlayWindow(c);
+  if(w&&Array.isArray(c.windows)){
+    overlayState.config={...c,windowId:w.id,corner:w.corner,widgets:[...w.widgets],x:w.x,y:w.y,opacity:w.opacity,scaleX:w.scaleX,scaleY:w.scaleY,collapsed:w.collapsed,hidden:w.hidden};
+  }
+  return overlayState.config;
+}
+function overlayWindowLabel(id){
+  const list=overlayWindows(overlayState.config);
+  const index=list.findIndex(item=>item.id===id);
+  return 'Окно '+(index>=0?index+1:1);
+}
 async function ensureOverlay(){
   if(overlayState.config||overlayState.loading)return;
   overlayState.loading=true;
   try{
-    const snapshot=await json('/api/overlay/snapshot');
+    const snapshot=await json('/api/overlay/snapshot?window='+encodeURIComponent(overlayState.selectedWindowId||'main'));
     const cfg=snapshot?.config,cs=snapshot?.capture||null;
-    overlayState.config=cfg||null;overlayState.move=snapshot?.move?.active===true;overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);overlayState.error='';
-    if(cfg)setBuffAlertSetting(cfg);
+    applyOverlayConfig(cfg);
+    overlayState.move=overlayState.config?snapshot?.move?.active===true:false;
+    overlayState.capture=cs;overlayState.captureShape=overlayCaptureShape(cs);
+    if(overlayState.config)setBuffAlertSetting(overlayState.config);
   }
   catch{overlayState.error='Не удалось загрузить настройки оверлея';}
   overlayState.loading=false;
 }
+async function selectOverlayWindow(id){
+  const c=overlayState.config;if(!c)return;
+  if(!overlayWindows(c).some(w=>w.id===id)||overlayState.selectedWindowId===id)return;
+  overlayState.selectedWindowId=id;
+  overlayState.move=false;
+  if(view==='overlay')renderOverlay();
+  void pollOverlayView();
+}
 async function setOverlayMove(active){
+  const c=overlayState.config;if(!c)return false;
+  const w=selectedOverlayWindow(c);if(!w)return false;
   try{
-    const res=await apiPost('/api/overlay/move',{active});
+    const res=await apiPost('/api/overlay/move',{active,windowId:w.id});
     overlayState.move=res?.active===true;
     if(view==='overlay')renderOverlay();
     if(active&&overlayState.move)toast('Перетащите окошко мышью, а за уголок измените размер');
@@ -1755,22 +1823,60 @@ async function setOverlayMove(active){
 }
 async function toggleOverlayCollapsed(){
   const c=overlayState.config;if(!c)return false;
+  const w=selectedOverlayWindow(c);if(!w)return false;
   try{
-    overlayState.config=await apiPost('/api/overlay/config',{collapsed:!c.collapsed});
+    applyOverlayConfig(await apiPost('/api/overlay/config',{windowId:w.id,collapsed:!w.collapsed}));
     if(view==='overlay')renderOverlay();
-    toast(overlayState.config.collapsed?'Оверлей свёрнут в полоску':'Оверлей развёрнут');
+    const next=selectedOverlayWindow(overlayState.config);
+    toast(next?.collapsed?'Оверлей свёрнут в полоску':'Оверлей развёрнут');
     return true;
   }catch{toast('Не удалось сохранить настройки оверлея');return false;}
 }
 async function saveOverlay(patch,silent=false,noRender=false){
   try{
-    overlayState.config=await apiPost('/api/overlay/config',patch);overlayState.error='';
+    applyOverlayConfig(await apiPost('/api/overlay/config',patch));
     setBuffAlertSetting(overlayState.config);
     if(!overlayState.config.enabled)overlayState.move=false;
     if(view==='overlay'&&!noRender)renderOverlay();
     if(!silent)toast(overlayState.config.enabled?'Оверлей включён':'Оверлей выключен');
     return true;
   }catch{toast('Не удалось сохранить настройки оверлея');if(noRender&&view==='overlay')renderOverlay();return false;}
+}
+async function addOverlayWindow(){
+  const c=overlayState.config;if(!c)return;
+  const before=overlayWindows(c).map(w=>w.id);
+  if(before.length>=OVERLAY_MAX_WINDOWS)return;
+  try{
+    const next=await apiPost('/api/overlay/config',{addWindow:true});
+    const list=overlayWindows(next);
+    const added=list.find(w=>!before.includes(w.id));
+    if(added){overlayState.selectedWindowId=added.id;overlayState.move=false;}
+    applyOverlayConfig(next);
+    if(view==='overlay')renderOverlay();
+    if(added){toast('Окно добавлено');void pollOverlayView();}
+    else toast('Не удалось добавить окно');
+  }catch{toast('Не удалось добавить окно');}
+}
+async function removeOverlayWindow(id){
+  const c=overlayState.config;if(!c||!id||id==='main')return;
+  if(overlayWindows(c).length<=1)return;
+  try{
+    applyOverlayConfig(await apiPost('/api/overlay/config',{removeWindow:id}));
+    overlayState.move=false;
+    if(view==='overlay')renderOverlay();
+    toast('Окно удалено');
+    void pollOverlayView();
+  }catch{toast('Не удалось удалить окно');}
+}
+function moveOverlayWidget(id,direction){
+  const c=overlayState.config;if(!c)return;
+  const w=selectedOverlayWindow(c);if(!w)return;
+  const current=Array.isArray(w.widgets)?w.widgets:[];
+  const index=current.indexOf(id),target=index+direction;
+  if(index<0||target<0||target>=current.length)return;
+  const widgets=[...current];
+  [widgets[index],widgets[target]]=[widgets[target],widgets[index]];
+  void saveOverlay({windowId:w.id,widgets},true);
 }
 function overlayWidgetChecks(selected){
   return overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-widget="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
@@ -1779,6 +1885,36 @@ function overlayOpacityControl(attr,value){
   const pct=Math.round(Math.min(100,Math.max(20,Number(value)*100||85)));
   return '<label class="overlay-opacity"><span class="overlay-opacity-head"><span>Прозрачность</span><b data-'+attr+'-value>'+pct+'%</b></span><input type="range" data-'+attr+' min="20" max="100" step="1" value="'+pct+'"></label>';
 }
+function overlayWindowTabs(c,selected){
+  const list=overlayWindows(c);
+  const chips=list.map(w=>{
+    const active=w.id===selected.id;
+    return '<button type="button" class="overlay-window-chip'+(active?' active':'')+'" data-overlay-window="'+esc(w.id)+'" role="tab" aria-selected="'+(active?'true':'false')+'">'+esc(overlayWindowLabel(w.id))+'</button>';
+  }).join('');
+  const add=list.length<OVERLAY_MAX_WINDOWS?'<button type="button" class="overlay-window-add" data-overlay-window-add>'+I('plus')+'<span>Добавить окно</span></button>':'';
+  const remove=list.length>1&&selected.id!=='main'?'<button type="button" class="overlay-window-remove" data-overlay-window-remove title="Удалить окно" aria-label="Удалить окно">'+I('trash')+'<span>Удалить окно</span></button>':'';
+  return '<div class="overlay-windows" role="tablist" aria-label="Окна оверлея">'+chips+add+remove+'</div>';
+}
+function overlayWidgetOrder(widgets){
+  const known=new Map(overlayWidgets.map(item=>[item[0],item]));
+  const list=[];
+  for(const id of widgets){
+    const item=known.get(id);
+    if(item&&!list.includes(item))list.push(item);
+  }
+  if(!list.length)return '<p class="muted overlay-order-empty">Выберите, что показывать в настройках оверлея.</p>';
+  return '<ol class="overlay-order-list">'+list.map(([id,icon,label],index)=>{
+    const up=index===0?' disabled':'';
+    const down=index===list.length-1?' disabled':'';
+    return '<li class="overlay-order-item" data-overlay-order="'+id+'">'+
+      '<span class="overlay-order-num">'+(index+1)+'</span>'+I(icon)+
+      '<span class="overlay-order-name">'+label+'</span>'+
+      '<span class="overlay-order-actions">'+
+        '<button type="button" class="overlay-order-btn" data-overlay-widget-up="'+id+'" title="Выше" aria-label="Выше"'+up+'>'+I('up')+'</button>'+
+        '<button type="button" class="overlay-order-btn" data-overlay-widget-down="'+id+'" title="Ниже" aria-label="Ниже"'+down+'>'+I('down')+'</button>'+
+      '</span></li>';
+  }).join('')+'</ol>';
+}
 function renderOverlay(){
   const c=overlayState.config;
   const head=heading('Оверлей','Оверлей','Компактное полупрозрачное окно поверх игры: статистика, эффекты и портал без альт-таба.');
@@ -1786,25 +1922,35 @@ function renderOverlay(){
     shell(head+(overlayState.error?'<div class="notice">'+esc(overlayState.error)+'</div>':'<div class="empty">Загрузка…</div>'));
     return;
   }
-  shell(head+'<div class="board-layout"><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Что показывать в окошке</div></div>'+
+  const w=selectedOverlayWindow(c)||{id:'main',widgets:[],opacity:0.85,hidden:false,collapsed:false};
+  const widgets=Array.isArray(w.widgets)?w.widgets:[];
+  const windowTitle=esc(overlayWindowLabel(w.id));
+  shell(head+'<div class="board-layout"><div class="stack">'+
+    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Окна оверлея</div></div><div class="pad stack">'+
+      overlayWindowTabs(c,w)+
+      '<p class="muted overlay-window-hint">Каждое окно настраивается отдельно и показывается поверх игры.</p>'+
+    '</div></section>'+
+    '<section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Что показывать в этом окне</div></div>'+
     '<div class="pad stack" id="overlay-settings">'+
-    '<div class="overlay-checks">'+overlayWidgetChecks(c.widgets||[])+'</div>'+
-    '<div id="overlay-npcap-slot">'+overlayNpcapWarning(c.widgets||[])+'</div>'+
-    '</div></section></div><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Мини-панель</div></div><div class="pad stack">'+
+    '<div class="overlay-checks">'+overlayWidgetChecks(widgets)+'</div>'+
+    '<div class="overlay-order"><div class="overlay-order-title">Порядок в окне</div>'+overlayWidgetOrder(widgets)+'</div>'+
+    '<div id="overlay-npcap-slot">'+overlayNpcapWarning(widgets)+'</div>'+
+    '</div></section></div><div class="stack"><section class="panel"><div class="panel-head"><div class="panel-title">'+I('overlay')+'Мини-панель · '+windowTitle+'</div></div><div class="pad stack">'+
     (c.enabled
       ?(overlayState.move
         ?'<div class="notice overlay-move">Перетащите окошко, размер — за уголок.</div>'+button('Готово','check','overlay-move','full')
-        :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить оверлей','move','overlay-move','full'))
+        :'<div class="notice overlay-on">Оверлей включён.</div>'+button('Настроить окно','move','overlay-move','full'))
       :'<p class="muted">Оверлей выключен.</p>')+
-    overlayOpacityControl('overlay-opacity',c.opacity)+
-    '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(c.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
-    (c.enabled?button(c.collapsed?'Развернуть оверлей':'Свернуть в полоску',c.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
+    overlayOpacityControl('overlay-opacity',w.opacity)+
+    '<div class="overlay-checks"><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-stealth '+(w.hidden?'checked':'')+'>'+I('stealth')+'<span>Скрытие</span></label><label class="focus-toggle overlay-check"><input type="checkbox" data-overlay-buff-alerts '+(c.buffAlerts!==false?'checked':'')+'>'+I('buffs')+'<span>Напоминать об окончании эффектов</span></label></div>'+
+    (c.enabled?button(w.collapsed?'Развернуть оверлей':'Свернуть в полоску',w.collapsed?'expand':'collapse','overlay-collapse','full'):'')+
     button(c.enabled?'Выключить оверлей':'Включить оверлей',c.enabled?'close':'play','overlay-toggle',c.enabled?'danger full':'primary full')+
     '</div></section></div></div>');
 }
 function overlaySetupModal(){
   const c=overlayState.config||{};
-  const selected=Array.isArray(c.widgets)?c.widgets:['pveFame','fameCredits','might','favor','portal'];
+  const main=overlayWindows(c).find(w=>w.id==='main')||{};
+  const selected=Array.isArray(main.widgets)?main.widgets:['pveFame','fameCredits','might','favor','portal'];
   const checks=overlayWidgets.map(([id,icon,label])=>'<label class="focus-toggle overlay-check"><input type="checkbox" name="widget" value="'+id+'" '+(selected.includes(id)?'checked':'')+'>'+I(icon)+'<span>'+label+'</span></label>').join('');
   modal('Что показывать в окошке?',
     '<div class="overlay-checks">'+checks+'</div>'+
@@ -2734,7 +2880,7 @@ function persistSplit(){try{saveSplit(localStorage,splitState);}catch{}}
 function persistSplitSaves(next){
   try{saveSplitSaves(localStorage,next);splitSaves=next;return true;}catch{toast('Не удалось сохранить расчёт');return false;}
 }
-function render(){if(view==='map')renderMap();else if(view==='routes')renderRoutes();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='builds')renderMeta();else if(view==='market')renderMarket();else if(view==='overlay')renderOverlay();else if(view==='macros')renderMacros();else if(view==='settings')renderSettings();else renderCraft();}
+function render(){if(view!=='replay'&&replayHotkeyCaptureActive())stopReplayHotkeyCapture();if(view==='map')renderMap();else if(view==='routes')renderRoutes();else if(view==='stats')renderStats();else if(view==='compare')renderCompare();else if(view==='split')renderSplit();else if(view==='loot'||view==='dps')renderCapture();else if(view==='trades')renderTrades();else if(view==='builds')renderMeta();else if(view==='market')renderMarket();else if(view==='overlay')renderOverlay();else if(view==='macros')renderMacros();else if(view==='settings')renderSettings();else if(view==='replay')renderReplay();else renderCraft();}
 function go(action){
   if(action==='welcome-start'){
     if(!welcomeOpen)return;
@@ -2746,6 +2892,14 @@ function go(action){
     return;
   }
   if(action==='close'){closeModal();return;}
+  if(action==='replay-toggle'){void replayToggle();return;}
+  if(action==='replay-save-clip'){void replaySaveClip();return;}
+  if(action==='replay-refresh'){void ensureReplay(true);return;}
+  if(action==='replay-save-settings'){void replaySaveSettings();return;}
+  if(action==='replay-choose-folder'){void replayChooseFolder();return;}
+  if(action==='replay-open-folder'){void replayOpenFolder();return;}
+  if(action==='replay-merge'){void replayMerge();return;}
+  if(action==='replay-capture-hotkey'){startReplayHotkeyCapture();return;}
   if(action==='capture-start'){void captureStart();return;}
   if(action==='capture-stop'){void captureStop();return;}
   if(action==='capture-reset-loot'){void captureReset('loot');return;}
@@ -2894,6 +3048,22 @@ document.addEventListener('toggle',e=>{
   }
 },true);
 document.addEventListener('click',e=>{
+  const overlayWindowChip=e.target.closest('[data-overlay-window]');
+  if(overlayWindowChip){void selectOverlayWindow(overlayWindowChip.dataset.overlayWindow);return;}
+  if(e.target.closest('[data-overlay-window-add]')){void addOverlayWindow();return;}
+  const overlayWindowRemove=e.target.closest('[data-overlay-window-remove]');
+  if(overlayWindowRemove){const c=overlayState.config;const w=c?selectedOverlayWindow(c):null;if(w)void removeOverlayWindow(w.id);return;}
+  const overlayWidgetUp=e.target.closest('[data-overlay-widget-up]');
+  if(overlayWidgetUp){moveOverlayWidget(overlayWidgetUp.dataset.overlayWidgetUp,-1);return;}
+  const overlayWidgetDown=e.target.closest('[data-overlay-widget-down]');
+  if(overlayWidgetDown){moveOverlayWidget(overlayWidgetDown.dataset.overlayWidgetDown,1);return;}
+  const replayPlay=e.target.closest('[data-replay-play]');if(replayPlay){openReplayPlayer(replayPlay.dataset.replayPlay);return;}
+  const replayTrim=e.target.closest('[data-replay-trim-open]');if(replayTrim){openReplayTrim(replayTrim.dataset.replayTrimOpen);return;}
+  const replayDelete=e.target.closest('[data-replay-delete]');if(replayDelete){openReplayDelete(replayDelete.dataset.replayDelete);return;}
+  const replayPick=e.target.closest('[data-replay-trim-pick]');if(replayPick){pickReplayTrimTime(replayPick.dataset.replayTrimPick);return;}
+  const replayCutStart=e.target.closest('[data-replay-cut-start]');if(replayCutStart){startReplayCut();return;}
+  const replayCutEnd=e.target.closest('[data-replay-cut-end]');if(replayCutEnd){endReplayCut();return;}
+  const replayCutRemove=e.target.closest('[data-replay-cut-remove]');if(replayCutRemove){removeReplayCut(Number(replayCutRemove.dataset.replayCutRemove));return;}
   const closePreview=e.target.closest('[data-close-preview]');
   if(closePreview){mapPreviews.splice(Number(closePreview.dataset.closePreview),1);saveMapPreviews();renderMapPreviews();return;}
   const clickerToggle=e.target.closest('[data-clicker-record-toggle]');
@@ -3044,13 +3214,15 @@ document.addEventListener('click',e=>{
   const nav=e.target.closest('[data-view]');if(nav){
     const targetView=nav.dataset.view;
     const leavingOverlay=view==='overlay'&&targetView!=='overlay';
-    if(leavingOverlay&&overlayState.move){overlayState.move=false;apiPost('/api/overlay/move',{active:false}).catch(()=>{});}
+    if(leavingOverlay&&overlayState.move){overlayState.move=false;apiPost('/api/overlay/move',{active:false,windowId:overlayState.selectedWindowId||'main'}).catch(()=>{});}
     if(targetView==='craft'&&view!=='craft')lastAutoPriceKey='';
+    if(targetView!=='replay'&&replayHotkeyCaptureActive())stopReplayHotkeyCapture();
     if(targetView!==view){view=targetView;markViewEnter();}
     closeModal();render();
     syncViewPolling();
     if(view==='settings'){void refreshDesktopSettings(true);void refreshUpdateState();if(!capture.adapters&&!capture.adaptersLoading&&!capture.adaptersError)void refreshCaptureAdapters(true,false);}
     if(view==='macros'){void refreshMacros(true);}
+    if(view==='replay'){void ensureReplay(true);}
     if(targetView==='macros')showMacrosNotice();
     if(view==='loot'||view==='dps'){capture.needsFullRender=false;void ensureCapture();}
     if(view==='builds'&&metaState.weapon&&!metaState.loading&&(metaState.region!==region||(!metaState.data&&!metaState.error)))void loadMetaBuilds(false);
@@ -3096,6 +3268,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.classList?.contains('is-invalid'))t.classList.remove('is-invalid');
+  if(t.dataset.replaySetting!==undefined&&(t.type==='range'||t.dataset.replaySetting==='outputDir')){updateReplayDraft(t.dataset.replaySetting,t.value);return;}
+  if(t.dataset.replayBound!==undefined){updateReplayTrimBound(t.dataset.replayBound,t.value,false);return;}
   if(t.dataset.overlayOpacity!==undefined){const out=t.closest('.overlay-opacity')?.querySelector('.overlay-opacity-head b');if(out)out.textContent=t.value+'%';return;}
   if(t.dataset.split){
     splitState[t.dataset.split]=t.value;splitLimit=200;persistSplit();updateSplit();return;
@@ -3130,6 +3304,10 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset.replayClipCheck!==undefined){toggleReplayClip(t.dataset.replayClipCheck,t.checked,t.closest('.replay-clip'));return;}
+  if(t.dataset.replaySetting!==undefined){updateReplayDraft(t.dataset.replaySetting,t.type==='checkbox'?t.checked:t.value);return;}
+  if(t.dataset.replayMute!==undefined){if(replayState.trim){replayState.trim.muteAudio=t.checked;clearReplayTrimError();}return;}
+  if(t.dataset.replayBound!==undefined){updateReplayTrimBound(t.dataset.replayBound,t.value,true);return;}
   if(t.id==='npcap-file'||t.id==='npcap-file-global'){const file=t.files?.[0];t.value='';if(file)void npcapInstallFromFile(file);return;}
   if(t.dataset.captureAssign!==undefined){const name=t.value;t.value='';if(name)void assignCaptureRow(t.dataset.captureAssign,name);return;}
   if(t.dataset.captureDpsSort!==undefined){
@@ -3140,10 +3318,10 @@ document.addEventListener('change',e=>{
     if(capture.lootPlayer!==t.value){capture.lootPlayer=t.value;updateCaptureLive(true);}
     return;
   }
-  if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;void saveOverlay({opacity:Number(t.value)/100},true,true);return;}
+  if(t.dataset.overlayOpacity!==undefined){const c=overlayState.config;if(!c)return;const w=selectedOverlayWindow(c);if(!w)return;void saveOverlay({windowId:w.id,opacity:Number(t.value)/100},true,true);return;}
   if(t.dataset.overlayStealth!==undefined){
-    const c=overlayState.config;if(!c)return;
-    void saveOverlay({hidden:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Скрытие включено':'Скрытие выключено');});
+    const c=overlayState.config;if(!c)return;const w=selectedOverlayWindow(c);if(!w)return;
+    void saveOverlay({windowId:w.id,hidden:t.checked},true).then(ok=>{if(ok)toast(t.checked?'Скрытие включено':'Скрытие выключено');});
     return;
   }
   if(t.dataset.overlayBuffAlerts!==undefined){
@@ -3153,10 +3331,12 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.overlayWidget!==undefined){
     const c=overlayState.config;if(!c)return;
-    const set=new Set(c.widgets||[]);if(t.checked)set.add(t.dataset.overlayWidget);else set.delete(t.dataset.overlayWidget);
-    const widgets=overlayWidgets.map(item=>item[0]).filter(id=>set.has(id));
+    const w=selectedOverlayWindow(c);if(!w)return;
+    const current=Array.isArray(w.widgets)?w.widgets:[];
+    const widgets=t.checked?[...current,t.dataset.overlayWidget]:current.filter(id=>id!==t.dataset.overlayWidget);
+    if(t.checked&&current.includes(t.dataset.overlayWidget))return;
     if(!widgets.length){t.checked=true;toast('Выберите хотя бы один блок');return;}
-    void saveOverlay({widgets},true);return;
+    void saveOverlay({windowId:w.id,widgets},true);return;
   }
   if(t.dataset.settingTheme!==undefined){changeTheme(t.value);return;}
   if(t.dataset.settingAccent!==undefined){changeAccent(t.value);return;}
@@ -3300,6 +3480,8 @@ document.addEventListener('focusout',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
+  if(f.dataset.form==='replay-trim'){void submitReplayTrim();return;}
+  if(f.dataset.form==='replay-delete'){void submitReplayDelete();return;}
   if(f.dataset.form==='macro-entry-notice'){closeModal();return;}
   if(f.dataset.form==='macro-confirm'){
     const pending=pendingMacroEnable;pendingMacroEnable=null;
@@ -3512,29 +3694,652 @@ async function init(){
     void loadRoutePlanner(true);
   }catch(e){app.innerHTML='<div class="empty">'+esc(translate('Не удалось загрузить данные. Перезапустите приложение.',language))+'</div>';}
 }
+function replayClip(id){
+  const key=String(id??'');
+  return replayState.clips.find(clip=>String(clip?.id)===key)||null;
+}
+function replayDraftFromState(settings){return normalizeReplaySettings(settings||{});}
+function replayUi(){
+  return {draft:replayState.draft||replayDraftFromState(replayState.data?.settings),clips:replayState.clips,selected:replayState.selected,dirty:replayState.settingsDirty,busy:replayState.busy,loading:replayState.loading,error:replayState.error,hotkeyCapture:replayState.hotkeyCapture};
+}
+function replayHelpers(){return {heading,esc,I};}
+function replayStatusSignature(){
+  const d=replayState.data||{};
+  return JSON.stringify([d.available,d.reason,d.running,d.status,d.bufferReady,d.windowFound,d.windowTitle,d.encoder,d.lastError,d.lastSaved,normalizeReplaySettings(d.settings||{}),Boolean(replayState.busy),Boolean(replayState.loading)]);
+}
+function replayGallerySignature(){return JSON.stringify([replayState.clips,Boolean(replayState.busy)]);}
+function renderReplay(){
+  shell(replayViewBody(replayState.data,replayUi(),language,replayHelpers()));
+  replayStatusSig=replayStatusSignature();
+  replayGallerySig=replayGallerySignature();
+  replaySettingsSig=JSON.stringify(replayState.draft||null);
+}
+function applyReplayState(data,{forceDraft=false}={}){
+  if(!data||typeof data!=='object')return;
+  replayState.data=data;
+  replayState.loaded=true;
+  replayState.clips=Array.isArray(data.clips)?data.clips:[];
+  if(forceDraft||!replayState.settingsDirty||!replayState.draft)replayState.draft=replayDraftFromState(data.settings);
+  const ids=new Set(replayState.clips.map(clip=>String(clip?.id)));
+  for(const id of [...replayState.selected])if(!ids.has(id))replayState.selected.delete(id);
+}
+async function ensureReplay(force=false){
+  if(replayState.loading)return;
+  if(replayState.loaded&&!force)return;
+  replayState.loading=true;replayState.error='';
+  if(view==='replay'&&!replayState.data)renderReplay();
+  try{
+    applyReplayState(await json('/api/replay/state'),{forceDraft:!replayState.settingsDirty});
+  }catch(e){
+    replayState.error=e?.message||'Не удалось загрузить состояние откатов';
+    if(replayState.data)toast(replayState.error);
+  }
+  replayState.loading=false;
+  if(view==='replay')renderReplay();
+}
+async function pollReplay(){
+  if(document.hidden||view!=='replay'||replayState.polling||replayState.busy)return;
+  replayState.polling=true;
+  try{
+    const data=await json('/api/replay/state');
+    applyReplayState(data);
+    if(view==='replay')syncReplayDom();
+  }catch(e){
+    if(!replayState.data&&view==='replay'){replayState.error=e?.message||'Не удалось загрузить состояние откатов';renderReplay();}
+  }
+  replayState.polling=false;
+}
+function updateReplayStatus(){
+  if(view!=='replay'||!replayState.data)return;
+  const el=$('#replay-status');if(!el)return;
+  replayStatusSig=replayStatusSignature();
+  el.innerHTML=replayStatusBody(replayState.data,replayUi(),language,replayHelpers());
+  localize(el,language);
+}
+function updateReplayGallery(){
+  if(view!=='replay')return;
+  const el=$('#replay-gallery');if(!el)return;
+  replayGallerySig=replayGallerySignature();
+  el.innerHTML=replayClipsBody(replayState.clips,[...replayState.selected],language,replayHelpers(),{busy:Boolean(replayState.busy)});
+  localize(el,language);
+}
+function renderReplaySettingsPanel(){
+  if(view!=='replay')return;
+  const el=$('#replay-settings');if(!el)return;
+  replaySettingsSig=JSON.stringify(replayState.draft||null);
+  el.innerHTML=replaySettingsBody(replayState.data,replayState.draft||replayDraftFromState(replayState.data?.settings),language,replayHelpers(),replayUi());
+  localize(el,language);
+}
+function syncReplayDom(){
+  if(view!=='replay'||!replayState.data)return;
+  const statusEl=$('#replay-status');
+  if(statusEl){
+    const sig=replayStatusSignature();
+    if(sig!==replayStatusSig){
+      replayStatusSig=sig;
+      statusEl.innerHTML=replayStatusBody(replayState.data,replayUi(),language,replayHelpers());
+      localize(statusEl,language);
+    }else{
+      const buffer=statusEl.querySelector('[data-replay-buffer]');
+      if(buffer){const text=replayBufferText(replayState.data,language);if(buffer.textContent!==text)buffer.textContent=text;}
+    }
+  }
+  const galleryEl=$('#replay-gallery');
+  if(galleryEl){
+    const sig=replayGallerySignature();
+    if(sig!==replayGallerySig){
+      replayGallerySig=sig;
+      galleryEl.innerHTML=replayClipsBody(replayState.clips,[...replayState.selected],language,replayHelpers(),{busy:Boolean(replayState.busy)});
+      localize(galleryEl,language);
+    }
+  }
+  const settingsEl=$('#replay-settings');
+  if(settingsEl&&!replayState.settingsDirty&&replayState.draft&&!replayHotkeyCaptureActive()){
+    const sig=JSON.stringify(replayState.draft);
+    if(sig!==replaySettingsSig&&!settingsEl.contains(document.activeElement)){
+      replaySettingsSig=sig;
+      settingsEl.innerHTML=replaySettingsBody(replayState.data,replayState.draft,language,replayHelpers(),replayUi());
+      localize(settingsEl,language);
+    }
+  }
+}
+function replayHotkeyCaptureActive(){return replayState.hotkeyCapture?.active===true;}
+function syncReplayHotkeyUi(){
+  const panel=$('#replay-settings');if(!panel)return;
+  const capturing=replayHotkeyCaptureActive();
+  const error=replayState.hotkeyCapture?.error||'';
+  const draft=replayState.draft||replayDraftFromState(replayState.data?.settings);
+  const value=normalizeReplayHotkey(draft?.hotkey)||'F10';
+  const control=panel.querySelector('.replay-hotkey-control');if(control)control.classList.toggle('capturing',capturing);
+  const valueEl=panel.querySelector('[data-replay-hotkey-value]');
+  if(valueEl){if(valueEl.textContent!==value)valueEl.textContent=value;valueEl.classList.toggle('capturing',capturing);}
+  const btn=panel.querySelector('[data-action="replay-capture-hotkey"]');
+  if(btn){
+    const disabled=Boolean(replayState.busy)||replayState.data?.available===false;
+    btn.disabled=disabled&&!capturing;
+    btn.classList.toggle('capturing',capturing);
+    btn.setAttribute('aria-pressed',capturing?'true':'false');
+    const label=translate(capturing?'Нажмите клавишу или комбинацию…':'Выбрать',language);
+    if(btn.textContent!==label)btn.textContent=label;
+  }
+  const hint=panel.querySelector('[data-replay-hotkey-hint]');if(hint)hint.hidden=!capturing;
+  const errorEl=panel.querySelector('[data-replay-hotkey-error]');
+  if(errorEl){
+    const text=capturing?replayHotkeyErrorText(error,language):'';
+    if(errorEl.textContent!==text)errorEl.textContent=text;
+    errorEl.hidden=!text;
+  }
+}
+function stopReplayHotkeyCapture(){
+  document.removeEventListener('keydown',replayHotkeyKeydown,true);
+  if(replayHotkeyCaptureActive()||replayState.hotkeyCapture?.error)replayState.hotkeyCapture={active:false,error:''};
+  syncReplayHotkeyUi();
+}
+function startReplayHotkeyCapture(){
+  if(view!=='replay')return;
+  if(replayState.busy||replayState.data?.available===false)return;
+  if(replayHotkeyCaptureActive()){stopReplayHotkeyCapture();return;}
+  replayState.hotkeyCapture={active:true,error:''};
+  document.addEventListener('keydown',replayHotkeyKeydown,true);
+  syncReplayHotkeyUi();
+  const btn=$('#replay-settings [data-action="replay-capture-hotkey"]');if(btn)btn.focus();
+}
+function replayHotkeyKeydown(e){
+  if(!replayHotkeyCaptureActive()){document.removeEventListener('keydown',replayHotkeyKeydown,true);return;}
+  e.preventDefault();
+  e.stopPropagation();
+  if(typeof e.stopImmediatePropagation==='function')e.stopImmediatePropagation();
+  const result=replayHotkeyFromEvent(e);
+  const btn=()=>$('#replay-settings [data-action="replay-capture-hotkey"]');
+  if(result.ok){
+    replayState.hotkeyCapture={active:false,error:''};
+    document.removeEventListener('keydown',replayHotkeyKeydown,true);
+    updateReplayDraft('hotkey',result.hotkey);
+    syncReplayHotkeyUi();
+    btn()?.focus();
+    return;
+  }
+  if(result.error==='repeat'||result.error==='pending')return;
+  if(result.error==='cancel'){stopReplayHotkeyCapture();btn()?.focus();return;}
+  replayState.hotkeyCapture={active:true,error:result.error||'unsupported'};
+  syncReplayHotkeyUi();
+}
+function syncReplaySettingsState(){
+  const panel=$('#replay-settings');if(!panel)return;
+  const busy=Boolean(replayState.busy);
+  const disabled=busy||replayState.data?.available===false;
+  if(disabled&&replayHotkeyCaptureActive())stopReplayHotkeyCapture();
+  const save=panel.querySelector('[data-replay-save-settings]');if(save)save.disabled=!replayState.settingsDirty||disabled;
+  const mark=panel.querySelector('[data-replay-dirty]');if(mark)mark.hidden=!replayState.settingsDirty;
+  panel.querySelectorAll('[data-replay-folder-action]').forEach(btn=>{btn.disabled=disabled;});
+  panel.querySelectorAll('[data-replay-setting]').forEach(input=>{input.disabled=disabled;});
+  const captureBtn=panel.querySelector('[data-action="replay-capture-hotkey"]');
+  if(captureBtn)captureBtn.disabled=disabled&&!replayHotkeyCaptureActive();
+  syncReplayHotkeyUi();
+}
+function updateReplayDraft(key,value){
+  if(!replayState.draft)replayState.draft=replayDraftFromState(replayState.data?.settings);
+  if(key==='gameVolume'||key==='micVolume'){
+    const number=Math.max(0,Math.min(200,Math.round(Number(value)||0)));
+    replayState.draft=normalizeReplaySettings({...replayState.draft,[key]:number});
+    const out=$('#replay-settings [data-replay-volume-out="'+key+'"]');if(out)out.textContent=number+'%';
+  }else if(key==='outputDir'){
+    replayState.draft={...replayState.draft,outputDir:String(value??'')};
+  }else if(key==='captureMode'){
+    replayState.draft=normalizeReplaySettings({...replayState.draft,captureMode:String(value??'')});
+  }else if(key==='hotkey'){
+    replayState.draft=normalizeReplaySettings({...replayState.draft,hotkey:String(value??'')});
+  }else if(key==='autoStart'||key==='recordWithoutAlbion'){
+    replayState.draft=normalizeReplaySettings({...replayState.draft,[key]:value===true});
+  }else{
+    const numeric=['fps','resolution','durationSec'].includes(key);
+    replayState.draft=normalizeReplaySettings({...replayState.draft,[key]:numeric?Number(value):String(value??'')});
+  }
+  replayState.settingsDirty=true;
+  syncReplaySettingsState();
+}
+async function replayToggle(){
+  if(replayState.busy||replayState.data?.available===false)return;
+  const wasActive=replayActive(replayState.data);
+  replayState.busy=wasActive?'stop':'start';
+  updateReplayStatus();
+  try{
+    const data=await apiPost(wasActive?'/api/replay/stop':'/api/replay/start',{});
+    applyReplayState(data,{forceDraft:false});
+    toast(wasActive?'Откаты остановлены':'Откаты включены');
+  }catch(e){toast(e?.message||'Не удалось переключить откаты');}
+  replayState.busy='';
+  if(view==='replay')syncReplayDom();
+}
+async function replaySaveClip(){
+  if(replayState.busy||!replayActive(replayState.data))return;
+  replayState.busy='save';updateReplayStatus();
+  try{
+    const res=await apiPost('/api/replay/save',{});
+    if(res?.state)applyReplayState(res.state,{forceDraft:false});
+    if(res?.clip&&!replayState.clips.some(clip=>String(clip?.id)===String(res.clip.id))){
+      replayState.clips=[res.clip,...replayState.clips];
+      if(replayState.data)replayState.data={...replayState.data,clips:replayState.clips};
+    }
+    toast('Откат сохранён');
+  }catch(e){toast(e?.message||'Не удалось сохранить откат');}
+  replayState.busy='';
+  if(view==='replay')syncReplayDom();
+}
+async function replaySaveSettings(){
+  if(replayState.busy||!replayState.draft)return;
+  stopReplayHotkeyCapture();
+  const patch=normalizeReplaySettings(replayState.draft);
+  replayState.busy='settings';syncReplaySettingsState();updateReplayStatus();
+  try{
+    const data=await apiPost('/api/replay/settings',patch);
+    replayState.settingsDirty=false;
+    if(data&&typeof data==='object'&&('settings' in data||'available' in data))applyReplayState(data,{forceDraft:true});
+    else replayState.draft=patch;
+    toast('Настройки откатов сохранены');
+  }catch(e){toast(e?.message||'Не удалось сохранить настройки откатов');}
+  replayState.busy='';
+  if(view==='replay'){renderReplaySettingsPanel();updateReplayStatus();updateReplayGallery();}
+}
+async function replayChooseFolder(){
+  if(replayState.busy)return;
+  replayState.busy='folder';syncReplaySettingsState();updateReplayStatus();
+  try{
+    const res=await apiPost('/api/replay/choose-folder',{});
+    if(res&&typeof res.path==='string'&&res.path&&!res.cancelled){
+      replayState.draft={...normalizeReplaySettings(replayState.draft||replayState.data?.settings),outputDir:res.path};
+      const input=$('#replay-settings [data-replay-setting="outputDir"]');if(input)input.value=res.path;
+      replayState.settingsDirty=true;
+    }
+  }catch(e){toast(e?.message||'Не удалось выбрать папку');}
+  replayState.busy='';
+  syncReplaySettingsState();updateReplayStatus();
+}
+async function replayOpenFolder(){
+  if(replayState.busy)return;
+  const path=String(replayState.draft?.outputDir||replayState.data?.settings?.outputDir||'').trim();
+  replayState.busy='folder';syncReplaySettingsState();updateReplayStatus();
+  try{await apiPost('/api/replay/open-folder',path?{path}:{});}
+  catch(e){toast(e?.message||'Не удалось открыть папку');}
+  replayState.busy='';
+  syncReplaySettingsState();updateReplayStatus();
+}
+function syncReplayMergeButton(){
+  const el=$('#replay-gallery');if(!el)return;
+  const btn=el.querySelector('[data-replay-merge]');if(!btn)return;
+  let count=0;
+  for(const clip of replayState.clips)if(replayState.selected.has(String(clip?.id)))count++;
+  btn.disabled=count<2||Boolean(replayState.busy);
+  const label=btn.querySelector('[data-replay-merge-label]');
+  if(label)label.textContent=translate('Склеить выбранные',language)+' ('+count+')';
+}
+function toggleReplayClip(id,checked,card){
+  const key=String(id);
+  if(checked)replayState.selected.add(key);else replayState.selected.delete(key);
+  card?.classList.toggle('selected',Boolean(checked));
+  syncReplayMergeButton();
+}
+async function replayMerge(){
+  if(replayState.busy)return;
+  const ids=[...replayState.selected];
+  if(ids.length<2){toast('Выберите минимум два клипа');return;}
+  replayState.busy='merge';updateReplayStatus();updateReplayGallery();
+  try{
+    const res=await apiPost('/api/replay/clips/merge',{ids});
+    if(Array.isArray(res?.clips))replayState.clips=res.clips;
+    else if(res?.clip)replayState.clips=[res.clip,...replayState.clips.filter(clip=>!ids.includes(String(clip?.id)))];
+    replayState.selected.clear();
+    if(replayState.data)replayState.data={...replayState.data,clips:replayState.clips};
+    toast('Клипы склеены');
+  }catch(e){toast(e?.message||'Не удалось склеить клипы');}
+  replayState.busy='';
+  if(view==='replay'){updateReplayStatus();updateReplayGallery();}
+}
+function openReplayDelete(id){
+  const clip=replayClip(id);if(!clip)return;
+  replayState.pendingDelete=String(clip.id);
+  modal('Удалить клип',replayDeleteModalBody(clip,language,replayHelpers()),'replay-delete','replay-modal replay-confirm-modal');
+}
+async function submitReplayDelete(){
+  if(replayState.busy)return;
+  const id=replayState.pendingDelete;replayState.pendingDelete='';
+  if(!id){closeModal();return;}
+  replayState.busy='delete';
+  const btn=$('#modal-root [type="submit"]');if(btn)btn.disabled=true;
+  try{
+    const res=await apiDelete('/api/replay/clips/'+encodeURIComponent(id));
+    if(Array.isArray(res?.clips))replayState.clips=res.clips;
+    else replayState.clips=replayState.clips.filter(clip=>String(clip?.id)!==String(id));
+    replayState.selected.delete(String(id));
+    if(replayState.data)replayState.data={...replayState.data,clips:replayState.clips};
+    replayState.busy='';
+    closeModal();
+    if(view==='replay')updateReplayGallery();
+    toast('Клип удалён');
+  }catch(e){
+    replayState.busy='';
+    if(btn)btn.disabled=false;
+    toast(e?.message||'Не удалось удалить клип');
+  }
+}
+function replayPlayerDestroy(){
+  const player=replayState.player;
+  if(!player)return;
+  replayState.player=null;
+  try{player.video?.pause();}catch{}
+  for(const off of player.cleanup||[]){try{off();}catch{}}
+  try{if(player.video){player.video.removeAttribute('src');player.video.load?.();}}catch{}
+}
+function replayCurrentTime(){
+  const video=replayState.player?.video;
+  return video&&Number.isFinite(video.currentTime)?video.currentTime:0;
+}
+function mountReplayPlayer(clip){
+  replayPlayerDestroy();
+  const root=$('#modal-root [data-replay-player]');
+  if(!root)return;
+  const video=root.querySelector('video');
+  if(!video)return;
+  const cleanup=[];
+  const on=(el,type,fn,opts)=>{if(!el)return;el.addEventListener(type,fn,opts);cleanup.push(()=>el.removeEventListener(type,fn,opts));};
+  const ui={
+    timeline:root.querySelector('[data-replay-timeline]'),
+    fill:root.querySelector('[data-replay-fill]'),
+    buffer:root.querySelector('[data-replay-buffer-bar]'),
+    thumb:root.querySelector('[data-replay-thumb]'),
+    current:root.querySelector('[data-replay-current]'),
+    duration:root.querySelector('[data-replay-duration]'),
+    toggle:root.querySelector('[data-replay-toggle]'),
+    mute:root.querySelector('[data-replay-mute-btn]'),
+    volume:root.querySelector('[data-replay-volume]'),
+    rate:root.querySelector('[data-replay-rate]'),
+    fullscreen:root.querySelector('[data-replay-fullscreen]'),
+    error:root.querySelector('[data-replay-video-error]')
+  };
+  const duration=()=>{const value=Number(video.duration);return Number.isFinite(value)&&value>0?value:replayClipDuration(clip);};
+  const clampTime=value=>Math.max(0,Math.min(Math.max(0,duration()||0),Number(value)||0));
+  const paint=()=>{
+    const total=duration();
+    const current=clampTime(video.currentTime||0);
+    const ratio=total>0?current/total:0;
+    if(ui.fill)ui.fill.style.width=(ratio*100)+'%';
+    if(ui.thumb)ui.thumb.style.left=(ratio*100)+'%';
+    if(ui.current)ui.current.textContent=formatReplayClock(current);
+    if(ui.duration)ui.duration.textContent=formatReplayClock(total);
+    if(ui.timeline)ui.timeline.setAttribute('aria-valuenow',String(Math.round(ratio*100)));
+    let buffered=0;
+    try{if(video.buffered&&video.buffered.length)buffered=video.buffered.end(video.buffered.length-1);}catch{}
+    if(ui.buffer)ui.buffer.style.width=(total>0?Math.min(1,buffered/total)*100:0)+'%';
+  };
+  const syncPlayState=()=>{
+    const playing=!video.paused&&!video.ended;
+    root.classList.toggle('playing',playing);
+    if(ui.toggle){
+      const label=translate(playing?'Поставить на паузу':'Воспроизвести',language);
+      ui.toggle.title=label;ui.toggle.setAttribute('aria-label',label);
+    }
+  };
+  const syncMuteState=()=>{root.classList.toggle('muted',video.muted||video.volume===0);};
+  const togglePlay=()=>{
+    if(video.paused||video.ended){const promise=video.play();if(promise&&typeof promise.catch==='function')promise.catch(()=>{});}
+    else video.pause();
+  };
+  const paintProgress=(value)=>{
+    const total=duration();
+    const current=clampTime(value);
+    const ratio=total>0?current/total:0;
+    if(ui.fill)ui.fill.style.width=(ratio*100)+'%';
+    if(ui.thumb)ui.thumb.style.left=(ratio*100)+'%';
+    if(ui.current)ui.current.textContent=formatReplayClock(current);
+    if(ui.timeline)ui.timeline.setAttribute('aria-valuenow',String(Math.round(ratio*100)));
+  };
+  const seekTo=(value)=>{
+    const total=duration();
+    if(!(total>0))return;
+    const next=clampTime(value);
+    try{video.currentTime=next;}catch{}
+    paintProgress(next);
+  };
+  const seekFromPointer=(event)=>{
+    if(!ui.timeline)return;
+    const rect=ui.timeline.getBoundingClientRect();
+    const total=duration();
+    if(!(rect.width>0)||!(total>0))return;
+    const ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+    const next=ratio*total;
+    try{video.currentTime=next;}catch{}
+    paintProgress(next);
+  };
+  let dragging=false;
+  on(ui.timeline,'pointerdown',event=>{
+    if(event.button!==undefined&&event.button!==0)return;
+    dragging=true;
+    try{ui.timeline.setPointerCapture?.(event.pointerId);}catch{}
+    seekFromPointer(event);
+    event.preventDefault();
+  });
+  on(ui.timeline,'pointermove',event=>{if(dragging)seekFromPointer(event);});
+  const endDrag=event=>{if(!dragging)return;dragging=false;try{ui.timeline.releasePointerCapture?.(event.pointerId);}catch{}};
+  on(ui.timeline,'pointerup',endDrag);
+  on(ui.timeline,'pointercancel',endDrag);
+  on(ui.timeline,'keydown',event=>{
+    const total=duration();if(!(total>0))return;
+    const step=event.shiftKey?1:5;
+    let next=null;
+    if(event.key==='ArrowLeft'||event.key==='ArrowDown')next=clampTime((video.currentTime||0)-step);
+    else if(event.key==='ArrowRight'||event.key==='ArrowUp')next=clampTime((video.currentTime||0)+step);
+    else if(event.key==='Home')next=0;
+    else if(event.key==='End')next=total;
+    else if(event.key===' '||event.key==='Enter'){event.preventDefault();togglePlay();return;}
+    if(next===null)return;
+    event.preventDefault();seekTo(next);
+  });
+  on(ui.toggle,'click',event=>{event.preventDefault();togglePlay();});
+  on(video,'click',()=>togglePlay());
+  on(ui.mute,'click',event=>{
+    event.preventDefault();
+    video.muted=!video.muted;
+    if(!video.muted&&video.volume===0){video.volume=0.5;if(ui.volume)ui.volume.value='50';}
+    syncMuteState();
+  });
+  on(ui.volume,'input',()=>{
+    const value=Math.max(0,Math.min(100,Number(ui.volume.value)||0));
+    video.volume=value/100;
+    video.muted=value===0;
+    syncMuteState();
+  });
+  on(ui.rate,'change',()=>{
+    const rate=Number(ui.rate.value);
+    if(Number.isFinite(rate)&&rate>0)video.playbackRate=rate;
+  });
+  on(ui.fullscreen,'click',event=>{
+    event.preventDefault();
+    if(document.fullscreenElement){void document.exitFullscreen?.();return;}
+    if(typeof root.requestFullscreen==='function'){const promise=root.requestFullscreen();if(promise&&typeof promise.catch==='function')promise.catch(()=>{});}
+  });
+  on(video,'loadedmetadata',paint);
+  on(video,'durationchange',paint);
+  on(video,'timeupdate',paint);
+  on(video,'progress',paint);
+  on(video,'play',syncPlayState);
+  on(video,'pause',syncPlayState);
+  on(video,'ended',syncPlayState);
+  on(video,'volumechange',syncMuteState);
+  on(video,'error',()=>{
+    if(!ui.error)return;
+    ui.error.hidden=false;
+    ui.error.textContent=translate('Не удалось открыть видео',language);
+  });
+  video.playbackRate=Number(ui.rate?.value)||1;
+  video.volume=1;
+  video.muted=false;
+  syncPlayState();
+  syncMuteState();
+  paint();
+  replayState.player={video,root,cleanup};
+}
+function openReplayPlayer(id){
+  const clip=replayClip(id);if(!clip)return;
+  modal(clip.fileName||translate('Клип',language),replayPlayerModalBody(clip,language,replayHelpers()),'','replay-modal replay-player-modal');
+  mountReplayPlayer(clip);
+}
+function replayTrimDuration(){
+  const trim=replayState.trim;if(!trim)return 0;
+  const clip=replayClip(trim.clipId);
+  return clip?replayClipDuration(clip):0;
+}
+function replayTrimInput(which){return $('#modal-root [data-replay-bound="'+which+'"]');}
+function replayRoundTime(value,digits=3){const factor=10**digits;return Math.round((Number(value)||0)*factor)/factor;}
+function showReplayTrimError(message){
+  const el=$('#modal-root [data-replay-trim-error]');
+  if(el){el.hidden=false;el.textContent=translate(message,language);}
+  toast(message);
+}
+function clearReplayTrimError(){
+  const el=$('#modal-root [data-replay-trim-error]');if(el){el.hidden=true;el.textContent='';}
+}
+function setReplayTrimBusy(busy){
+  const btn=$('#modal-root [data-replay-trim-submit]');if(btn)btn.disabled=Boolean(busy);
+}
+function syncReplayTrimUi(){
+  const trim=replayState.trim;if(!trim)return;
+  const root=$('#modal-root [data-replay-trim-panel]');if(!root)return;
+  const length=Math.max(0,(Number(trim.endSec)||0)-(Number(trim.startSec)||0));
+  const lengthEl=root.querySelector('[data-replay-trim-length]');if(lengthEl)lengthEl.textContent=formatReplaySeconds(length,language);
+  const endBtn=root.querySelector('[data-replay-cut-end]');if(endBtn)endBtn.disabled=trim.pendingStart===null||trim.pendingStart===undefined;
+  const statusEl=root.querySelector('[data-replay-cut-status]');if(statusEl)statusEl.textContent=replayTrimCutStatusText(trim,language);
+  const startInput=replayTrimInput('start');if(startInput&&document.activeElement!==startInput)startInput.value=String(Math.round((Number(trim.startSec)||0)*100)/100);
+  const endInput=replayTrimInput('end');if(endInput&&document.activeElement!==endInput)endInput.value=String(Math.round((Number(trim.endSec)||0)*100)/100);
+}
+function renderReplayTrimCuts(){
+  const list=$('#modal-root [data-replay-cuts-list]');if(!list||!replayState.trim)return;
+  list.innerHTML=replayTrimCutsHtml(replayState.trim,language,replayHelpers());
+  localize(list,language);
+}
+function updateReplayTrimBound(which,value,commit=false){
+  const trim=replayState.trim;if(!trim)return;
+  const duration=replayTrimDuration();
+  const number=Number(String(value??'').replace(',','.'));
+  if(!Number.isFinite(number)){
+    if(commit){const input=replayTrimInput(which);if(input)input.value=String(Math.round((which==='start'?trim.startSec:trim.endSec)*100)/100);}
+    return;
+  }
+  const clamped=Math.max(0,Math.min(duration,Math.round(number*100)/100));
+  if(which==='start')trim.startSec=clamped;else trim.endSec=clamped;
+  trim.pendingStart=null;
+  if(commit){const input=replayTrimInput(which);if(input)input.value=String(clamped);}
+  clearReplayTrimError();
+  syncReplayTrimUi();
+}
+function pickReplayTrimTime(which){
+  const trim=replayState.trim;if(!trim)return;
+  const duration=replayTrimDuration();
+  const current=Math.round(Math.max(0,Math.min(duration,replayCurrentTime()))*100)/100;
+  if(which==='start'){
+    if(current>=trim.endSec){toast('Начало должно быть меньше конца');return;}
+    trim.startSec=current;
+  }else{
+    if(current<=trim.startSec){toast('Конец должен быть позже начала');return;}
+    trim.endSec=current;
+  }
+  const input=replayTrimInput(which);if(input)input.value=String(current);
+  clearReplayTrimError();
+  syncReplayTrimUi();
+}
+function startReplayCut(){
+  const trim=replayState.trim;if(!trim)return;
+  const from=Math.min(Number(trim.startSec)||0,Number(trim.endSec)||0);
+  const to=Math.max(Number(trim.startSec)||0,Number(trim.endSec)||0);
+  if(!(to-from>0.1)){toast('Проверьте начало и конец обрезки');return;}
+  const current=replayRoundTime(replayCurrentTime(),3);
+  if(current<from-0.01||current>to-0.01){toast('Перемотайте видео внутрь выбранного диапазона');return;}
+  trim.pendingStart=Math.max(from,Math.min(to,current));
+  clearReplayTrimError();
+  syncReplayTrimUi();
+}
+function endReplayCut(){
+  const trim=replayState.trim;if(!trim)return;
+  if(trim.pendingStart===null||trim.pendingStart===undefined){toast('Сначала нажмите «Начать вырезку с текущего»');return;}
+  const from=Math.max(0,Number(trim.startSec)||0);
+  const to=Math.max(from,Number(trim.endSec)||0);
+  const current=Math.max(from,Math.min(to,replayRoundTime(replayCurrentTime(),3)));
+  if(current<=trim.pendingStart+0.05){toast('Конец вырезки должен быть позже начала');return;}
+  trim.cuts=[...(Array.isArray(trim.cuts)?trim.cuts:[]),{startSec:replayRoundTime(trim.pendingStart,3),endSec:replayRoundTime(current,3)}];
+  trim.pendingStart=null;
+  clearReplayTrimError();
+  renderReplayTrimCuts();
+  syncReplayTrimUi();
+}
+function removeReplayCut(index){
+  const trim=replayState.trim;if(!trim||!Array.isArray(trim.cuts))return;
+  trim.cuts=trim.cuts.filter((_,position)=>position!==index);
+  clearReplayTrimError();
+  renderReplayTrimCuts();
+}
+function openReplayTrim(id){
+  const clip=replayClip(id);if(!clip)return;
+  const duration=replayClipDuration(clip);
+  if(!(duration>0)){toast('Не удалось прочитать длительность клипа');return;}
+  replayState.trim={clipId:String(clip.id),startSec:0,endSec:duration,muteAudio:false,cuts:[],pendingStart:null,applying:false};
+  modal('Монтаж клипа',replayTrimModalBody(clip,{...replayState.trim},language,replayHelpers()),'replay-trim','replay-modal replay-trim-modal');
+  mountReplayPlayer(clip);
+}
+async function submitReplayTrim(){
+  const trim=replayState.trim;if(!trim||trim.applying)return;
+  const clip=replayClip(trim.clipId);if(!clip){showReplayTrimError('Клип не найден');return;}
+  const duration=replayClipDuration(clip);
+  if(!(duration>0)){showReplayTrimError('Не удалось прочитать длительность клипа');return;}
+  const start=Math.max(0,Math.min(duration,Math.round((Number(trim.startSec)||0)*1000)/1000));
+  const end=Math.max(0,Math.min(duration,Math.round((Number(trim.endSec)||0)*1000)/1000));
+  if(!(end-start>=0.1)){showReplayTrimError('Начало должно быть меньше конца');return;}
+  const audioCuts=[];
+  for(const cut of Array.isArray(trim.cuts)?trim.cuts:[]){
+    const from=Math.max(start,Number(cut?.startSec)||0);
+    const to=Math.min(end,Number(cut?.endSec)||0);
+    if(to-from>0.05)audioCuts.push({startSec:Math.round(from*1000)/1000,endSec:Math.round(to*1000)/1000});
+  }
+  trim.applying=true;clearReplayTrimError();setReplayTrimBusy(true);
+  try{
+    const res=await apiPost('/api/replay/clips/'+encodeURIComponent(String(clip.id))+'/trim',{startSec:Math.round(start*1000)/1000,endSec:Math.round(end*1000)/1000,muteAudio:trim.muteAudio===true,audioCuts});
+    if(Array.isArray(res?.clips))replayState.clips=res.clips;
+    else if(res?.clip)replayState.clips=[res.clip,...replayState.clips];
+    if(replayState.data)replayState.data={...replayState.data,clips:replayState.clips};
+    replayState.busy='';
+    closeModal();
+    if(view==='replay'){updateReplayStatus();updateReplayGallery();}
+    toast('Копия клипа сохранена');
+  }catch(e){
+    trim.applying=false;
+    setReplayTrimBusy(false);
+    showReplayTrimError(e?.message||'Не удалось обрезать клип');
+  }
+}
 async function pollOverlayView(){
   if(document.hidden||view!=='overlay'||!overlayState.config)return;
+  const windowId=overlayState.selectedWindowId||'main';
   try{
-    const snapshot=await json('/api/overlay/snapshot');
-    if(view!=='overlay'||!overlayState.config)return;
+    const snapshot=await json('/api/overlay/snapshot?window='+encodeURIComponent(windowId));
+    if(view!=='overlay'||!overlayState.config||overlayState.selectedWindowId!==windowId)return;
     const cfg=snapshot?.config;if(!cfg)return;
     const active=snapshot?.move?.active===true;
-    const shape=x=>JSON.stringify({...x,x:0,y:0});
+    const shape=x=>JSON.stringify({...x,x:0,y:0,windows:Array.isArray(x?.windows)?x.windows.map(w=>({...w,x:0,y:0})):undefined});
     const nextMove=cfg.enabled?active:false;
     const cs=snapshot?.capture||capture.data;
     const nextCaptureShape=overlayCaptureShape(cs);
+    const before=overlayState.selectedWindowId;
     const changed=nextMove!==overlayState.move||shape(cfg)!==shape(overlayState.config)||nextCaptureShape!==overlayState.captureShape;
-    overlayState.config=cfg;
-    setBuffAlertSetting(cfg);
+    applyOverlayConfig(cfg);
+    setBuffAlertSetting(overlayState.config);
     overlayState.move=nextMove;
     overlayState.capture=cs;
     overlayState.captureShape=nextCaptureShape;
-    if(changed)renderOverlay();
+    if(changed||before!==overlayState.selectedWindowId)renderOverlay();
   }catch{}
 }
 function startRoutePolling(){startAdaptivePolling(routePoll,()=>{if(!document.hidden&&view==='routes')return pollRouteLive();},()=>perfDelay(perfPrefs,'route'));}
 function startOverlayViewPolling(){startAdaptivePolling(overlayViewPoll,()=>pollOverlayView(),()=>perfDelay(perfPrefs,'ui'));}
 function startClickerPolling(){startAdaptivePolling(clickerPoll,()=>pollClickerRecording(),()=>600);}
+function startReplayPolling(){startAdaptivePolling(replayPoll,()=>{if(!document.hidden&&view==='replay')return pollReplay();},()=>1600);}
 function syncViewPolling(){
   const hidden=document.hidden;
   if(hidden)stopAdaptivePolling(capture);else startCapturePolling();
@@ -3542,9 +4347,10 @@ function syncViewPolling(){
   if(!hidden&&view==='routes')startRoutePolling();else stopAdaptivePolling(routePoll);
   if(!hidden&&view==='overlay')startOverlayViewPolling();else stopAdaptivePolling(overlayViewPoll);
   if(!hidden&&view==='macros'&&macrosAvailable())startClickerPolling();else stopAdaptivePolling(clickerPoll);
+  if(!hidden&&view==='replay')startReplayPolling();else stopAdaptivePolling(replayPoll);
 }
 function stopLivePolling(){
-  stopAdaptivePolling(capture);stopAdaptivePolling(tradesState);stopAdaptivePolling(routePoll);stopAdaptivePolling(overlayViewPoll);stopAdaptivePolling(clickerPoll);
+  stopAdaptivePolling(capture);stopAdaptivePolling(tradesState);stopAdaptivePolling(routePoll);stopAdaptivePolling(overlayViewPoll);stopAdaptivePolling(clickerPoll);stopAdaptivePolling(replayPoll);
 }
 let lastResumeAt=0,lastDiscordRefreshAt=0;
 function resumeLivePolling(force=false){
@@ -3558,12 +4364,13 @@ function resumeLivePolling(force=false){
   if(view==='trades')refreshTradesNow();
   else if(view==='routes')void pollRouteLive();
   else if(view==='overlay')void pollOverlayView();
+  else if(view==='replay')void pollReplay();
   else if(view==='macros')void pollClickerRecording();
   void refreshBuffAlertSetting();
   if(force||now-lastDiscordRefreshAt>10*60*1000){lastDiscordRefreshAt=now;void refreshDiscordLink();}
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){stopLivePolling();return;}
+  if(document.hidden){stopReplayHotkeyCapture();stopLivePolling();return;}
   resumeLivePolling(true);
   void pollSync();
 });

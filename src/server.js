@@ -1,7 +1,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import { existsSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { createDiscordPresence } from './discord-presence.js';
 import { createDiscordGate } from './discord-gate.js';
 import { createMetaBuildsService, normalizeWeapon, FILTERS as META_FILTERS } from './meta-builds.js';
 import { createRoutePlannerService, createTraversalRecorder } from './route-planner.js';
+import { createReplayService, parseByteRange, ReplayError } from './replay-service.js';
 import { collectBuffAlerts, buffAlertText } from './buff-alert.js';
 import { normalizeLanguage } from './i18n.js';
 
@@ -142,6 +143,10 @@ const routePlanner=createRoutePlannerService({
   zones: avalonZoneNames.length ? avalonZoneNames : null
 });
 traversalRecorder=createTraversalRecorder({planner:routePlanner});
+const replay=createReplayService({
+  rootDir:projectRoot,
+  configPath:process.env.AO_LIANA_REPLAY_CONFIG || (process.env.AVALON_DISABLE_REFRESH==='1' ? '' : legacyDataPath('replay.json'))
+});
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -180,6 +185,7 @@ const files = new Map([
   ,['/data/city-bonuses.json', ['data/city-bonuses.json', 'application/json']]
   ,['/data/spells.json', ['data/spell-effects.json', 'application/json']]
   ,['/data/world-zones.json', ['data/world-zones.json', 'application/json']]
+  ,['/replay-view.js', ['replay-view.js', 'text/javascript; charset=utf-8']]
 ]);
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -262,6 +268,42 @@ function readBinaryBody(req, limit) {
     req.on('error', error => { if (!done) { done = true; reject(error); } });
   });
 }
+function sendReplayError(res, error) {
+  const code = typeof error?.code === 'string' ? error.code : 'replay_failed';
+  const status = Number.isInteger(error?.status) ? error.status : 500;
+  return send(res, status, { ok: false, error: code, message: String(error?.message || '') });
+}
+function decodeReplayId(segment) {
+  try { return decodeURIComponent(segment); } catch { throw new ReplayError('invalid_id', 'Некорректный идентификатор клипа', 400); }
+}
+function sendReplayFile(req, res, id) {
+  let file;
+  try { file = replay.clipFile(id); }
+  catch (error) { return sendReplayError(res, error); }
+  const range = parseByteRange(req.headers.range, file.size);
+  const baseHeaders = {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store'
+  };
+  if (range.type === 'unsatisfiable') {
+    res.writeHead(416, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Content-Range': `bytes */${file.size}` });
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ ok: false, error: 'range_not_satisfiable', message: 'Недопустимый диапазон' }));
+    return;
+  }
+  const partial = range.type === 'range';
+  const start = partial ? range.start : 0;
+  const end = partial ? range.end : Math.max(0, file.size - 1);
+  const length = file.size === 0 ? 0 : end - start + 1;
+  const headers = { ...baseHeaders, 'Content-Length': String(length) };
+  if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${file.size}`;
+  res.writeHead(partial ? 206 : 200, headers);
+  if (req.method === 'HEAD' || file.size === 0) { res.end(); return; }
+  const stream = createReadStream(file.file, { start, end });
+  stream.on('error', () => { try { res.destroy(); } catch {} });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
+}
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -273,8 +315,10 @@ const server = http.createServer(async (req, res) => {
     const isRoutes = url.pathname === '/api/routes' || url.pathname.startsWith('/api/routes/');
     const isClient = url.pathname.startsWith('/api/client/');
     const isDiscordGate = url.pathname === '/api/discord/gate' || url.pathname.startsWith('/api/discord/gate/');
-    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate))) return send(res, 405, { error: 'Метод не поддерживается' });
-    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate) {
+    const isReplay = url.pathname === '/api/replay' || url.pathname.startsWith('/api/replay/');
+    const replayExtra = isReplay && (req.method === 'HEAD' || req.method === 'DELETE');
+    if (req.method !== 'GET' && !(req.method === 'POST' && (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate || isReplay)) && !replayExtra) return send(res, 405, { error: 'Метод не поддерживается' });
+    if (isCapture || isOverlay || isTrades || isDesktop || isUpdate || isRoutes || isClient || isDiscordGate || isReplay) {
       if (req.method === 'POST') {
         const site = req.headers['sec-fetch-site'];
         if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Доступ запрещён' });
@@ -324,6 +368,41 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && url.pathname === '/api/discord/gate/dismiss') return send(res, 200, discordGate.dismiss());
         if (req.method === 'POST' && url.pathname === '/api/discord/gate/confirm') return send(res, 200, discordGate.confirm());
         return send(res, 404, { error: 'Маршрут не найден' });
+      }
+      if (isReplay) {
+        try {
+          if (req.method === 'GET' && url.pathname === '/api/replay/state') return send(res, 200, await replay.state());
+          if (req.method === 'GET' && url.pathname === '/api/replay/devices') return send(res, 200, await replay.devices());
+          if (req.method === 'POST' && url.pathname === '/api/replay/settings') return send(res, 200, await replay.updateSettings(body));
+          if (req.method === 'POST' && url.pathname === '/api/replay/start') return send(res, 200, await replay.start());
+          if (req.method === 'POST' && url.pathname === '/api/replay/stop') return send(res, 200, await replay.stop());
+          if (req.method === 'POST' && url.pathname === '/api/replay/save') {
+            const saved = await replay.saveClip(body.durationSec);
+            return send(res, 200, { ok: true, clip: saved.clip, state: saved.state });
+          }
+          if (req.method === 'GET' && url.pathname === '/api/replay/clips') return send(res, 200, { clips: await replay.listClips() });
+          if (req.method === 'POST' && url.pathname === '/api/replay/clips/merge') {
+            const merged = await replay.mergeClips(body.ids, body.name);
+            return send(res, 200, { ok: true, clip: merged.clip, clips: merged.clips });
+          }
+          if (req.method === 'POST' && url.pathname === '/api/replay/choose-folder') return send(res, 200, await replay.chooseFolder());
+          if (req.method === 'POST' && url.pathname === '/api/replay/open-folder') return send(res, 200, await replay.openFolder(body.path));
+          const replayFile = url.pathname.match(/^\/api\/replay\/clips\/([^/]+)\/file$/);
+          if (replayFile && (req.method === 'GET' || req.method === 'HEAD')) return sendReplayFile(req, res, decodeReplayId(replayFile[1]));
+          const replayTrim = url.pathname.match(/^\/api\/replay\/clips\/([^/]+)\/trim$/);
+          if (replayTrim && req.method === 'POST') {
+            const trimmed = await replay.trimClip(decodeReplayId(replayTrim[1]), body);
+            return send(res, 200, { ok: true, clip: trimmed.clip, clips: trimmed.clips });
+          }
+          const replayClip = url.pathname.match(/^\/api\/replay\/clips\/([^/]+)$/);
+          if (replayClip && req.method === 'DELETE') {
+            const removed = await replay.deleteClip(decodeReplayId(replayClip[1]));
+            return send(res, 200, { ok: true, clips: removed.clips });
+          }
+          return send(res, 404, { ok: false, error: 'not_found', message: 'Маршрут не найден' });
+        } catch (error) {
+          return sendReplayError(res, error);
+        }
       }
       if (isDesktop) {
         if (req.method === 'GET' && url.pathname === '/api/desktop/settings') return send(res, 200, desktop.get());
@@ -435,7 +514,9 @@ const server = http.createServer(async (req, res) => {
       if (isOverlay) {
         if (req.method === 'GET' && url.pathname === '/api/overlay/config') return send(res, 200, overlay.get());
         if (req.method === 'GET' && url.pathname === '/api/overlay/snapshot') {
-          const base = { config: overlay.get(), move: overlay.move() };
+          const config = overlay.windowConfig(url.searchParams.get('window'));
+          const windowId = config.windowId;
+          const base = { config, windowId, move: overlay.move(windowId) };
           if (url.searchParams.get('light') === '1') return send(res, 200, base);
           return send(res, 200, {
             ...base,
@@ -446,7 +527,7 @@ const server = http.createServer(async (req, res) => {
           });
         }
         if (req.method === 'GET' && url.pathname === '/api/overlay/live') return send(res, 200, { ...overlay.live(), buffs: capture.buffs(), routeRev: routePlanner.revision() });
-        if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move());
+        if (req.method === 'GET' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.move(url.searchParams.get('window') || 'main'));
         if (req.method === 'POST' && url.pathname === '/api/overlay/config') {
           const before = overlay.get();
           const wasEnabled = before.enabled;
@@ -461,7 +542,7 @@ const server = http.createServer(async (req, res) => {
           traversalRecorder.detect({ zone: kind === 'avalon' ? detected.zone : body.zone, kind, closesInMs: Number.isFinite(closesInMs) && closesInMs > 0 ? closesInMs : 0 });
           return send(res, 200, { ...detected, kind });
         }
-        if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active));
+        if (req.method === 'POST' && url.pathname === '/api/overlay/move') return send(res, 200, overlay.setMove(body.active, typeof body.windowId === 'string' && body.windowId ? body.windowId : 'main'));
         return send(res, 404, { error: 'Маршрут не найден' });
       }
       if (req.method === 'GET' && url.pathname === '/api/capture/state') return send(res, 200, withNpcap(capture.state()));
@@ -585,6 +666,7 @@ server.listen(port, '127.0.0.1', () => {
   macroSettings.signal();
   if (DESKTOP_MODE) void discordGate.start();
   if (captureDesired) ensureCapture(true);
+  void Promise.resolve(replay.autoStart()).catch(() => {});
 });
 // Keep live capture alive for overlays and session stats; a manual stop stays stopped.
 const captureWatch = setInterval(() => {
@@ -608,4 +690,4 @@ const alertWatch = setInterval(() => {
   }
 }, 1000);
 alertWatch.unref?.();
-server.on('close',()=>{clearInterval(captureWatch);clearInterval(alertWatch);sync.stop();capture.destroy();npcapInstaller.destroy();});
+server.on('close',()=>{clearInterval(captureWatch);clearInterval(alertWatch);sync.stop();capture.destroy();npcapInstaller.destroy();replay.destroy();});

@@ -4131,20 +4131,13 @@ internal sealed class AtlasWindow : Form
     private readonly Label status;
     private Process server;
     private CoreWebView2Environment environment;
-    private volatile OverlayWindow overlay;
+    private readonly Dictionary<string, OverlayWindow> overlays = new Dictionary<string, OverlayWindow>();
+    private readonly Dictionary<string, string> pendingOverlaySignals = new Dictionary<string, string>();
     private BuffAlertWindow buffAlert;
     private DiscordGateWindow discordGate;
     private readonly MacroEngine macroEngine = new MacroEngine(AtlasWindow.Port);
     private bool pendingDiscordGate;
     private PortalDetector detector;
-    private string pendingCorner;
-    private bool pendingMove;
-    private bool pendingHidden;
-    private double pendingOpacity = 0.85;
-    private double pendingScaleX = 1.0;
-    private double pendingScaleY = 1.0;
-    private int? pendingX;
-    private int? pendingY;
     private volatile bool closing;
     private readonly DesktopConfig desktopConfig;
     private readonly EventWaitHandle showEvent;
@@ -4222,8 +4215,11 @@ internal sealed class AtlasWindow : Form
     {
         base.OnActivated(e);
         if (closing) return;
-        OverlayWindow activeOverlay = overlay;
-        if (activeOverlay != null && !activeOverlay.IsDisposed) activeOverlay.OnAppActivated();
+        foreach (KeyValuePair<string, OverlayWindow> pair in new List<KeyValuePair<string, OverlayWindow>>(overlays))
+        {
+            OverlayWindow activeOverlay = pair.Value;
+            if (activeOverlay != null && !activeOverlay.IsDisposed) activeOverlay.OnAppActivated();
+        }
         DiscordGateWindow activeGate = discordGate;
         if (activeGate != null && !activeGate.IsDisposed) activeGate.OnAppActivated();
     }
@@ -4265,7 +4261,14 @@ internal sealed class AtlasWindow : Form
         closing = true;
         DisableTray();
         if (detector != null) { try { detector.Dispose(); } catch { } detector = null; }
-        if (overlay != null) { try { overlay.Close(); } catch { } }
+        foreach (KeyValuePair<string, OverlayWindow> pair in new List<KeyValuePair<string, OverlayWindow>>(overlays))
+        {
+            OverlayWindow window = pair.Value;
+            if (window == null) continue;
+            try { if (!window.IsDisposed) window.Close(); } catch { }
+        }
+        overlays.Clear();
+        pendingOverlaySignals.Clear();
         if (buffAlert != null) { try { buffAlert.Close(); } catch { } buffAlert = null; }
         if (discordGate != null) { try { discordGate.CloseForExit(); } catch { } discordGate = null; }
         try { macroEngine.Dispose(); } catch { }
@@ -4592,14 +4595,27 @@ internal sealed class AtlasWindow : Form
             detector = new PortalDetector(
                 delegate
                 {
-                    OverlayWindow current = overlay;
-                    return current != null && current.IsActive ? (Rectangle?)current.BoundsSnapshot : (Rectangle?)null;
+                    Rectangle? union = null;
+                    foreach (KeyValuePair<string, OverlayWindow> pair in overlays)
+                    {
+                        OverlayWindow current = pair.Value;
+                        if (current == null || current.IsDisposed || !current.IsActive) continue;
+                        Rectangle bounds = current.BoundsSnapshot;
+                        if (bounds.Width <= 0 || bounds.Height <= 0) continue;
+                        union = union.HasValue ? Rectangle.Union(union.Value, bounds) : bounds;
+                    }
+                    return union;
                 },
                 Path.Combine(baseDir, "app", "overlay-ocr.ps1"),
                 Path.Combine(baseDir, "app", "data", "zones.json"),
                 Path.Combine(baseDir, "app", "data", "world-zones.json"),
                 Port);
-            if (pendingCorner != null) ShowOverlay(pendingCorner, pendingX, pendingY, pendingMove, pendingHidden, pendingScaleX, pendingScaleY, pendingOpacity);
+            if (pendingOverlaySignals.Count > 0)
+            {
+                List<string> pending = new List<string>(pendingOverlaySignals.Values);
+                pendingOverlaySignals.Clear();
+                foreach (string pendingSignal in pending) ShowOverlayFromSignal(pendingSignal);
+            }
             web.Source = new Uri("http://127.0.0.1:" + Port + "/");
             status.Visible = false;
             web.Visible = true;
@@ -4842,32 +4858,93 @@ internal sealed class AtlasWindow : Form
         }
     }
 
+    private static string NormalizeOverlayWindowId(string id)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > 24) return "";
+        for (int i = 0; i < id.Length; i++)
+        {
+            char c = id[i];
+            bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!ok) return "";
+        }
+        return id;
+    }
+
+    private static string OverlayWindowIdFromSignal(string signal)
+    {
+        if (string.IsNullOrEmpty(signal) || !signal.StartsWith("show:", StringComparison.Ordinal)) return "";
+        string payload = signal.Substring(5);
+        int colon = payload.IndexOf(':');
+        string raw = colon >= 0 ? payload.Substring(0, colon) : payload;
+        string id = NormalizeOverlayWindowId(raw);
+        return id.Length > 0 ? id : "main";
+    }
+
+    internal void ForgetOverlay(string id, OverlayWindow window)
+    {
+        if (string.IsNullOrEmpty(id) || window == null) return;
+        OverlayWindow current;
+        if (overlays.TryGetValue(id, out current) && ReferenceEquals(current, window)) overlays.Remove(id);
+    }
+
     private void HandleOverlaySignal(string signal)
     {
         if (closing || string.IsNullOrEmpty(signal)) return;
+        signal = signal.Trim();
         if (signal == "hide")
         {
-            pendingCorner = null;
-            pendingX = null;
-            pendingY = null;
-            pendingMove = false;
-            pendingHidden = false;
-            pendingOpacity = 0.85;
-            pendingScaleX = 1.0;
-            pendingScaleY = 1.0;
-            if (overlay != null) overlay.HideOverlay();
+            pendingOverlaySignals.Clear();
+            foreach (KeyValuePair<string, OverlayWindow> pair in new List<KeyValuePair<string, OverlayWindow>>(overlays))
+            {
+                OverlayWindow window = pair.Value;
+                if (window == null) continue;
+                try { if (!window.IsDisposed) window.HideOverlay(); } catch { }
+            }
+            return;
+        }
+        if (signal.StartsWith("close:", StringComparison.Ordinal))
+        {
+            string closeId = NormalizeOverlayWindowId(signal.Substring(6).Trim());
+            if (closeId.Length == 0) return;
+            pendingOverlaySignals.Remove(closeId);
+            OverlayWindow existing;
+            if (overlays.TryGetValue(closeId, out existing))
+            {
+                overlays.Remove(closeId);
+                if (existing != null)
+                {
+                    try { if (!existing.IsDisposed) existing.HideOverlay(); } catch { }
+                    try { if (!existing.IsDisposed) existing.Close(); } catch { }
+                    try { if (!existing.IsDisposed) existing.Dispose(); } catch { }
+                }
+            }
             return;
         }
         if (!signal.StartsWith("show:", StringComparison.Ordinal)) return;
+        if (environment == null)
+        {
+            string pendingId = OverlayWindowIdFromSignal(signal);
+            if (pendingId.Length > 0) pendingOverlaySignals[pendingId] = signal;
+            return;
+        }
+        ShowOverlayFromSignal(signal);
+    }
+
+    private void ShowOverlayFromSignal(string signal)
+    {
+        if (closing || string.IsNullOrEmpty(signal) || !signal.StartsWith("show:", StringComparison.Ordinal)) return;
         string payload = signal.Substring(5).Trim();
         string[] parts = payload.Split(':');
-        string corner = parts.Length > 0 && parts[0].Length > 0 ? parts[0] : "tr";
+        if (parts.Length < 2) return;
+        string windowId = NormalizeOverlayWindowId(parts[0]);
+        if (windowId.Length == 0) windowId = "main";
+        string corner = parts[1].Length > 0 ? parts[1] : "tr";
         int x = 0, y = 0;
-        bool hasPos = parts.Length >= 3 && int.TryParse(parts[1], out x) && int.TryParse(parts[2], out y);
+        bool hasPos = parts.Length >= 4 && int.TryParse(parts[2], out x) && int.TryParse(parts[3], out y);
         bool move = false, hidden = false;
         double scaleX = 1.0, scaleY = 1.0;
         double opacity = 0.85;
-        for (int i = 3; i < parts.Length; i++)
+        for (int i = 4; i < parts.Length; i++)
         {
             if (parts[i] == "move") move = true;
             else if (parts[i] == "hidden") hidden = true;
@@ -4896,23 +4973,21 @@ internal sealed class AtlasWindow : Form
                     scaleY = Math.Max(0.5, Math.Min(2.0, parsed));
             }
         }
-        pendingCorner = corner;
-        pendingX = hasPos ? x : (int?)null;
-        pendingY = hasPos ? y : (int?)null;
-        pendingMove = move;
-        pendingHidden = hidden;
-        pendingOpacity = opacity;
-        pendingScaleX = scaleX;
-        pendingScaleY = scaleY;
-        if (environment != null) ShowOverlay(corner, pendingX, pendingY, move, hidden, scaleX, scaleY, opacity);
+        ShowOverlay(windowId, corner, hasPos ? x : (int?)null, hasPos ? y : (int?)null, move, hidden, scaleX, scaleY, opacity);
     }
 
-    private void ShowOverlay(string corner, int? x, int? y, bool move, bool hidden, double scaleX, double scaleY, double opacity)
+    private void ShowOverlay(string windowId, string corner, int? x, int? y, bool move, bool hidden, double scaleX, double scaleY, double opacity)
     {
         if (closing || environment == null) return;
-        if (overlay == null || overlay.IsDisposed)
-            overlay = new OverlayWindow(environment, this);
-        overlay.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
+        string id = NormalizeOverlayWindowId(windowId);
+        if (id.Length == 0) id = "main";
+        OverlayWindow window;
+        if (!overlays.TryGetValue(id, out window) || window == null || window.IsDisposed)
+        {
+            window = new OverlayWindow(environment, this, id);
+            overlays[id] = window;
+        }
+        window.ShowCorner(corner, x, y, move, hidden, scaleX, scaleY, opacity);
     }
 
     private void HandleDiscordGateSignal(string signal)
@@ -4963,6 +5038,7 @@ internal sealed class OverlayWindow : Form
 {
     private readonly CoreWebView2Environment environment;
     private readonly Form appOwner;
+    private readonly string windowId;
     private readonly WebView2 web;
     private readonly System.Windows.Forms.Timer animTimer = new System.Windows.Forms.Timer();
     private readonly Stopwatch animClock = new Stopwatch();
@@ -5035,10 +5111,11 @@ internal sealed class OverlayWindow : Form
         base.WndProc(ref m);
     }
 
-    public OverlayWindow(CoreWebView2Environment environment, Form appOwner)
+    public OverlayWindow(CoreWebView2Environment environment, Form appOwner, string windowId)
     {
         this.environment = environment;
         this.appOwner = appOwner;
+        this.windowId = string.IsNullOrEmpty(windowId) ? "main" : windowId;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -5194,7 +5271,18 @@ internal sealed class OverlayWindow : Form
         hoverTimer.Stop();
         foregroundTimer.Stop();
         animTimer.Stop();
+        AtlasWindow owner = appOwner as AtlasWindow;
+        if (owner != null)
+        {
+            try { owner.ForgetOverlay(windowId, this); } catch { }
+        }
         base.OnFormClosed(e);
+    }
+
+    private static string JsonEscape(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
     }
 
     private async void BeginInit()
@@ -5222,7 +5310,7 @@ internal sealed class OverlayWindow : Form
                 try { BeginInvoke((Action)delegate { if (!IsDisposed) core.Reload(); }); } catch { }
             };
             SyncClickThrough();
-            core.Navigate("http://127.0.0.1:4179/overlay");
+            core.Navigate("http://127.0.0.1:4179/overlay?window=" + Uri.EscapeDataString(windowId));
         }
         catch (Exception error)
         {
@@ -5482,7 +5570,7 @@ internal sealed class OverlayWindow : Form
         if (Math.Abs(sx - postedScaleX) < 0.0001 && Math.Abs(sy - postedScaleY) < 0.0001) return;
         postedScaleX = sx;
         postedScaleY = sy;
-        string body = "{\"scaleX\":" + sx.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+        string body = "{\"windowId\":\"" + JsonEscape(windowId) + "\",\"scaleX\":" + sx.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
             + ",\"scaleY\":" + sy.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}";
         Task.Run(delegate
         {
@@ -5510,7 +5598,7 @@ internal sealed class OverlayWindow : Form
         if (x == postedX && y == postedY) return;
         postedX = x;
         postedY = y;
-        string body = "{\"x\":" + x + ",\"y\":" + y + "}";
+        string body = "{\"windowId\":\"" + JsonEscape(windowId) + "\",\"x\":" + x + ",\"y\":" + y + "}";
         Task.Run(delegate
         {
             try

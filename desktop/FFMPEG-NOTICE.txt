@@ -1,0 +1,21 @@
+AO Liana - bundled FFmpeg
+
+AO Liana uses a separate, unmodified static FFmpeg command-line build for the
+"Replays" (replay buffer) feature. FFmpeg is not linked into AO Liana; it is
+started as a separate process (app/tools/ffmpeg.exe) and can also be replaced
+by setting the AO_LIANA_FFMPEG environment variable.
+
+Build:
+  Project: FFmpeg-Builds (https://github.com/FFmpeg-Builds/FFmpeg-Builds)
+  Release: autobuild-2026-12-31-12-43
+  Archive: ffmpeg-N-131233-gbb18a56c46-win64-lgpl.zip
+  Source:  https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-31-12-43/ffmpeg-N-131233-gbb18a56c46-win64-lgpl.zip
+  SHA-256: 13b6607671701befb647e216d7ddd6563228bbe458a976151857805ee802bc1e
+  FFmpeg:  N-131233-gbb18a56c46 (configured as an LGPL shared-free win64 build)
+
+License:
+  GNU Lesser General Public License, version 3 (LGPL-3.0-or-later).
+  The full license text shipped with the build is in licenses/FFMPEG-LICENSE.txt.
+  FFmpeg source code: https://git.ffmpeg.org/ffmpeg.git (commit bb18a56c46)
+
+Only ffmpeg.exe and its license text are copied into the application package.

@@ -6,3 +6,5 @@ downloads/
 node_modules/
 *.log
 desktop/webview2.nupkg
+
+desktop/replay-host.exe
